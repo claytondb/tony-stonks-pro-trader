@@ -143,9 +143,9 @@ export function buildWellnessWing(): WellnessWing {
   const colliders: WingCollider[] = [];
   const rails: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
 
-  const poolTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#3f93c0', '#9fb8c2', 32), roughness: 0.35 });
+  const poolTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#3f93c0', '#9fb8c2', 32), roughness: 0.72 });
   poolTileMat.map!.repeat.set(1, 1);
-  const floorTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#2a6f99', '#9fb8c2', 32, true), roughness: 0.4 });
+  const floorTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#2a6f99', '#9fb8c2', 32, true), roughness: 0.72 });
   const deckTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#9a9487', '#7b7569', 64), roughness: 0.8, color: 0x9c9990 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x6fa9b0, roughness: 0.9 });
   const corridorWallMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.9 });

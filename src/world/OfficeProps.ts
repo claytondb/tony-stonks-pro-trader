@@ -2327,6 +2327,13 @@ export interface PlanterOptions extends PropOptions {
 }
 
 /**
+ * Oiled timber, not the desks' lacquered laminate: skated at eye level under the key light, the
+ * lacquer threw a white flare off the cap of every planter in the room. (The soil below it was also
+ * exactly level with the cap, and the two fought for the same pixels in a screen-door pattern.)
+ */
+const PLANTER_CAP: [MaterialId, MaterialOptions] = ['cardboard', { color: 0xd9b184 }];
+
+/**
  * PLANTER LEDGE — the office-lobby planter every real plaza gets waxed. Painted body, timber
  * cap rail (grindable), soil and three low-poly shrub masses. This is the only piece of the
  * floorplate that carries real green, which is why it is worth its triangles. ~260 tris.
@@ -2340,8 +2347,8 @@ export function makePlanterLedge(o?: PlanterOptions): THREE.Group {
 
   ctx.root.add(mesh(cbox(w, h, d, 0.02, [Math.max(1, Math.round(w / 1.6)), 1]), MAT.wood, { pos: [0, h / 2, 0] }));
   // Timber cap — reads warm against the navy panels and is the grind edge.
-  ctx.root.add(mesh(cbox(w + 0.08, 0.07, d + 0.08, 0.014, [Math.max(2, Math.round(w)), 1]), MAT.deskTop, { pos: [0, h + 0.035, 0] }));
-  ctx.root.add(mesh(sbox(w - 0.16, 0.04, d - 0.16), MAT.soil, { pos: [0, h + 0.05, 0], cast: false }));
+  ctx.root.add(mesh(cbox(w + 0.08, 0.07, d + 0.08, 0.014, [Math.max(2, Math.round(w)), 1]), PLANTER_CAP, { pos: [0, h + 0.035, 0] }));
+  ctx.root.add(mesh(sbox(w - 0.16, 0.04, d - 0.16), MAT.soil, { pos: [0, h + 0.062, 0], cast: false }));
 
   const shrubs = ctx.variant >= 1 ? 2 : Math.max(2, Math.round(w / 1.1));
   for (let i = 0; i < shrubs; i++) {

@@ -805,7 +805,7 @@ export class HUD {
 
       /* grind: horizontal, bottom-centre above the map */
       .hud-bal-h {
-        bottom: calc(var(--u) * 1.6);
+        bottom: calc(var(--u) * 4.7);
         left: 50%;
         transform: translateX(-50%) scale(0.95);
         width: calc(var(--u) * 24);

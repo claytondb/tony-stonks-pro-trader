@@ -241,6 +241,36 @@ export interface KeepClearRect {
   maxZ: number;
 }
 
+/**
+ * TERRAZZO for the upper floor: stone chips in pale cement, brass strips every two metres.
+ *
+ * It was the library's bare concrete, whose crack normals are drawn for a car park. At this scale, under
+ * a raking key light, the cracks were a metre long and the boardroom floor read as a dried-up lake
+ * bed beside the carpet's fine pile. Terrazzo is what an office like this would actually have, it keeps
+ * the 4.2 m drop legible from the balcony, and the strips give the eye a speed reference.
+ */
+function terrazzoMaterial(): THREE.MeshStandardMaterial {
+  const S = 512, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#b3aea4'; g.fillRect(0, 0, S, S);
+  let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const chips = ['#8f8a82', '#d3cdc1', '#c6bfb2', '#7d8288', '#9c8f7d', '#dedad0', '#8a7466'];
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 2 + rnd() * rnd() * 7, a = rnd() * Math.PI, n = 4 + Math.floor(rnd() * 3);
+    g.fillStyle = chips[Math.floor(rnd() * chips.length)]; g.beginPath();
+    for (let k = 0; k < n; k++) { const t = a + (k / n) * Math.PI * 2, q = r * (0.7 + rnd() * 0.5); g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
+    g.fill();
+  }
+  g.fillStyle = '#8c7446'; g.fillRect(0, 0, S, 4); g.fillRect(0, 0, 4, S);
+  const map = new THREE.CanvasTexture(cv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);                       // the deck's UVs run one unit per 4 m
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map, color: 0x8e8a84, roughness: 0.55, metalness: 0 });
+}
+
 export interface OfficeInterior {
   /** Add this to the scene. Contains every static mesh of the floorplate. */
   root: THREE.Group;
@@ -566,7 +596,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   // Floor: commercial loop-pile carpet. The repeat stays at one map tile per 2.6 m on purpose —
   // MaterialLibrary's officeCarpet spec applies repeatScale 2.9 on top of it.
   const carpetMat = MaterialLibrary.get('officeCarpet', { repeat: [W / 2.6, D / 2.6], color: 0xb99a6c });
-  const deckFloorMat = MaterialLibrary.get('concreteFloor', { repeat: [1, 1], color: 0xa29e97 });
+  const deckFloorMat = terrazzoMaterial();
   const floor = new THREE.Mesh(plane(W, D), carpetMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;

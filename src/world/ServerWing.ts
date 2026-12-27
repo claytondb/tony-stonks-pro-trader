@@ -101,14 +101,19 @@ export function buildServerWing(): ServerWing {
   const meshes: THREE.Object3D[] = [];
   const add = (o: THREE.Object3D) => { meshes.push(o); };
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x2a3340, roughness: 0.85 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x4a5a70, roughness: 0.85 });
   const corridorWallMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.9 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95, emissive: 0x14181c });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95, emissive: 0x1c232b });
   const trayMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.4, roughness: 0.45 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.75, roughness: 0.35 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x4a525b, roughness: 0.6 });
   const carpetMat = new THREE.MeshStandardMaterial({ color: 0x8f7a5a, roughness: 1.0 });
   const ductMat = new THREE.MeshStandardMaterial({ map: ductTexture(), color: 0xb4bcc6, metalness: 0.55, roughness: 0.4 });
+  // Slate, not black. Black racks either side of a black chair left a quarter of the main aisle's
+  // pixels at zero and the rider with no outline; the cabinets now sit a clear step above him.
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0x46515f, metalness: 0.25, roughness: 0.55, flatShading: true });
+  const rackDoorMat = new THREE.MeshStandardMaterial({ color: 0x2a323c, metalness: 0.2, roughness: 0.6, flatShading: true });
+  const stripMat = new THREE.MeshStandardMaterial({ color: 0x0b2030, emissive: 0x3fb0ff, emissiveIntensity: 0.9, roughness: 0.6 });
   const floorMat = new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.6, color: 0x8a9099 });
 
   const plane = (w: number, h: number, mat: THREE.Material, x: number, y: number, z: number, rx: number, ry: number) => {
@@ -153,10 +158,23 @@ export function buildServerWing(): ServerWing {
         rack.position.set(x, 0, z0 + 0.32 + k * 0.64);
         rack.rotation.y = (k % 2 === 0 ? 1 : -1) * Math.PI / 2;
         rack.updateMatrixWorld(true);
+        rack.traverse((q) => {
+          const m = q as THREE.Mesh, mt = m.material as THREE.MeshStandardMaterial;
+          if (!m.isMesh || Array.isArray(m.material) || mt.emissiveIntensity > 0 && mt.emissive.getHex() !== 0) return;
+          m.geometry.computeBoundingBox();
+          const b = m.geometry.boundingBox!, tall = b.max.y - b.min.y > 1.5;
+          if (tall) m.material = b.max.z - b.min.z > 0.5 ? rackMat : rackDoorMat;
+        });
         add(rack);
       }
       const zc = (z0 + z1) / 2;
       colliders.push({ position: new THREE.Vector3(x, 1.05, zc), halfExtents: new THREE.Vector3(ROW_HALF_W, 1.05, (z1 - z0) / 2), rotationY: 0 });
+      // Status strips along the top and the foot of both faces: the aisle's own light, and two
+      // converging lines that draw the way down it.
+      for (const f of [-1, 1]) for (const y of [0.1, 2.06]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, z1 - z0), stripMat);
+        strip.position.set(x + f * (ROW_HALF_W + 0.03), y, zc); add(strip);
+      }
       // End-of-row cap: a hazard-striped steel end panel, and the row TOP edge is no grind
       // (2.1 m is out of reach) — the lines are on the floor.
       // The ends are bullnosed: a line crossing the aisle that clips one is turned, not stopped.
@@ -263,7 +281,7 @@ export function buildServerWing(): ServerWing {
 
   // ---- lights: two cold overheads and blue status glow
   for (const lz of [-10, 6]) {
-    const l = new THREE.PointLight(0x9ecbff, 0.8, 18, 2);
+    const l = new THREE.PointLight(0xbcdcff, 1.5, 20, 1.6);
     l.position.set(rcx, CEIL - 0.5, lz); root.add(l);
     const panel = new THREE.Mesh(new THREE.BoxGeometry(10, 0.05, 0.4), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xcfe6ff, emissiveIntensity: 1.1 }));
     panel.position.set(rcx, CEIL - 0.03, lz); add(panel);

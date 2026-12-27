@@ -618,7 +618,10 @@ const BLOOM_DEFAULTS = {
   // brightest legitimate emitter in the level is ~2.05, so 12.0 is a fuse, not a grade
   // control: it never touches the fixtures, and it means a stray specular or a future
   // emissive tuned an order of magnitude hot cannot eat an eighth of the frame.
-  clamp: 12.0,
+  // r9: 12 -> 2.6, just above that brightest emitter. At 12 the fuse never blew: the key light's
+  // reflection in a planter cap, a pool tile or a ramp lip is a pinpoint of 8-12, and each one bloomed
+  // into a white starburst brighter than any lamp in the room. Now nothing out-blooms a light.
+  clamp: 2.6,
 };
 
 /**
