@@ -17,12 +17,12 @@ const PRESETS: [GraphicsSettings['preset'], string][] = [['auto', 'Auto'], ['low
 const SWITCHES: [keyof Omit<GraphicsSettings, 'preset'>, string][] = [['motionBlur', 'Motion blur'], ['reflections', 'Floor reflections'], ['lightShafts', 'Light shafts']];
 
 const CSS = `
-.gfx { background: rgba(0,0,0,0.3); padding: 30px 40px; border-radius: 10px; border: 2px solid #333; font-family: 'Kanit', sans-serif; width: 430px; box-sizing: border-box; }
+.gfx { background: rgba(0,0,0,0.3); padding: 30px 40px; border-radius: 10px; border: 2px solid #333; font-family: 'Kanit', sans-serif; width: 450px; box-sizing: border-box; }
 .gfx h3 { font-size: 16px; font-weight: 400; color: #a9b3bd; margin: 0 0 10px; letter-spacing: 0; }
 .gfx .row { display: flex; gap: 8px; margin-bottom: 22px; }
 .gfx .line { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; color: #fff; font-size: 17px; }
 .gfx .line .row { margin: 0; }
-.gfx button { flex: 1; min-width: 62px; padding: 9px 4px; font: 600 15px 'Kanit', sans-serif; color: #fff; background: #333; border: 3px solid #555; cursor: pointer; transition: border-color .15s, background .15s; }
+.gfx button { flex: 1; min-width: 64px; padding: 9px 5px; font: 600 15px 'Kanit', sans-serif; color: #fff; background: #333; border: 3px solid #555; cursor: pointer; transition: border-color .15s, background .15s; }
 .gfx button:hover { border-color: #00FF88; }
 .gfx button.on { background: #00AA66; border-color: #00FF88; }
 `;

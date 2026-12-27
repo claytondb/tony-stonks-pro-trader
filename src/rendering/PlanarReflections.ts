@@ -151,11 +151,11 @@ ${puddles ? 'uniform sampler2D tPuddle;\nfloat wet;' : ''}`)
 		vec2 rr = exp2( max( lod, 0.0 ) ) * 0.7 / vec2( textureSize( tPlanar, 0 ) );
 		vec3 mirror = ( textureLod( tPlanar, at + rr * vec2( 1.0, 0.4 ), max( lod, 0.0 ) ).rgb + textureLod( tPlanar, at + rr * vec2( -0.4, 1.0 ), max( lod, 0.0 ) ).rgb
 			+ textureLod( tPlanar, at + rr * vec2( -1.0, -0.4 ), max( lod, 0.0 ) ).rgb + textureLod( tPlanar, at + rr * vec2( 0.4, -1.0 ), max( lod, 0.0 ) ).rgb ) * 0.25;
-		float k = uPlanarOn * ${f(strength)} * step( abs( vPatchWorld.y - uPlanarY ), 0.06 ) * step( 0.7, normalize( vPatchNormal ).y );
+		float up = step( 0.7, normalize( vPatchNormal ).y ), k = uPlanarOn * ${f(strength)} * step( abs( vPatchWorld.y - uPlanarY ), 0.06 ) * up;
 		radiance = mix( radiance, min( mirror, vec3( 1.6 ) ), k );
-		// The mirror already shows the windows, so the sun's own hot spot on the stone would be the same
-		// light twice, and it lands exactly where the rider is looking.
-		reflectedLight.directSpecular *= 1.0 - 0.92 * k;
+		// A polished floor's own hot spots are held down whether or not the mirror is on: the ceiling key
+		// is one lamp standing in for sixty, and its glint is a white pool right where the rider looks.
+		reflectedLight.directSpecular *= 1.0 - 0.88 * up;
 	}
 #endif`);
     if (!puddles) return;

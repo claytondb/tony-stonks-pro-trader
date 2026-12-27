@@ -44,6 +44,7 @@
  */
 
 import * as THREE from 'three';
+import { addSubsurface } from '../materials/Subsurface';
 import {
   PartBuilder, applyRimLight, chamferBox, facetedShell, shear, taper,
 } from './LowPolyKit';
@@ -217,6 +218,9 @@ function makeMats(spec: SkinSpec): Mats {
   // pale mauve band right along the crown's outline instead of a thin edge. The rim is additive
   // in linear space, so on a hair value this low 0.16 was already a fifth of the crown's total
   // output; 0.11 keeps the silhouette edge and stops the term setting the hair's floor.
+  // Light carries red through skin, and a little through a cotton shirt.
+  addSubsurface(skin, { color: 0xff6a3c, wrap: 0.45, through: 0.7 });
+  addSubsurface(shirt, { color: 0xffe3c4, wrap: 0.25, through: 0.35 });
   const hair = mk(spec.hair, 0.88, 0.11);
   const tie = mk(spec.tie, 0.52, 0.18);
   // The slacks are the darkest mass below the waist, and A RIM IS NOT WHAT SEPARATES THEM.

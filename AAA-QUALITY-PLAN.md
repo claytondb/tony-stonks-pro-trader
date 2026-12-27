@@ -136,6 +136,52 @@ to another room with a drastically different layout. Why would there be a ramp/r
 - **Wellness Wing** (`src/world/WellnessWing.ts`): corridor through the east wall ramps up 2.4 m to a
   drained 12 × 24 m pool bowl (trimesh-collided), coping grinds, diving board, bench.
 
+## Rendering pass and the Windows app (2026-12-27)
+
+Owner: "Use these rendering methods to improve our game" (twelve of them), then "make it a standalone app I can run
+on my PC".
+
+**Found first: the shipped game ran at 36 to 46 fps on the owner's own screen** (RTX 4060 Ti, 3840x2160), and 20 of its
+25 ms were post-processing. The scene drew in 4. Causes: multisampled buffers under every full-screen pass, the whole
+scene drawn twice (and the 4096 shadow map with it) to feed ambient occlusion, bloom and occlusion at full 4K.
+`PostFX.ts` is now its own chain, not an `EffectComposer`: one scene draw, one shadow draw, everything else from that depth.
+
+| Preset, full screen on that monitor | Frame, ms (range over six places) | Lines drawn |
+|---|---|---|
+| Before (no presets) | 21.8 to 24.6 | 2160 |
+| Low | 1.2 to 1.8 | 900 |
+| Medium | 2.1 to 3.1 | 1080 |
+| **High (default)** | **6.3 to 8.8** | 1600 |
+| Ultra | 10.7 to 16.0 | 2160 |
+
+At a like-for-like 1920x1080: 7.2 to 9.2 ms before, 3.5 to 5.4 on High with everything on. Other programs share the card,
+so read these as +/- 1 ms. `tools/gpu-perf.mjs` repeats the measurement on any machine with Chrome.
+
+| Method | Where it is | Notes |
+|---|---|---|
+| Procedural noise | `MaterialPatch.noiseTexture`, `addWear` | World-space wear on floors and walls; clouds; puddles |
+| Normal maps, roughness | `FloorSurfaces.ts` | Pool tile, deck, raised floor, ducts, terrazzo, panels: colour, relief, gloss and occlusion from one height field |
+| Ambient occlusion | `passes/AmbientOcclusion.ts` | From the main depth; no second scene draw |
+| HDR sky | `HDRSky.ts`, `WindowWall.ts` | Procedural, so nothing to download or license. Office windows look onto it; each outdoor level has its own |
+| Soft shadows | `SoftShadows.ts` | Sharp at the contact, wider with height |
+| Planar reflection | `PlanarReflections.ts` | One mirror, given to whichever polished floor you are on; skipped when none is in view |
+| Subsurface scattering | `Subsurface.ts` | Skin, shirt, leaves, paper |
+| Particles | `DustMotes.ts` | Dust that shows only inside a sunbeam; one draw call |
+| Volumetric light | `passes/LightShafts.ts`, `Sunbeam.ts` | Marched through a sun shadow map drawn once per level |
+| Motion blur | `PostFX.ts` (`BLUR`) | Real per-pixel motion; rider and centre of view held sharp. Replaces the old radial smear |
+| Colour grade | `AreaGrade.ts`, `passes/grade.ts` | A mood per area, eased over about a second |
+
+- **The concourse:** a polished stone lane from the server room, across the atrium, to the pool ramp. Visual only (same height
+  and grip as the carpet). It shows the way to both wings from anywhere on the floor.
+- **Point lights:** `LampPool` stands six real lights in for the level's eighteen, nearest first, faded.
+- **A mesh with `receiveShadow = false` takes the window sun through walls**, so `Game.dressLevel` turns it on for everything.
+- **Gameplay unchanged:** `feel.mjs` identical, `stucktest` 0, `session-end` 11/11, all levels load.
+
+**Windows app:** `desktop/` (Electron). `npm run build`, then `npm run pack:win` in `desktop/`. Installed for the owner in
+`%LOCALAPPDATA%\Programs\Tony Stonks Pro Trader` with desktop and Start menu shortcuts. Game files are loose in
+`resources/game`, so an update is index.html plus `assets/` (about 1 MB zipped). `tools/desktop-smoke.mjs` tests the shell;
+`desktop/check-installed.mjs` tests an installed copy with its window hidden. Not signed, no Steamworks yet.
+
 ## Level design by simulation (2026-09-24, commit `091c27e`)
 
 Owner: "too chaotic ... level design is majorly lacking. Run simulations ... if the player moved in
@@ -157,7 +203,8 @@ the line; on-screen grind prompt; office QPs face the room and collide on the tr
 1. Owner play-test: security, the two-minute clock and the straighter ramps are feel changes. Their feel outranks numbers.
 2. `POLISH_BACKLOG.md`, from the top: wall dressing, then an identity for the upper floor.
 3. The other story levels: chapters 3 to 9 still need the rebuild chapter 1, the garage and the stairwell got.
-4. Frame rate on real hardware (the sandbox renders in software and cannot measure it) and graphics settings.
+4. THPS 1+2 comparison (owner, 2026-12-27): play it, measure it, score both games, iterate. See `THPS-REFERENCE.md` once it exists.
+5. Steam: overlay, achievements, cloud saves (test the overlay early, it is unreliable under Electron).
 
 ## Practices that worked
 

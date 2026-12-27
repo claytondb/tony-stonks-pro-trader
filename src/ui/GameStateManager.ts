@@ -1321,6 +1321,7 @@ export class GameStateManager {
         background: rgba(0, 0, 0, 0.7);
         pointer-events: auto;
       ">
+        <div id="options-fit" style="display: flex; flex-direction: column; align-items: center;">
         <div style="
           font-size: 48px;
           font-weight: bold;
@@ -1438,8 +1439,17 @@ export class GameStateManager {
           cursor: pointer;
           transition: all 0.15s;
         ">BACK</button>
+        </div>
       </div>
     `;
+    // Laid out for 1240 x 720; anything smaller gets the whole screen scaled down to fit.
+    const fit = () => {
+      const el = document.getElementById('options-fit');
+      if (!el) { window.removeEventListener('resize', fit); return; }
+      el.style.zoom = String(Math.min(1, window.innerWidth / 1240, window.innerHeight / (desktop ? 760 : 720)));
+    };
+    fit(); window.addEventListener('resize', fit);
+
     
     // Initialize preview
     const previewContainer = this.contentContainer!.querySelector('#player-preview') as HTMLElement;

@@ -22,6 +22,9 @@ const HELPERS = /* glsl */ `
 
 const body = (blockers: number, taps: number) => /* glsl */ `
 			vec2 px = vec2( 1.0 ) / shadowMapSize;
+			// A map texel is a flat step; a steep surface climbs across it. Allow for that much, or thin
+			// things speckle themselves (a sheet of paper in the air came out peppered).
+			shadowCoord.z -= dot( px, abs( ssPlane ) ) * 0.75;
 			float turn = ssNoise( gl_FragCoord.xy ) * 6.2831853;
 			float reach = clamp( shadowRadius * shadowCoord.z * 0.35, 3.0 * px.x, 16.0 * px.x );
 			float found = 0.0, nearSum = 0.0;

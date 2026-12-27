@@ -74,7 +74,7 @@ const BLOOM = { strength: 0.15, threshold: 0.95, clamp: 2.6, spread: 0.86 };
 
 /**
  * Motion blur: a real shutter, from where each point of the room was last frame, capped at 1.4% of
- * the picture's height. The rider and the patch of floor around the chair are held sharp, and the
+ * the picture's height. The rider, the floor around the chair and the middle of the view are held sharp, and the
  * shutter opens with speed, so what smears is the periphery sliding past, never the thing you steer.
  * It REPLACES the old radial smear, which was a constant of the lens and not of the movement.
  */
@@ -147,6 +147,8 @@ vec3 sceneAt( vec2 uv, float noise ) {
   vec2 v = ( uv - ( q.xy / q.w * 0.5 + 0.5 ) ) * uShutter;
   float away = length( w.xyz - vec3( uHero.x, clamp( w.y, uHero.y - 0.5, uHero.y + 1.0 ), uHero.z ) );
   v *= smoothstep( uHeroRadius, uHeroRadius + 1.6, away );
+  // In a hard turn the whole picture slides, including the thing being turned toward: keep that readable.
+  v *= mix( 0.3, 1.0, smoothstep( 0.08, 0.5, length( uv - CENTER ) ) );
   float len = length( v * vec2( uResolution.x / uResolution.y, 1.0 ) );
   v *= min( 1.0, uBlurCap / max( len, 1e-6 ) );
   if ( min( len, uBlurCap ) * uResolution.y > 1.2 ) {

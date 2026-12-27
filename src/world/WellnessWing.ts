@@ -21,10 +21,11 @@
  *   ramp  — a wedge up the corridor
  */
 import * as THREE from 'three';
-import { JAMB_R, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
+import { JAMB_R, curveColliders, jambCurve, jambPatch, verticalSheet, wainscot } from './RoundedCorners';
+import { MaterialLibrary } from '../materials/MaterialLibrary';
 import { wedgeShell, mergePropsByMaterial } from './OfficeProps';
 import { buildWindowRun } from './WindowWall';
-import { glazedTile, paintedPanel } from '../materials/FloorSurfaces';
+import { concourseStone, glazedTile, paintedPanel } from '../materials/FloorSurfaces';
 import { addWear } from '../materials/MaterialPatch';
 import { makeReflective } from '../rendering/PlanarReflections';
 
@@ -127,8 +128,8 @@ export function buildWellnessWing(): WellnessWing {
   const rails: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
 
   // UVs: the bowl's run one unit per 2 m (8 tiles, 250 mm each), the deck's one per 2 m, the walls' in metres.
-  const poolTileMat = glazedTile({ tile: 0x3f93c0, grout: 0xa9c0c9, n: 8, gloss: 0.30, crazed: 0.5, seed: 9 });
-  const floorTileMat = glazedTile({ tile: 0x2f7aa6, grout: 0xa9c0c9, n: 12, stripe: 0x123a6b, gloss: 0.32, crazed: 0.5, seed: 13 });
+  const poolTileMat = glazedTile({ tile: 0x3f93c0, grout: 0xa9c0c9, n: 8, gloss: 0.42, crazed: 0.5, seed: 9 });
+  const floorTileMat = glazedTile({ tile: 0x2f7aa6, grout: 0xa9c0c9, n: 12, stripe: 0x123a6b, gloss: 0.42, crazed: 0.5, seed: 13 });
   const deckTileMat = glazedTile({ tile: 0x8b8578, grout: 0x5f5a50, n: 4, joint: 0.022, gloss: 0.50, vary: 0.07, relief: 0.7, color: 0xa8a49a, seed: 17 });
   makeReflective(deckTileMat, { strength: 1, ripple: 0.04, blur: 4.8, puddles: 1 });
   makeReflective(floorTileMat, { strength: 0.9, ripple: 0.05, blur: 5 });
@@ -140,7 +141,7 @@ export function buildWellnessWing(): WellnessWing {
   const ceilMat = new THREE.MeshStandardMaterial({ color: 0xc9cfd1, roughness: 0.95, emissive: 0x2a3033 });
   const copingMat = new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.6 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.8, roughness: 0.3 });
-  const carpetMat = new THREE.MeshStandardMaterial({ color: 0x8f7a5a, roughness: 1.0 });
+  const stoneMat = concourseStone();
 
   // =================================================================== THE BOWL ====
   const perSide = 14, perArc = 10;
@@ -365,13 +366,14 @@ export function buildWellnessWing(): WellnessWing {
   // turquoise instead of beige. The ramp is a wedge 6 m wide rising toward +x.
   {
     const cw = DOOR_Z1 - DOOR_Z0, cz = (DOOR_Z0 + DOOR_Z1) / 2, clen = ROOM_X0 - OFFICE_EAST;
-    const flat = new THREE.Mesh(new THREE.PlaneGeometry(RAMP_X0 - OFFICE_EAST + 0.05, cw), carpetMat);
-    flat.rotation.x = -Math.PI / 2; flat.position.set((OFFICE_EAST + RAMP_X0) / 2, 0.01, cz); root.add(flat);
+    const flat = new THREE.Mesh(new THREE.PlaneGeometry(RAMP_X0 - OFFICE_EAST + 0.05, cw), stoneMat), fuv = flat.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < fuv.count; i++) fuv.setXY(i, (fuv.getX(i) * (RAMP_X0 - OFFICE_EAST)) / 4, (fuv.getY(i) * cw) / 4);
+    flat.rotation.x = -Math.PI / 2; flat.receiveShadow = true; flat.position.set((OFFICE_EAST + RAMP_X0) / 2, 0.006, cz); root.add(flat);
     const rlen = RAMP_X1 - RAMP_X0, slope = Math.hypot(rlen, DECK_Y);
     void slope;
     const rampTop = meshFrom([
       RAMP_X0, 0.01, DOOR_Z0, RAMP_X0, 0.01, DOOR_Z1, RAMP_X1, DECK_Y + 0.01, DOOR_Z0, RAMP_X1, DECK_Y + 0.01, DOOR_Z1,
-    ], [0, 0, cw / 2, 0, 0, rlen / 2, cw / 2, rlen / 2], [0, 1, 2, 2, 1, 3], carpetMat);
+    ], [0, 0, 0, cw / 4, rlen / 4, 0, rlen / 4, cw / 4], [0, 1, 2, 2, 1, 3], stoneMat);
     root.add(rampTop);
     // The ramp's open sides: two triangles of wall so it reads as a built ramp, not a sheet.
     for (const z of [DOOR_Z0 + 0.01, DOOR_Z1 - 0.01]) {
@@ -398,6 +400,8 @@ export function buildWellnessWing(): WellnessWing {
       }
       rails.push({ start: a, end: b });
     }
+    const trim = { dado: MaterialLibrary.get('drywall', { repeat: [3, 2], color: 0x33405c }), rail: MaterialLibrary.get('deskLaminate', { color: 0xc9a877 }), skirt: MaterialLibrary.get('cubicleTrim') };
+    for (const [z, face] of [[DOOR_Z0, 1], [DOOR_Z1, -1]]) for (const m of wainscot([[OFFICE_EAST + R, 0], [RAMP_X0, 0], [RAMP_X1 - R, DECK_Y * (1 - R / rlen)]], z, face, trim)) root.add(m);
     // Corridor walls (full height, collide) and ceiling.
     const ch = DECK_Y + DOOR_H;
     for (const [z, rot] of [[DOOR_Z0, 0], [DOOR_Z1, Math.PI]] as [number, number][]) {

@@ -18,6 +18,7 @@
 
 import * as THREE from 'three';
 import { apparentSize } from './SoftShadows';
+import { skyDomeMaterial } from './HDRSky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MaterialLibrary, LIGHT_POOL_OFFICE } from '../materials/MaterialLibrary';
 
@@ -75,6 +76,8 @@ interface RoomSpec {
   wallEnergy: number;
   floor: number;
   floorEnergy: number;
+  /** Brightness of a band of windows round the walls; none if absent. */
+  windows?: number;
 }
 
 interface FogSpec {
@@ -250,6 +253,7 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
       wallEnergy: 0.145,
       floor: 0x5d5750, // warm carpet, but barely any bounce energy
       floorEnergy: 0.06,
+      windows: 1.5,
     },
     // 41 degrees off the horizontal, NOT the old near-vertical 73. A 1.4 m cubicle
     // wall now lays a 1.6 m shadow band across the aisle, which is the whole reason
@@ -701,6 +705,15 @@ export function createEnvEquirect(preset: EnvPreset): THREE.DataTexture {
           const floorV = floor[c] * room.floorEnergy;
           rgb[c] = wallV + (ceilV - wallV) * up + (floorV - wallV) * down;
         }
+        if (room.windows && y > 0.14 && y < 0.34) {
+          // The glazing, on every side but the west: what makes a chair base or a rail glint with
+          // daylight. Cool sky, going gold toward the sun.
+          const lenH = Math.hypot(x, z) || 1, west = -x / lenH, bay = fract(u * 44), solid = bay < 0.14 || Math.abs(bay - 0.42) < 0.03 || Math.abs(bay - 0.71) < 0.03;
+          if (west < 0.72 && !solid) {
+            const toSun = Math.max(0, (x * sd.x + z * sd.z) / (lenH * Math.hypot(sd.x, sd.z))), g = Math.pow(toSun, 3), e = room.windows * smoothstep(0.14, 0.17, y) * (1 - smoothstep(0.31, 0.34, y));
+            rgb[0] += e * (0.42 + 0.75 * g); rgb[1] += e * (0.62 + 0.28 * g); rgb[2] += e * (0.98 - 0.35 * g);
+          }
+        }
       } else {
         // ---- exterior: gradient sky + sun disc/halo, dim ground hemisphere ----
         if (y >= 0) {
@@ -749,49 +762,6 @@ export function createEnvEquirect(preset: EnvPreset): THREE.DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
-
-// ---------------------------------------------------------------------------
-// Sky dome
-// ---------------------------------------------------------------------------
-
-const SKY_VERT = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const SKY_FRAG = /* glsl */ `
-  uniform vec3 uZenith;
-  uniform vec3 uHorizon;
-  uniform vec3 uGround;
-  uniform vec3 uSunColor;
-  uniform vec3 uSunDir;
-  uniform float uSunDisc;
-  varying vec3 vDir;
-
-  void main() {
-    vec3 d = normalize(vDir);
-    float y = d.y;
-    vec3 col;
-    if (y >= 0.0) {
-      col = mix(uHorizon, uZenith, pow(clamp(y, 0.0, 1.0), 0.55));
-    } else {
-      col = mix(uHorizon, uGround, smoothstep(0.0, 0.32, -y));
-    }
-    if (uSunDisc > 0.0) {
-      float sdot = dot(d, uSunDir);
-      float dm = max(sdot, 0.0);
-      float disc = smoothstep(0.99930, 0.99975, sdot);
-      float halo = pow(dm, 300.0) * 0.55 + pow(dm, 14.0) * 0.10;
-      col += uSunColor * (disc * 3.0 + halo) * uSunDisc;
-    }
-    gl_FragColor = vec4(col, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
 
 // ---------------------------------------------------------------------------
 // EnvironmentRig
@@ -984,8 +954,7 @@ export class EnvironmentRig {
     // ---- background -----------------------------------------------------
     if (spec.background === 'sky') {
       this.scene.background = null;
-      this.ensureSky();
-      this.updateSkyUniforms(spec);
+      this.updateSky(preset, spec);
       if (this.skyMesh) this.skyMesh.visible = true;
       this.ensureClouds(spec.clouds);
       if (this.cloudGroup) this.cloudGroup.visible = spec.clouds > 0;
@@ -1183,48 +1152,22 @@ export class EnvironmentRig {
     return rt.texture;
   }
 
-  private ensureSky(): void {
-    if (this.skyMesh) return;
-    const geo = new THREE.SphereGeometry(600, 24, 14);
-    this.skyMat = new THREE.ShaderMaterial({
-      name: 'EnvSkyDome',
-      uniforms: {
-        uZenith: { value: new THREE.Color(0x1f6fd8) },
-        uHorizon: { value: new THREE.Color(0xc4dcf6) },
-        uGround: { value: new THREE.Color(0x6f7379) },
-        uSunColor: { value: new THREE.Color(0xfff4e2) },
-        uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-        uSunDisc: { value: 1.0 },
-      },
-      vertexShader: SKY_VERT,
-      fragmentShader: SKY_FRAG,
-      side: THREE.BackSide,
-      depthWrite: false,
-      depthTest: false,
-      fog: false,
-      toneMapped: true,
-    });
-    this.skyMesh = new THREE.Mesh(geo, this.skyMat);
-    this.skyMesh.name = 'env-sky-dome';
-    this.skyMesh.frustumCulled = false;
-    // -999 so we draw AFTER (and therefore over) the legacy SkyGradient dome at -1000,
-    // which also uses depthTest:false. Still far ahead of all opaque geometry.
-    this.skyMesh.renderOrder = -999;
-    this.scene.add(this.skyMesh);
-  }
-
-  private updateSkyUniforms(spec: PresetSpec): void {
-    if (!this.skyMat) return;
-    const u = this.skyMat.uniforms;
-    const g = spec.sky.bgGain;
-    (u.uZenith.value as THREE.Color).setHex(spec.sky.zenith, THREE.SRGBColorSpace).multiplyScalar(g);
-    (u.uHorizon.value as THREE.Color).setHex(spec.sky.horizon, THREE.SRGBColorSpace).multiplyScalar(g);
-    (u.uGround.value as THREE.Color).setHex(spec.sky.ground, THREE.SRGBColorSpace).multiplyScalar(g * 0.8);
-    (u.uSunColor.value as THREE.Color).setHex(spec.sun.color, THREE.SRGBColorSpace);
-    (u.uSunDir.value as THREE.Vector3)
-      .set(spec.sun.dir[0], spec.sun.dir[1], spec.sun.dir[2])
-      .normalize();
-    u.uSunDisc.value = spec.sky.sunDiscEnergy > 0 ? 1.0 : 0.0;
+  /** The outdoor sky: the same HDR sky the office windows look out on, in this preset's colours. */
+  private updateSky(preset: EnvPreset, spec: PresetSpec): void {
+    const mid = new THREE.Color().setHex(spec.sky.horizon, THREE.SRGBColorSpace).lerp(new THREE.Color().setHex(spec.sky.zenith, THREE.SRGBColorSpace), 0.55);
+    const sun = new THREE.Vector3(spec.sun.dir[0], spec.sun.dir[1], spec.sun.dir[2]);
+    this.skyMat?.dispose();
+    this.skyMat = skyDomeMaterial({
+      zenith: spec.sky.zenith, mid: mid.getHex(THREE.SRGBColorSpace), horizon: spec.sky.horizon, ground: spec.sky.ground, sun: spec.sun.color,
+      energy: spec.sky.bgGain, disc: spec.sky.sunDiscEnergy > 0 ? 20 : 0, cloud: spec.clouds > 0 ? 0.34 : 0, city: /city|rooftop|highway/i.test(preset) ? 1 : 0,
+    }, sun);
+    if (!this.skyMesh) {
+      this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), this.skyMat);
+      this.skyMesh.name = 'env-sky-dome'; this.skyMesh.frustumCulled = false; this.skyMesh.renderOrder = -999;
+      this.scene.add(this.skyMesh);
+    }
+    this.skyMat.depthTest = false;
+    this.skyMesh.material = this.skyMat;
   }
 
   private ensureClouds(count: number): void {

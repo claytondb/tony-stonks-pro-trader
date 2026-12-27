@@ -37,6 +37,7 @@ import { LampPool } from '../rendering/LampPool';
 import { NO_REFLECT_LAYER, PlanarReflections } from '../rendering/PlanarReflections';
 import { installSoftShadows } from '../rendering/SoftShadows';
 import { Sunbeam } from '../rendering/Sunbeam';
+import { DustMotes } from '../vfx/DustMotes';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
 import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
@@ -207,6 +208,7 @@ export class Game {
   private postFX!: PostFX;
   private lamps!: LampPool;
   private sunbeam!: Sunbeam;
+  private motes!: DustMotes;
   private mirror!: PlanarReflections;
   private graphics!: Graphics;
   private readonly lampFocus = new THREE.Vector3();
@@ -681,6 +683,8 @@ export class Game {
 
     this.lamps = new LampPool(this.scene);
     this.sunbeam = new Sunbeam(this.scene);
+    this.motes = new DustMotes();
+    this.scene.add(this.motes.points);
     this.mirror = new PlanarReflections();
     this.postFX.beforeScene = (dt) => this.mirror.render(this.renderer, this.scene, this.camera, dt);
     this.camera.layers.enable(NO_REFLECT_LAYER);
@@ -4055,6 +4059,7 @@ export class Game {
       this.sunbeam.bake(this.renderer, [this.officeInterior?.root, this.levelBatch].filter((o): o is THREE.Object3D => !!o), [this.envRig.sun]);
       this.postFX.shaftSource.sun = this.sunbeam.shaft; this.postFX.shaftSource.lamps = this.lamps.glow;
       SKY_TIME.value += deltaTime;
+      this.motes.update(deltaTime, this.camera, this.renderer.domElement.height, this.graphics.active === 'low' ? null : this.postFX.shaftSource.sun);
       this.graphics.watch(deltaTime);
       this.postFX.setSpeed(this.speedLines ? this.speedLines.getBlurDrive() : Math.max(0, Math.min(1, speed / 22)));
     }

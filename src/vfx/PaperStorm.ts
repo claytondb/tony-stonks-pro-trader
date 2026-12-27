@@ -70,6 +70,7 @@
  */
 
 import * as THREE from 'three';
+import { addSubsurface } from '../materials/Subsurface';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
 
 // ---------------------------------------------------------------------------
@@ -992,6 +993,7 @@ export class PaperStorm {
       mat.polygonOffsetFactor = 1.5;
       mat.polygonOffsetUnits = 2.0;
     }
+    addSubsurface(mat, { color: 0xffe2b0, wrap: 0.2, through: 1.1 });   // a sheet in a sunbeam glows
     mat.needsUpdate = true;
     return mat;
   }

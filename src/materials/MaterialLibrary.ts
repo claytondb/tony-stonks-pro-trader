@@ -24,6 +24,7 @@
 
 import * as THREE from 'three';
 import { getTextureSet, type SurfaceId, type TextureSet } from './ProceduralTextures';
+import { addSubsurface, type SubsurfaceOptions } from './Subsurface';
 
 export type MaterialId =
   | 'officeCarpet' | 'ceilingTile' | 'ceilingGrid' | 'cubicleFabric' | 'cubicleTrim' | 'deskLaminate'
@@ -132,6 +133,8 @@ interface MaterialSpec {
    * injection (see `setInteriorLightPool`). Only worth it on large floor planes.
    */
   lightPool?: boolean;
+  /** Thin or fleshy: light passes through it (Subsurface.ts). Only for the spec's own colour, not for tints of it. */
+  subsurface?: SubsurfaceOptions;
   side?: THREE.Side;
   transparent?: boolean;
   opacity?: number;
@@ -326,6 +329,7 @@ const SPECS: Record<MaterialId, MaterialSpec> = {
     // Leaf cards / faceted foliage blobs.
     color: 0x5d8c3a, roughness: 0.68, metalness: 0.0,
     env: 0.45, side: THREE.DoubleSide, flatShading: true,
+    subsurface: { color: 0xc8f04a, wrap: 0.5, through: 1.5 },
   },
 
   // ---- emissive -----------------------------------------------------------
@@ -707,6 +711,7 @@ export class MaterialLibrary {
     if (spec.lightPool) {
       material.onBeforeCompile = injectLightPool;
     }
+    if (spec.subsurface && opts?.color === undefined) addSubsurface(material, spec.subsurface);
 
     const envScale = spec.env ?? 1.0;
     material.envMapIntensity = this.envIntensity * envScale;

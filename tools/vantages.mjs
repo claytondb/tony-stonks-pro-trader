@@ -67,7 +67,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const p = g.chair.position, y = H.yaw() + 2.2;
         g.camera.position.set(p.x + Math.sin(y) * 3.2, p.y + 0.9, p.z + Math.cos(y) * 3.2); g.camera.lookAt(p.x, p.y + 0.35, p.z);
       }
-      const r = H.renderFrame(); H.renderFrame();
+      const r = H.renderFrame(); for (let i = 0; i < +(new URLSearchParams(location.hash.slice(1)).get('settle') ?? 12); i++) H.renderFrame();   // the mirror and the grade ease in
       const p = H.pos();
       return { ...r, pos: [p.x, p.y, p.z].map((q) => +q.toFixed(2)), speed: +Math.hypot(H.vel().x, H.vel().z).toFixed(1) };
     }, v);

@@ -26,6 +26,7 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
   const errors = [];
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
+  page.on('console', (m) => { if (m.type() === 'error' && /WebGLProgram|GL_INVALID|Shader Error/i.test(m.text())) errors.push(m.text().slice(0, 600)); });   // a shader that fails to compile throws nothing
   await page.addInitScript((s) => {
     let a = s >>> 0;
     Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

@@ -102,3 +102,29 @@ export function bullnoseCurve(x: number, z: number, sz: number, r: number, segme
 
 /** Radius of every corridor door jamb. */
 export const JAMB_R = 1.0;
+
+/**
+ * The atrium's wall panelling carried down a corridor: a navy dado, a timber rail and a skirting on the
+ * wall z = const, following the floor as it climbs. `floor` lists [x, y] along the run; `face` is +1 if
+ * the wall looks toward +z.
+ */
+export function wainscot(floor: [number, number][], z: number, face: number, mats: { dado: THREE.Material; rail: THREE.Material; skirt: THREE.Material }): THREE.Mesh[] {
+  const band = (y0: number, y1: number, out: number, mat: THREE.Material, uvScale: number) => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const push = (p: number[], t: number[]) => { pos.push(...p); uv.push(...t); return pos.length / 3 - 1; };
+    for (let i = 0; i + 1 < floor.length; i++) {
+      const [xa, ya] = floor[i], [xb, yb] = floor[i + 1], zf = z + face * out;
+      const quad = (a: number[], b: number[], c: number[], d: number[], h: number) => {
+        const i0 = push(a, [xa * uvScale, 0]), i1 = push(b, [xb * uvScale, 0]), i2 = push(c, [xb * uvScale, h * uvScale]), i3 = push(d, [xa * uvScale, h * uvScale]);
+        if (face > 0) idx.push(i0, i1, i2, i0, i2, i3); else idx.push(i0, i2, i1, i0, i3, i2);
+      };
+      quad([xa, ya + y0, zf], [xb, yb + y0, zf], [xb, yb + y1, zf], [xa, ya + y1, zf], y1 - y0);
+      quad([xa, ya + y1, zf], [xb, yb + y1, zf], [xb, yb + y1, z], [xa, ya + y1, z], out);       // top edge
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.computeVertexNormals(); g.setAttribute('uv1', g.getAttribute('uv'));
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
+  };
+  return [band(0, 1.15, 0.025, mats.dado, 0.4), band(1.15, 1.235, 0.06, mats.rail, 0.5), band(0, 0.14, 0.05, mats.skirt, 0.5)];
+}

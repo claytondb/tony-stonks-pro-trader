@@ -8,16 +8,20 @@ import * as THREE from 'three';
  */
 export type ShaderPatch = (shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) => void;
 
+// Not userData: Material.clone() copies that as JSON, which would keep the names and lose the functions.
+const patches = new WeakMap<THREE.Material, { name: string; patch: ShaderPatch }[]>();
+
 export function patchMaterial(mat: THREE.Material, name: string, patch: ShaderPatch): void {
-  const list = (mat.userData.patches ??= []) as { name: string; patch: ShaderPatch }[];
+  let list = patches.get(mat);
+  if (!list) patches.set(mat, (list = []));
   if (list.some((p) => p.name === name)) return;
   if (!list.length) {
-    const before = mat.onBeforeCompile, key = Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ? before.toString() : '';
+    const all = list, before = mat.onBeforeCompile, key = Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ? before.toString() : '';
     mat.onBeforeCompile = (shader, renderer) => {
       if (key) before.call(mat, shader, renderer);
-      for (const p of mat.userData.patches as { patch: ShaderPatch }[]) p.patch(shader);
+      for (const p of all) p.patch(shader);
     };
-    mat.customProgramCacheKey = () => key + (mat.userData.patches as { name: string }[]).map((p) => p.name).join('|');
+    mat.customProgramCacheKey = () => key + all.map((p) => p.name).join('|');
   }
   list.push({ name, patch });
   mat.needsUpdate = true;

@@ -44,6 +44,7 @@
  */
 
 import * as THREE from 'three';
+import { addSubsurface } from '../materials/Subsurface';
 import { MaterialLibrary, type MaterialId } from '../materials/MaterialLibrary';
 import { batchRig, type RigBatch } from '../rendering/RigBatch';
 import {
@@ -260,6 +261,7 @@ function officerMats(): OfficerMats {
     black: derive('shoeBlack', 0.62),
     pairs,
   };
+  addSubsurface(SHARED_MATS.skin, { color: 0xff6a3c, wrap: 0.45, through: 0.7 });
   return SHARED_MATS;
 }
 

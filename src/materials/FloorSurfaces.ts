@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { bytesToTexture, fbm, heightToNormalBytes, ormToTexture, ridged, worleyCells } from './ProceduralTextures';
+import { makeReflective } from '../rendering/PlanarReflections';
 import { addWear } from './MaterialPatch';
 
 type RGB = [number, number, number];
@@ -107,4 +108,14 @@ export function paintedPanel(o: { color: number; repeat: [number, number]; joint
   }), { repeat: o.repeat, relief: 0.75, color: o.color });
   addWear(m, { albedo: 0.10, rough: 0.12, scale: 0.09, grime: o.grime ?? 0.28, grimeY: o.grimeY ?? 0 });
   return m;
+}
+
+let stone: THREE.MeshStandardMaterial | null = null;
+/** The dark polished stone that runs from the server room, across the atrium, to the pool. One UV unit = 4 m. */
+export function concourseStone(): THREE.MeshStandardMaterial {
+  if (stone) return stone;
+  stone = terrazzo({ base: 0x51483f, chips: [0x403932, 0x6a5a49, 0x766957, 0x474a50, 0x5c4b3d, 0x7f7362], repeat: [2, 2], polish: 0.26, color: 0xd8d2ca, seed: 11 });
+  addWear(stone, { albedo: 0.08, rough: 0.07, scale: 0.05 });
+  makeReflective(stone, { strength: 0.62, ripple: 0.03, blur: 4.0 });
+  return stone;
 }

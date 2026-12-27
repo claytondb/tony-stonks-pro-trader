@@ -3,9 +3,9 @@ import { noiseTexture } from '../materials/MaterialPatch';
 
 /**
  * HDR SKY — one procedural sky, in linear light with a real range (a sun disc of 60 against a zenith
- * of 0.4), used three ways: as the dome outdoors, as the view through the office windows, and, drawn
- * into a cube, as the light that outdoor scenes reflect. It is written as a function of direction, so
- * it is as sharp as the screen at any size and there is no image to download.
+ * of 0.4), used as the dome outdoors and as the view through the office windows. It is written as a
+ * function of direction, so it is as sharp as the screen at any size and there is no image to download.
+ * (What surfaces REFLECT is Environment.createEnvEquirect, which paints the same windows into the room.)
  */
 export interface SkyPalette {
   zenith: number; mid: number; horizon: number; ground: number; sun: number;
@@ -44,8 +44,12 @@ vec4 towers( vec3 d, float count, float lo, float hi, float seed, vec3 body, flo
   float on = step( 0.62, skyHash( floor( g ) + id * 13.0 + seed ) );
   // The face toward the sun is warm, the rest takes the sky.
   float face = 0.5 + 0.5 * dot( normalize( vec3( d.x, 0.0, d.z ) ), -normalize( vec3( uToSun.x, 0.0, uToSun.z ) ) );
-  vec3 col = body * mix( vec3( 0.75, 0.85, 1.05 ), vec3( 1.35, 1.1, 0.85 ), face * ( 0.5 + 0.5 * r ) );
-  col = mix( col, mix( col * 0.62, vec3( 1.5, 1.05, 0.6 ), on * glow ), pane );
+  // A building is as bright as the sky it stands under, and takes its colour: black against the night,
+  // red-brown at sunset. What does not dim is the light in its windows.
+  float day = clamp( dot( uHorizon, vec3( 0.2126, 0.7152, 0.0722 ) ) * 1.6, 0.012, 1.0 );
+  vec3 air = mix( vec3( 1.0 ), uHorizon / max( max( uHorizon.r, max( uHorizon.g, uHorizon.b ) ), 1e-3 ), 0.55 );
+  vec3 col = body * day * air * mix( vec3( 0.75, 0.85, 1.05 ), vec3( 1.35, 1.1, 0.85 ), face * ( 0.5 + 0.5 * r ) );
+  col = mix( col, mix( col * 0.62, vec3( 1.5, 1.05, 0.6 ) * mix( 0.45, 1.0, day ), on * glow * mix( 0.8, 1.0, day ) ), pane );
   return vec4( col, in_ );
 }
 

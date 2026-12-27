@@ -64,7 +64,7 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{let a=7>>>0;Math.
 await cmd('Page.navigate', { url });
 for (let i = 0; i < 300; i++) { try { if (await ev('!!window.game')) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
 await ev(`(async()=>{const g=window.game;window.gameState?.setState?.('playing');g.loadLevel('ch1_office');g.start();g.resume?.();await new Promise(r=>setTimeout(r,2500));g.isRunning=false;
-  ${Q ? `g.postFX?.setQuality?.('${Q}');` : ''} ${arg('eval') ? `(new Function('g',${JSON.stringify(arg('eval'))}))(g);` : ''}
+  ${Q ? `g.graphics ? g.graphics.set({preset:'${Q}',motionBlur:true,reflections:true,lightShafts:true}) : g.postFX?.setQuality?.('${Q}');` : ''} ${arg('eval') ? `(new Function('g',${JSON.stringify(arg('eval'))}))(g);` : ''}
   const gl=g.renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2'),dbg=gl.getExtension('WEBGL_debug_renderer_info');
   const px=new Uint8Array(4);const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
   window.__R=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'?';

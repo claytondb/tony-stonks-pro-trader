@@ -170,7 +170,7 @@ import { buildWellnessWing } from './WellnessWing';
 import { buildServerWing } from './ServerWing';
 import { buildWrapTransition, pathArc, pathStraight } from './WrapTransition';
 import { buildWindowRun, sunBlock, WINDOW_SUN } from './WindowWall';
-import { terrazzo } from '../materials/FloorSurfaces';
+import { concourseStone, terrazzo } from '../materials/FloorSurfaces';
 import { addWear } from '../materials/MaterialPatch';
 import { makeReflective, type ReflectiveFloor } from '../rendering/PlanarReflections';
 import type { SunSpec } from '../rendering/Sunbeam';
@@ -584,9 +584,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   const deckFloorMat = terrazzo({ base: 0x8a857c, chips: [0x6b6761, 0xb5afa3, 0x9d978b, 0x5c6066, 0x7a6e5f, 0xc4bfb4, 0x6d5a48], repeat: [2, 2], polish: 0.34, color: 0x8f8b85, seed: 5 });
   addWear(deckFloorMat, { albedo: 0.07, rough: 0.07, scale: 0.05 });
   makeReflective(deckFloorMat, { strength: 0.75, ripple: 0.03, blur: 4.4 });
-  const concourseMat = terrazzo({ base: 0x51483f, chips: [0x403932, 0x6a5a49, 0x766957, 0x474a50, 0x5c4b3d, 0x7f7362], repeat: [2, 2], polish: 0.26, color: 0xd8d2ca, seed: 11 });
-  addWear(concourseMat, { albedo: 0.08, rough: 0.07, scale: 0.05 });
-  makeReflective(concourseMat, { strength: 0.62, ripple: 0.03, blur: 4.0 });
+  const concourseMat = concourseStone();
   const floor = new THREE.Mesh(plane(W, D), carpetMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -756,7 +754,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   // DOOR JAMBS, rounded (see RoundedCorners.ts): the wall's navy dado and cream plaster carry on
   // round the curve into the corridor, so nothing sticks out into the room for a line to meet.
   {
-    const patchFloor = new THREE.MeshStandardMaterial({ color: 0x8f7a5a, roughness: 1.0 });
+    const patchFloor = concourseMat;
     const patchCeil = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95 });
     const jambs: [number, number, number, number, number][] = [
       [halfW, DZ0, 1, -1, DOOR_HT], [halfW, DZ1, 1, 1, DOOR_HT], [-halfW, SZ0, -1, -1, SDOOR_HT], [-halfW, SZ1, -1, 1, SDOOR_HT],
@@ -1602,7 +1600,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       bounds: new THREE.Box3(new THREE.Vector3(server.minX - 0.5, -0.2, -halfD - 0.5), new THREE.Vector3(wing.maxX + 0.5, H + 0.5, halfD + 0.5)), blockers: sunBlockers,
     },
     floors: [
-      { y: 0.004, x0: -halfW, x1: halfW, z0: -6.5, z1: -0.5 },
+      { y: 0.004, x0: -33, x1: 24.5, z0: -6.5, z1: -0.5 },          // one lane, server room to pool ramp
       { y: DECK_Y + 0.002, x0: -halfW, x1: halfW, z0: DECK_Z0, z1: halfD },
       { y: 0.01, x0: server.minX, x1: -33, z0: -20, z1: 14 },
       { y: 2.4, x0: 33, x1: wing.maxX, z0: -20, z1: 14 },

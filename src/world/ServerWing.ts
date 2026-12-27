@@ -22,9 +22,10 @@
  *      z=-20 ======== cooling duct QP (faces north) ========
  */
 import * as THREE from 'three';
-import { JAMB_R, bullnoseCurve, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
+import { JAMB_R, bullnoseCurve, curveColliders, jambCurve, jambPatch, verticalSheet, wainscot } from './RoundedCorners';
+import { MaterialLibrary } from '../materials/MaterialLibrary';
 import { makeServerRack, mergePropsByMaterial } from './OfficeProps';
-import { galvanised, paintedPanel, raisedFloor } from '../materials/FloorSurfaces';
+import { concourseStone, galvanised, paintedPanel, raisedFloor } from '../materials/FloorSurfaces';
 import { addWear } from '../materials/MaterialPatch';
 import { makeReflective } from '../rendering/PlanarReflections';
 import { buildWrapTransition, pathArc, pathStraight, type CopingPt } from './WrapTransition';
@@ -76,7 +77,7 @@ export function buildServerWing(): ServerWing {
   const trayMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.4, roughness: 0.45 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.75, roughness: 0.35 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x4a525b, roughness: 0.6 });
-  const carpetMat = new THREE.MeshStandardMaterial({ color: 0x8f7a5a, roughness: 1.0 });
+  const stoneMat = concourseStone();
   const ductMat = galvanised();
   // Slate, not black. Black racks either side of a black chair left a quarter of the main aisle's
   // pixels at zero and the rider with no outline; the cabinets now sit a clear step above him.
@@ -118,7 +119,7 @@ export function buildServerWing(): ServerWing {
     const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; add(m);
     colliders.push(...curveColliders(jambCurve(RX1, z, 1, sz, R, 8), 0, DOOR_H));
     add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, DOOR_H, true), ceilMat));
-    add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, 0.01), carpetMat));
+    add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, 0.01), stoneMat));
   }
 
   // ---- rack rows: one collider per run, racks alternating which aisle they face
@@ -263,7 +264,10 @@ export function buildServerWing(): ServerWing {
   {
     const cw = DOOR_Z1 - DOOR_Z0, cz = (DOOR_Z0 + DOOR_Z1) / 2, clen = OFFICE_WEST - RX1;
     const cx = (OFFICE_WEST + RX1) / 2;
-    plane(clen + 0.1, cw, carpetMat, cx, 0.01, cz, -Math.PI / 2, 0);
+    const lane = plane(clen + 0.1, cw, stoneMat, cx, 0.006, cz, -Math.PI / 2, 0), luv = lane.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < luv.count; i++) luv.setXY(i, luv.getX(i) / 4, luv.getY(i) / 4);
+    const trim = { dado: MaterialLibrary.get('drywall', { repeat: [3, 2], color: 0x33405c }), rail: MaterialLibrary.get('deskLaminate', { color: 0xc9a877 }), skirt: MaterialLibrary.get('cubicleTrim') };
+    for (const [z, face] of [[DOOR_Z0, 1], [DOOR_Z1, -1]]) for (const m of wainscot([[RX1 + R, 0], [OFFICE_WEST - R, 0]], z, face, trim)) add(m);
     plane(clen, cw, ceilMat, cx, DOOR_H, cz, Math.PI / 2, 0);
     wall(cx, DOOR_Z0, clen - 2 * R, DOOR_H, 0, 0, corridorWallMat);
     wall(cx, DOOR_Z1, clen - 2 * R, DOOR_H, 0, Math.PI, corridorWallMat);

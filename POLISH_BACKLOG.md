@@ -11,15 +11,15 @@ Every number below comes from a harness in `tools/` run on the stashed baseline,
 
 | # | Sev | Status | Issue | Rubric | Evidence |
 |---|-----|--------|-------|--------|----------|
-| 1 | S2 | OPEN | Blank walls: both corridors, the server room's long walls and the lounge corner are large flat planes with nothing on them. | 4 | Vantages 10, 17, 18, 20 (after) |
+| 1 | S3 | OPEN | The server room's long walls and the lounge corner have a surface now but nothing hung on them. (Both corridors are fixed: polished stone floor, navy panelling, timber rail.) | 4 | Vantages 10, 20 |
 | 2 | S2 | OPEN | The upper floor is the weakest place to skate: agents that start there spend under a fifth of their run there, and it has no transition of its own. | 2 | Swerve: 8 to 9 of the 48 agent-minutes that start there, average speed 10 against 18 downstairs, 0 quarter-pipe airs |
-| 3 | S3 | OPEN | No graphics settings. Quality tiers exist in `PostFX` (off to ultra) and nothing in Options reaches them. | 8 | Options has volume sliders and a skin picker |
+| 3 | S4 | OPEN | Graphics settings are in Options but not in the pause menu, so you cannot change them mid-run. | 8 | `GraphicsPanel` is only mounted by `renderOptions` |
 | 4 | S3 | OPEN | The controls screen and the on-screen hint list keyboard keys only, even with a controller in hand. (Prompts and menus do follow the controller.) | 6, 8 | `showControlsOverlay` is static HTML; `getBindingHelp()` already has the pad column |
 | 5 | S3 | OPEN | Transfers are learnable but not generous: straight up and hold A makes the next ramp half the time, 15 degrees of lean makes it 76%. | 2 | `gap-probe.mjs`, `qp_transfer` |
 | 6 | S3 | OPEN | Missing sounds: revert and manual have none of their own. | 7 | Call audit of `ProceduralSounds` |
 | 7 | S3 | OPEN | Title, level select and options still use default web buttons; pause and results now set the style to match. | 6 | `GameStateManager.renderMenu` and others |
-| 8 | S3 | OPEN | Ceiling grid T-bars alias into dashes at a distance. | 4 | Vantages 11, 12 |
-| 9 | S3 | OPEN | Eighteen point lights are evaluated on every pixel of every surface. Fine on a desktop GPU, the first thing to cut for a laptop. | 4, 8 | Scene audit. Frame rate itself is **not measurable in this sandbox** (software rendering); needs a check on a real machine |
+| 8 | S4 | OPEN | Ceiling grid T-bars alias into dashes at a distance. | 4 | Vantages 11, 12 |
+| 9 | S3 | OPEN | Frame rate has only been measured on the owner's RTX 4060 Ti. Low and Medium are budgeted for weaker cards by arithmetic, not by test. | 8 | `tools/gpu-perf.mjs` |
 | 10 | S3 | OPEN | Holding push straight into the corner of a corner office, without steering, pins you there. Any steering is out in under a second. | 2 | Pin probe, (22.6, 22.6) upstairs |
 | 11 | S4 | OPEN | The garage has an exit but no session clock, so it ends only when you leave. | 3 | `GoalSystem` `ch1_garage` |
 
