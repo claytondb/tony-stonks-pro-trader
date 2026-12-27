@@ -37,18 +37,15 @@
  *
  * RENDER COST
  * -----------
- * The articulated rig is 19 merged meshes (one per material per animated bone group) and ~1.3k
- * triangles. Past the LOD distance each officer swaps to a single-piece merged proxy baked into a
- * mid-stride pose: 4 meshes, same triangle count. The swap distance is state-aware, because the
- * only difference between rig and proxy is whether the limbs swing: an officer who is chasing,
- * alert or searching holds the rig out to `lodDistance` (34 m), one who is merely patrolling or
- * idle swaps at `lodDistanceIdle` (14 m). Beyond `cullDistance` (70 m) the model is hidden entirely
- * and only the simulation runs. Four officers chasing at close range cost 76 meshes; four idle
- * across the room cost 16.
+ * The articulated rig is 19 parts and ~1.3k triangles, drawn as four skinned meshes, one per material
+ * (RigBatch). That is what the old mid-stride "proxy" cost, so there is no level of detail to swap any
+ * more and no officer ever freezes mid-step in view. Beyond `cullDistance` (70 m) the model is hidden
+ * entirely and only the simulation runs.
  */
 
 import * as THREE from 'three';
 import { MaterialLibrary, type MaterialId } from '../materials/MaterialLibrary';
+import { batchRig, type RigBatch } from '../rendering/RigBatch';
 import {
   PartBuilder, applyRimLight, chamferBox, shear, taper, type Placement,
 } from '../player/LowPolyKit';
@@ -191,6 +188,8 @@ const _dir = new THREE.Vector3();
 /** Dedicated to placeOnFloor: it calls groundAt in a loop, and groundAt clobbers _origin/_dir. */
 const _place = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+/** Big enough for a man standing or flat on his back, from any side. */
+const OFFICER_BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 2.1);
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -473,50 +472,6 @@ function buildRig(M: OfficerMats): Rig {
   return { root, body, torso, head, shoulder, elbow, hip, knee, triangles: tris };
 }
 
-/**
- * The distance proxy: the identical part list flattened into ONE PartBuilder with a mid-stride
- * pose baked in, which collapses 19 draw calls into 4. At >34 m the frozen stride is a couple of
- * pixels of difference and nobody will ever see it; the draw calls are real.
- */
-function buildProxy(M: OfficerMats): THREE.Group {
-  const g = new THREE.Group();
-  g.name = 'officerProxy';
-  const b = new PartBuilder();
-
-  const torsoPitch = 0.14;
-  const torsoO = new THREE.Vector3(0, HIP_Y, 0);
-  emitTorso(b, M, torsoO, torsoPitch);
-
-  const headP = rotX(torsoO, torsoPitch, 0, NECK_Y, 0);
-  emitHead(b, M, new THREE.Vector3(headP[0], headP[1], headP[2]), torsoPitch * 0.4);
-
-  const armSwing = [-0.55, 0.45];
-  const elbowBend = [-1.05, -0.85];
-  const legSwing = [0.42, -0.38];
-  const kneeBend = [0.30, 0.85];
-
-  for (let i = 0; i < 2; i++) {
-    const side = i === 0 ? -1 : 1;
-
-    const sp = rotX(torsoO, torsoPitch, side * SHOULDER_X, SHOULDER_Y, 0);
-    const shoulderO = new THREE.Vector3(sp[0], sp[1], sp[2]);
-    const sa = torsoPitch + armSwing[i];
-    emitArmUpper(b, M, shoulderO, sa, side);
-
-    const ep = rotX(shoulderO, sa, 0, -UPPER_ARM, 0);
-    emitArmLower(b, M, new THREE.Vector3(ep[0], ep[1], ep[2]), sa + elbowBend[i], side > 0);
-
-    const hipO = new THREE.Vector3(side * HIP_X, HIP_Y, 0);
-    emitThigh(b, M, hipO, legSwing[i]);
-
-    const kp = rotX(hipO, legSwing[i], 0, -THIGH, 0);
-    emitShin(b, M, new THREE.Vector3(kp[0], kp[1], kp[2]), legSwing[i] + kneeBend[i]);
-  }
-
-  b.flushInto(g, 'copProxy');
-  return g;
-}
-
 // ---------------------------------------------------------------------------
 // Officer instance
 // ---------------------------------------------------------------------------
@@ -529,7 +484,7 @@ interface Officer {
 
   group: THREE.Group;
   rig: Rig;
-  proxy: THREE.Group;
+  batch: RigBatch;
 
   state: OfficerState;
   stateTime: number;
@@ -627,10 +582,6 @@ export class PoliceSquad {
   private playerSpeed = 0;
   private noise = 0;
 
-  /** Beyond this, a CHASING/ALERT/SEARCHING officer renders as the 4-draw merged proxy. */
-  lodDistance = 34;
-  /** Beyond this, an officer who is merely patrolling or idle uses the proxy. */
-  lodDistanceIdle = 14;
   /** Beyond this, an officer is not rendered at all (the simulation keeps running). */
   cullDistance = 70;
 
@@ -851,9 +802,8 @@ export class PoliceSquad {
     group.name = `police_${id}`;
 
     const rig = buildRig(M);
-    const proxy = buildProxy(M);
-    proxy.visible = false;
-    group.add(rig.root, proxy);
+    const batch = batchRig(rig.root, { bounds: OFFICER_BOUNDS });
+    group.add(rig.root, batch.root);
 
     const pos = config.position.clone();
     this.placeOnFloor(pos);
@@ -869,7 +819,7 @@ export class PoliceSquad {
       id, cfg,
       spawnPos: pos.clone(),
       spawnYaw: yaw,
-      group, rig, proxy,
+      group, rig, batch,
       state: 'patrol',
       stateTime: 0,
       pos,
@@ -1718,20 +1668,6 @@ export class PoliceSquad {
       return;
     }
     if (!o.group.visible) o.group.visible = true;
-
-    // The proxy is the same geometry with a mid-stride pose frozen in, so the ONLY artifact
-    // is that the legs stop swinging. That is invisible on a cop standing at a photocopier
-    // across the room and glaring on one actively running at you, so the swap distance is
-    // state-aware rather than a single global number: a chasing/alert officer keeps the
-    // articulated rig out to the full `lodDistance`, an idle one swaps at `lodDistanceIdle`.
-    // Four idle officers at patrol range is 76 meshes -> 16, and every mesh in the scene is
-    // drawn ~2.7 times a frame (shadow map + GTAO prepass + main pass).
-    const moving = o.state === 'chasing' || o.state === 'alert' || o.state === 'searching';
-    const far = d > (moving ? this.lodDistance : this.lodDistanceIdle);
-    if (far === o.rig.root.visible) {
-      o.rig.root.visible = !far;
-      o.proxy.visible = far;
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -1853,7 +1789,6 @@ export class PoliceSquad {
       o.searchTarget.copy(o.spawnPos);
       o.group.visible = true;
       o.rig.root.visible = true;
-      o.proxy.visible = false;
       o.rig.body.rotation.set(0, 0, 0);
       o.rig.body.position.set(0, 0, 0);
       o.rig.torso.rotation.set(0, 0, 0);
@@ -1863,22 +1798,30 @@ export class PoliceSquad {
   }
 
   /**
+   * Send the whole squad home before posting a new one. `reset()` only walks the existing officers
+   * back to their posts, and the level loader used to call that and then spawn four more: every
+   * Retry added a squad, and the second attempt at the office already had eight.
+   */
+  clear(): void {
+    for (const o of this.officers) {
+      this.scene.remove(o.group);
+      o.batch.dispose();
+      o.group.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+    }
+    this.officers.length = 0;
+    this.heat = 0;
+    this._nearest = Infinity;
+    this.caughtCooldown = this.grabTimer = this.backupTimer = 0;
+  }
+
+  /**
    * Remove every officer from the scene and free their geometry.
    * The four shared materials are process-wide and are deliberately NOT disposed, so a level
    * reload does not pay to rebuild them; `MaterialLibrary.disposeAll()` is the teardown path.
    */
   dispose(): void {
-    for (const o of this.officers) {
-      this.scene.remove(o.group);
-      o.group.traverse((n) => {
-        const mesh = n as THREE.Mesh;
-        if (mesh.isMesh) mesh.geometry.dispose();
-      });
-    }
-    this.officers.length = 0;
+    this.clear();
     this.listeners.length = 0;
     this.blockers.length = 0;
-    this.heat = 0;
-    this._nearest = Infinity;
   }
 }

@@ -43,6 +43,7 @@ import { DialogueBox } from '../ui/DialogueBox';
 import { CUBICLE_CHAOS_LAYOUT } from '../world/CubicleChaosLayout';
 import { inSkateLane, officeMinimapFootprints } from '../world/SkateLayoutUtil';
 import { RenderInterpolator } from '../rendering/RenderInterpolator';
+import { batchRig, type RigBatch } from '../rendering/RigBatch';
 import type { RunDetails } from '../ui/SessionScreens';
 import type { MinimapMarker } from '../ui/HUD';
 
@@ -198,6 +199,7 @@ export class Game {
   private postFX!: PostFX;
   private lastDelta = 1 / 60;
   private readonly interpolator = new RenderInterpolator();
+  private heroBatches: RigBatch[] = [];
   /** running -> (time up / exit reached) ending -> over; 'free' = skating on after the results. */
   private session: 'running' | 'ending' | 'over' | 'free' = 'running';
   private sessionEndsAt = 0;
@@ -1460,6 +1462,8 @@ export class Game {
       }
     }
     
+    this.batchHero();
+
     // Create physics body at same position
     this.chairBody = this.physics.createChairBody(new THREE.Vector3(0, 0, 5));
     
@@ -1467,6 +1471,19 @@ export class Game {
     this.cameraController.setTarget(this.chair);
   }
   
+  /** One draw per material for the rider and his chair (see RigBatch). Redone when the skin changes. */
+  private batchHero(): void {
+    for (const b of this.heroBatches) b.dispose();
+    this.heroBatches = [];
+    for (const src of [this.chairParts?.root, this.playerModel?.getModel()]) {
+      if (!src) continue;
+      const b = batchRig(src);
+      // A SIBLING of the rig, never a child: TrickAnimator looks for skinned meshes inside the model.
+      this.chairTilt.add(b.root);
+      this.heroBatches.push(b);
+    }
+  }
+
   /**
    * Re-author an imported model's materials as MeshStandardMaterial so they
    * receive scene.environment and behave under physically-scaled lighting.
@@ -2142,6 +2159,7 @@ export class Game {
     
     console.log(`Changing player skin to: ${skin}`);
     await this.playerModel.changeSkin(skin);
+    this.batchHero();
     
     // Reset animation state
     this.animState = 'standing';
@@ -2425,7 +2443,7 @@ export class Game {
   private spawnPolice(spawnPos: THREE.Vector3): void {
     if (!this.police) return;
     for (const o of this.police.roots) this.interpolator.untrack(o);
-    this.police.reset();
+    this.police.clear();
 
     // Ring of patrol posts around the spawn, far enough that you are not caught on frame 1.
     // 26 put the ring OUTSIDE the office shell (the floorplate is 46 m, so ±23 m), which left
@@ -2598,7 +2616,7 @@ export class Game {
     // cleared FIRST or it is left pointing at a freed body.
     this.destructibles?.reset();
     for (const o of this.police?.roots ?? []) this.interpolator.untrack(o);
-    this.police?.reset();
+    this.police?.clear();
     this.paperStorm?.reset();
     this.physics.clearStaticBodies();
   }
