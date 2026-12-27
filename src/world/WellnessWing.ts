@@ -21,6 +21,7 @@
  *   ramp  — a wedge up the corridor
  */
 import * as THREE from 'three';
+import { JAMB_R, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { wedgeShell, mergePropsByMaterial } from './OfficeProps';
 
 /** Named gaps in the wing, for GoalSystem: the drop-in off the corridor deck, and vert at the deep end. */
@@ -300,9 +301,20 @@ export function buildWellnessWing(): WellnessWing {
   wall(ROOM_X1, rcz, roomD, wallH, 0, -Math.PI / 2, wallMat);         // east
   // West wall with the corridor opening in it.
   const wz0 = ROOM_Z0, wz1 = ROOM_Z1;
-  wall(ROOM_X0, (wz0 + DOOR_Z0) / 2, DOOR_Z0 - wz0, wallH, 0, Math.PI / 2, wallMat);
-  wall(ROOM_X0, (DOOR_Z1 + wz1) / 2, wz1 - DOOR_Z1, wallH, 0, Math.PI / 2, wallMat);
-  wall(ROOM_X0, (DOOR_Z0 + DOOR_Z1) / 2, DOOR_Z1 - DOOR_Z0, wallH - (DECK_Y + DOOR_H), DECK_Y + DOOR_H, Math.PI / 2, wallMat, false);
+  const R = JAMB_R;
+  wall(ROOM_X0, (wz0 + DOOR_Z0 - R) / 2, DOOR_Z0 - R - wz0, wallH, 0, Math.PI / 2, wallMat);
+  wall(ROOM_X0, (DOOR_Z1 + R + wz1) / 2, wz1 - DOOR_Z1 - R, wallH, 0, Math.PI / 2, wallMat);
+  wall(ROOM_X0, (DOOR_Z0 + DOOR_Z1) / 2, DOOR_Z1 - DOOR_Z0 + 2 * R, wallH - (DECK_Y + DOOR_H), DECK_Y + DOOR_H, Math.PI / 2, wallMat, false);
+  // Rounded jambs, both ends of the corridor. At the pool end the deck is 2.4 m up; the slab under
+  // the uncovered corner is solid so nothing can drop behind it.
+  for (const [z, sz] of [[DOOR_Z0, -1], [DOOR_Z1, 1]]) {
+    const jamb = verticalSheet(jambCurve(ROOM_X0, z, -1, sz, R), 0, DECK_Y + DOOR_H);
+    const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; root.add(m);
+    colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(R / 2, 2, R / 2), rotationY: 0, trimesh: jamb.trimesh });
+    root.add(new THREE.Mesh(jambPatch(ROOM_X0, z, -1, sz, R, DECK_Y + DOOR_H, true), ceilMat));
+    root.add(new THREE.Mesh(jambPatch(ROOM_X0, z, -1, sz, R, DECK_Y), deckTileMat));
+    colliders.push({ position: new THREE.Vector3(ROOM_X0 - R / 2, DECK_Y / 2, z + sz * R / 2), halfExtents: new THREE.Vector3(R / 2, DECK_Y / 2, R / 2), rotationY: 0 });
+  }
   // Ceiling + lights.
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), ceilMat);
   ceil.rotation.x = Math.PI / 2; ceil.position.set(rcx, ROOM_CEIL, rcz); root.add(ceil);
@@ -325,6 +337,17 @@ export function buildWellnessWing(): WellnessWing {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), new THREE.MeshStandardMaterial({ color: 0x3f6f7a, roughness: 0.6 }));
     bench.position.set(bx, DECK_Y + bh / 2, bz); bench.castShadow = bench.receiveShadow = true; root.add(bench);
     colliders.push({ position: new THREE.Vector3(bx, DECK_Y + bh / 2, bz), halfExtents: new THREE.Vector3(bw / 2, bh / 2, bd / 2), rotationY: 0 });
+    // Its ends are the raised backs of the loungers: slopes you roll up, not a 0.45 m kerb end-on to
+    // the deck lane. (The blunt end was the most-hit object on the level: 100 slams in 38 minutes.)
+    const slope = 1.5;
+    for (const s of [-1, 1]) {
+      const x0 = bx + s * (bw / 2 + slope), x1 = bx + s * bw / 2, z0 = bz - bd / 2, z1 = bz + bd / 2, y0 = DECK_Y, y1 = DECK_Y + bh;
+      const v = [x0, y0, z0, x0, y0, z1, x1, y1, z0, x1, y1, z1, x1, y0, z0, x1, y0, z1];
+      const tri = s > 0 ? [0, 2, 1, 1, 2, 3, 0, 4, 2, 1, 3, 5] : [0, 1, 2, 1, 3, 2, 0, 2, 4, 1, 5, 3];
+      const back = meshFrom(v, [0, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1], tri, bench.material as THREE.Material); back.castShadow = true;
+      back.geometry = back.geometry.toNonIndexed(); back.geometry.computeVertexNormals(); root.add(back);
+      colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(slope / 2, bh / 2, bd / 2), rotationY: 0, trimesh: { vertices: new Float32Array(v), indices: new Uint32Array(tri) } });
+    }
     for (const s of [-1, 1]) rails.push({ start: new THREE.Vector3(bx - bw / 2 + 0.3, DECK_Y + bh + 0.02, bz + s * bd / 2), end: new THREE.Vector3(bx + bw / 2 - 0.3, DECK_Y + bh + 0.02, bz + s * bd / 2) });
     // Diving board: out from the south deck over the deep end.
     const dz0 = ROOM_Z0 + 1.0, len = 4.2, dy = DECK_Y + 0.55;
@@ -383,7 +406,7 @@ export function buildWellnessWing(): WellnessWing {
     // Corridor walls (full height, collide) and ceiling.
     const ch = DECK_Y + DOOR_H;
     for (const [z, rot] of [[DOOR_Z0, 0], [DOOR_Z1, Math.PI]] as [number, number][]) {
-      wall((OFFICE_EAST + ROOM_X0) / 2, z, clen, ch, 0, rot, corridorWallMat);
+      wall((OFFICE_EAST + ROOM_X0) / 2, z, clen - 2 * R, ch, 0, rot, corridorWallMat);
     }
     const cc = new THREE.Mesh(new THREE.PlaneGeometry(clen, cw), ceilMat);
     cc.rotation.x = Math.PI / 2; cc.position.set((OFFICE_EAST + ROOM_X0) / 2, ch, cz); root.add(cc);

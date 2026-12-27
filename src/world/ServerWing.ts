@@ -22,6 +22,7 @@
  *      z=-20 ======== cooling duct QP (faces north) ========
  */
 import * as THREE from 'three';
+import { JAMB_R, bullnoseCurve, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { makeServerRack, mergePropsByMaterial } from './OfficeProps';
 import { buildWrapTransition, pathArc, pathStraight, type CopingPt } from './WrapTransition';
 
@@ -131,9 +132,17 @@ export function buildServerWing(): ServerWing {
   wall(rcx, RZ0, rw, CEIL, 0, 0, wallMat);
   wall(rcx, RZ1, rw, CEIL, 0, Math.PI, wallMat);
   wall(RX0, rcz, rd, CEIL, 0, Math.PI / 2, wallMat);
-  wall(RX1, (RZ0 + DOOR_Z0) / 2, DOOR_Z0 - RZ0, CEIL, 0, -Math.PI / 2, wallMat);
-  wall(RX1, (DOOR_Z1 + RZ1) / 2, RZ1 - DOOR_Z1, CEIL, 0, -Math.PI / 2, wallMat);
-  wall(RX1, (DOOR_Z0 + DOOR_Z1) / 2, DOOR_Z1 - DOOR_Z0, CEIL - DOOR_H, DOOR_H, -Math.PI / 2, wallMat, false);
+  const R = JAMB_R;
+  wall(RX1, (RZ0 + DOOR_Z0 - R) / 2, DOOR_Z0 - R - RZ0, CEIL, 0, -Math.PI / 2, wallMat);
+  wall(RX1, (DOOR_Z1 + R + RZ1) / 2, RZ1 - DOOR_Z1 - R, CEIL, 0, -Math.PI / 2, wallMat);
+  wall(RX1, (DOOR_Z0 + DOOR_Z1) / 2, DOOR_Z1 - DOOR_Z0 + 2 * R, CEIL - DOOR_H, DOOR_H, -Math.PI / 2, wallMat, false);
+  for (const [z, sz] of [[DOOR_Z0, -1], [DOOR_Z1, 1]]) {
+    const jamb = verticalSheet(jambCurve(RX1, z, 1, sz, R), 0, DOOR_H);
+    const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; add(m);
+    colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(R / 2, DOOR_H / 2, R / 2), rotationY: 0, trimesh: jamb.trimesh });
+    add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, DOOR_H, true), ceilMat));
+    add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, 0.01), carpetMat));
+  }
 
   // ---- rack rows: one collider per run, racks alternating which aisle they face
   for (const x of ROWS_X) {
@@ -150,9 +159,13 @@ export function buildServerWing(): ServerWing {
       colliders.push({ position: new THREE.Vector3(x, 1.05, zc), halfExtents: new THREE.Vector3(ROW_HALF_W, 1.05, (z1 - z0) / 2), rotationY: 0 });
       // End-of-row cap: a hazard-striped steel end panel, and the row TOP edge is no grind
       // (2.1 m is out of reach) — the lines are on the floor.
-      for (const zz of [z0, z1]) {
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.1, 0.06), steelMat);
-        cap.position.set(x, 1.05, zz); add(cap);
+      // The ends are bullnosed: a line crossing the aisle that clips one is turned, not stopped.
+      for (const [zz, sz] of [[z0, -1], [z1, 1]]) {
+        const nose = verticalSheet(bullnoseCurve(x, zz, sz, ROW_HALF_W + 0.02), 0, 2.1);
+        const cap = new THREE.Mesh(nose.geometry, steelMat); cap.castShadow = cap.receiveShadow = true; add(cap);
+        const lid = new THREE.CircleGeometry(ROW_HALF_W + 0.02, 24); lid.rotateX(-Math.PI / 2); lid.translate(x, 2.1, zz);
+        add(new THREE.Mesh(lid, steelMat));
+        colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(ROW_HALF_W, 1.05, ROW_HALF_W), rotationY: 0, trimesh: nose.trimesh });
       }
     }
   }
@@ -262,13 +275,13 @@ export function buildServerWing(): ServerWing {
     const cx = (OFFICE_WEST + RX1) / 2;
     plane(clen + 0.1, cw, carpetMat, cx, 0.01, cz, -Math.PI / 2, 0);
     plane(clen, cw, ceilMat, cx, DOOR_H, cz, Math.PI / 2, 0);
-    wall(cx, DOOR_Z0, clen, DOOR_H, 0, 0, corridorWallMat);
-    wall(cx, DOOR_Z1, clen, DOOR_H, 0, Math.PI, corridorWallMat);
+    wall(cx, DOOR_Z0, clen - 2 * R, DOOR_H, 0, 0, corridorWallMat);
+    wall(cx, DOOR_Z1, clen - 2 * R, DOOR_H, 0, Math.PI, corridorWallMat);
     // A handrail down one side: the corridor itself is a line.
     const hz = DOOR_Z1 - 0.35, y = 0.85;
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, clen - 1.0, 8), steelMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, clen - 2 * R, 8), steelMat);
     bar.rotation.z = Math.PI / 2; bar.position.set(cx, y, hz); add(bar);
-    rails.push({ start: new THREE.Vector3(OFFICE_WEST - 0.5, y + 0.02, hz), end: new THREE.Vector3(RX1 + 0.5, y + 0.02, hz) });
+    rails.push({ start: new THREE.Vector3(OFFICE_WEST - R, y + 0.02, hz), end: new THREE.Vector3(RX1 + R, y + 0.02, hz) });
     const cl = new THREE.PointLight(0xfff1dc, 0.7, 12, 2);
     cl.position.set(cx, DOOR_H - 0.4, cz); root.add(cl);
     // "SERVER ROOM" sign over the atrium-side door.

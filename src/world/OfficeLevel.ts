@@ -116,6 +116,7 @@
  */
 
 import * as THREE from 'three';
+import { JAMB_R, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { MaterialLibrary, LIGHT_POOL_OFFICE } from '../materials/MaterialLibrary';
 import { makeFloorWear, type DecalPlacement } from './FloorDecals';
 import {
@@ -612,10 +613,11 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   const wallSpecs: { w: number; x: number; z: number; rotY: number }[] = [
     { w: W, x: 0, z: -halfD, rotY: 0 },
     { w: W, x: 0, z: halfD, rotY: Math.PI },
-    { w: SZ0 + halfD, x: -halfW, z: (-halfD + SZ0) / 2, rotY: Math.PI / 2 },
-    { w: halfD - SZ1, x: -halfW, z: (SZ1 + halfD) / 2, rotY: Math.PI / 2 },
-    { w: DZ0 + halfD, x: halfW, z: (-halfD + DZ0) / 2, rotY: -Math.PI / 2 },
-    { w: halfD - DZ1, x: halfW, z: (DZ1 + halfD) / 2, rotY: -Math.PI / 2 },
+    // The side walls stop a jamb radius short of each opening; the curve below takes over.
+    { w: SZ0 - JAMB_R + halfD, x: -halfW, z: (-halfD + SZ0 - JAMB_R) / 2, rotY: Math.PI / 2 },
+    { w: halfD - SZ1 - JAMB_R, x: -halfW, z: (SZ1 + JAMB_R + halfD) / 2, rotY: Math.PI / 2 },
+    { w: DZ0 - JAMB_R + halfD, x: halfW, z: (-halfD + DZ0 - JAMB_R) / 2, rotY: -Math.PI / 2 },
+    { w: halfD - DZ1 - JAMB_R, x: halfW, z: (DZ1 + JAMB_R + halfD) / 2, rotY: -Math.PI / 2 },
   ];
   for (const spec of wallSpecs) {
     const nx = Math.sin(spec.rotY);
@@ -652,7 +654,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
 
   // Lintel over the corridor opening: plaster above the door, collided.
   {
-    const lw = DZ1 - DZ0, lh = H - DOOR_HT;
+    const lw = DZ1 - DZ0 + 2 * JAMB_R, lh = H - DOOR_HT;
     const lintel = new THREE.Mesh(plane(lw, lh, WALL_UV), wallMat);
     place(acc, lintel, halfW, DOOR_HT + lh / 2, (DZ0 + DZ1) / 2, -Math.PI / 2, { collide: false });
     acc.colliders.push({
@@ -664,7 +666,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     acc.rails.push(...wing.rails);
 
     // And the same over the Server Wing's door in the west wall.
-    const sw = SZ1 - SZ0, sh = H - SDOOR_HT;
+    const sw = SZ1 - SZ0 + 2 * JAMB_R, sh = H - SDOOR_HT;
     const slintel = new THREE.Mesh(plane(sw, sh, WALL_UV), wallMat);
     place(acc, slintel, -halfW, SDOOR_HT + sh / 2, (SZ0 + SZ1) / 2, Math.PI / 2, { collide: false });
     acc.colliders.push({
@@ -676,22 +678,26 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     acc.rails.push(...server.rails);
   }
 
-  // DOOR BEVELS. A square door jamb is a convex corner at chair height on the busiest line in
-  // the level (everyone rides the corridors), and a swerve that clips one stops dead. A square
-  // prism turned 45 degrees and centred on the jamb puts a 45-degree face across the corner
-  // (its other faces are buried in the wall), so a clipped jamb deflects you into the doorway.
+  // DOOR JAMBS, rounded (see RoundedCorners.ts): the wall's navy dado and cream plaster carry on
+  // round the curve into the corridor, so nothing sticks out into the room for a line to meet.
   {
-    const A = 0.75;                                              // bevel reach along each wall
-    const side = A / Math.SQRT2;                                 // prism side = A * sqrt(2); half = A / sqrt(2)
-    const jambs: [number, number, number][] = [
-      [halfW, DZ0, DOOR_HT], [halfW, DZ1, DOOR_HT], [-halfW, SZ0, SDOOR_HT], [-halfW, SZ1, SDOOR_HT],
-      [server.door.roomX, SZ0, SDOOR_HT], [server.door.roomX, SZ1, SDOOR_HT],
+    const patchFloor = new THREE.MeshStandardMaterial({ color: 0x8f7a5a, roughness: 1.0 });
+    const patchCeil = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95 });
+    const jambs: [number, number, number, number, number][] = [
+      [halfW, DZ0, 1, -1, DOOR_HT], [halfW, DZ1, 1, 1, DOOR_HT], [-halfW, SZ0, -1, -1, SDOOR_HT], [-halfW, SZ1, -1, 1, SDOOR_HT],
     ];
-    for (const [x, z, h] of jambs) {
-      const m = new THREE.Mesh(box(side * 2, h, side * 2), wallMat);
-      m.castShadow = m.receiveShadow = true;
-      place(acc, m, x, h / 2, z, Math.PI / 4, { collide: false });
-      acc.colliders.push({ position: new THREE.Vector3(x, h / 2, z), halfExtents: new THREE.Vector3(side, h / 2, side), rotationY: Math.PI / 4 });
+    for (const [x, z, sx, sz, h] of jambs) {
+      const curve = jambCurve(x, z, sx, sz, JAMB_R);
+      for (const [y0, y1, mat] of [[0, DADO_H + RAIL_H, dadoMat], [DADO_H + RAIL_H, h, wallMat]] as [number, number, THREE.Material][]) {
+        const m = new THREE.Mesh(verticalSheet(curve, y0, y1).geometry, mat);
+        m.receiveShadow = true; acc.staticProps.push(m);
+      }
+      acc.colliders.push({
+        position: new THREE.Vector3(), halfExtents: new THREE.Vector3(JAMB_R / 2, h / 2, JAMB_R / 2), rotationY: 0,
+        trimesh: verticalSheet(curve, 0, h).trimesh,
+      });
+      acc.staticProps.push(new THREE.Mesh(jambPatch(x, z, sx, sz, JAMB_R, 0.01), patchFloor));
+      acc.staticProps.push(new THREE.Mesh(jambPatch(x, z, sx, sz, JAMB_R, h, true), patchCeil));
     }
   }
 
@@ -1047,35 +1053,54 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       }
     });
 
-    // CORNER CHAMFERS. A square corner is the one thing a swerving line hits head-on: in the
-    // in-game swerve test the north-west corner alone took a third of all hard hits. A 45-degree
-    // partition across each free corner turns the hit into a deflection (and a grind). Corners
-    // with a quarter pipe running into them are left alone.
-    const CH = 4.0;
+    // CURVED CORNERS. A square corner is the one thing a swerving line hits head-on, and the
+    // 45-degree partitions that replaced them still met both walls at 45 degrees, so grinding the cap
+    // ran you into the wall at full speed. The partition is now a quarter circle tangent to both
+    // walls: follow either wall and it carries you round and out along the other one. Corners with
+    // a quarter pipe running into them are left alone.
+    const CH = 4.4, CN = 7;
     const planterSoilMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 1.0 });
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as [number, number][]) {
       const cx = sx * halfW, cz = sz * halfD;
       const clash = items.some((it) => it.type === 'qp' && Math.abs(it.x - cx) < it.hw + CH + 0.5 && Math.abs(it.z - cz) < CH + 2);
       if (clash) continue;
-      runWall(cx - sx * CH, cz, cx, cz - sz * CH, { grind: true });
-      // Fill the dead triangle behind it to the cap height. An ollie over the partition used to
+      const arc: [number, number][] = Array.from({ length: CN + 1 }, (_, i) => {
+        const t = (i / CN) * Math.PI / 2;
+        return [cx - sx * CH * (1 - Math.sin(t)), cz - sz * CH * (1 - Math.cos(t))];
+      });
+      const capY = PART_H + 0.08;
+      for (let i = 0; i < CN; i++) {
+        const [ax, az] = arc[i], [bx, bz] = arc[i + 1];
+        runWall(ax, az, bx, bz, { grind: false });
+        // The cap grinds only where it is a chair's width off the wall; the ends leave along it.
+        if (i > 0 && i < CN - 1) acc.rails.push({ start: new THREE.Vector3(ax, capY, az), end: new THREE.Vector3(bx, capY, bz) });
+      }
+      // Fill the dead corner behind it to the cap height. An ollie over the partition used to
       // drop you into a 4 m pocket with no run-up to ollie back out; now you land on a planter
       // deck level with the cap and roll straight back off it.
       {
         const T = PART_H - 0.02;
-        const tri: [number, number][] = [[cx, cz], [cx - sx * CH, cz], [cx, cz - sz * CH]];
+        const ring: [number, number][] = [[cx, cz], ...arc];
         const v: number[] = [];
-        for (const y of [0, T]) for (const [x, z] of tri) v.push(x, y, z);
-        const idx = [0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0];
+        for (const y of [0, T]) for (const [x, z] of ring) v.push(x, y, z);
+        const n = ring.length, idx: number[] = [];
+        const up = sx * sz > 0;
+        for (let i = 1; i < n - 1; i++) {
+          idx.push(...(up ? [n, n + i, n + i + 1] : [n, n + i + 1, n + i]), 0, i + 1, i);
+          idx.push(i, i + 1, n + i, i + 1, n + i + 1, n + i);
+        }
         acc.colliders.push({ position: new THREE.Vector3(0, 0, 0), halfExtents: new THREE.Vector3(CH / 2, T / 2, CH / 2), rotationY: 0,
           trimesh: { vertices: new Float32Array(v), indices: new Uint32Array(idx) } });
         const top = new THREE.BufferGeometry();
-        top.setAttribute('position', new THREE.Float32BufferAttribute(v.slice(9), 3));
-        top.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, CH / 2, 0, 0, CH / 2], 2));
-        top.setAttribute('uv1', top.getAttribute('uv'));
-        top.setIndex(sx * sz > 0 ? [0, 2, 1] : [0, 1, 2]); top.computeVertexNormals();
+        top.setAttribute('position', new THREE.Float32BufferAttribute(v.slice(3 * n), 3));
+        const tuv = ring.flatMap(([x, z]) => [x / 2, z / 2]);
+        top.setAttribute('uv', new THREE.Float32BufferAttribute(tuv, 2));
+        top.setAttribute('uv1', new THREE.Float32BufferAttribute(tuv, 2));
+        const tix: number[] = [];
+        for (let i = 1; i < n - 1; i++) tix.push(...(up ? [0, i, i + 1] : [0, i + 1, i]));
+        top.setIndex(tix); top.computeVertexNormals();
         const soil = new THREE.Mesh(top, planterSoilMat); soil.receiveShadow = true; acc.staticProps.push(soil);
-        for (const [f1, f2] of [[0.22, 0.22], [0.5, 0.18], [0.18, 0.5]]) {
+        for (const [f1, f2] of [[0.2, 0.2], [0.42, 0.09], [0.09, 0.42]]) {
           place(acc, makePottedPlant({ seed: 5200 + Math.round(cx * 3 + cz * 7 + f1 * 10) }),
             cx - sx * CH * f1, T, cz - sz * CH * f2, 0, { collide: false });
         }
