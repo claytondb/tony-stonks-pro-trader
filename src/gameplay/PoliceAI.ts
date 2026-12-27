@@ -1776,6 +1776,11 @@ export class PoliceSquad {
     return this.officers.length;
   }
 
+  /** The officers' scene roots, for the render interpolator. */
+  get roots(): THREE.Object3D[] {
+    return this.officers.map((o) => o.group);
+  }
+
   /** True while anyone is actively hunting; handy for music stingers. */
   get inPursuit(): boolean {
     return this.officers.some((o) => o.state === 'chasing' || o.state === 'alert');

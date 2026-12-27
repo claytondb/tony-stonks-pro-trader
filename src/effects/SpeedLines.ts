@@ -70,7 +70,8 @@ void main() {
   vEdge = aEdge;
   vFade = aFade;
   vColor = color;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+  // The vertices ARE camera space: glued to the lens, whatever the camera does between steps.
+  gl_Position = projectionMatrix * vec4( position, 1.0 );
 }`;
 
 const RIBBON_FRAG = /* glsl */`
@@ -85,10 +86,6 @@ void main() {
   if ( a < 0.003 ) discard;
   gl_FragColor = vec4( vColor * a, 1.0 );
 }`;
-
-const _startLocal = new THREE.Vector3();
-const _camPos = new THREE.Vector3();
-const _camQuat = new THREE.Quaternion();
 
 export class SpeedLines {
   private geometry: THREE.BufferGeometry;
@@ -294,9 +291,6 @@ export class SpeedLines {
     const positions = this.geometry.attributes.position.array as Float32Array;
     const colors = this.geometry.attributes.color.array as Float32Array;
 
-    this.camera.getWorldPosition(_camPos);
-    this.camera.getWorldQuaternion(_camQuat);
-
     // Streak width grows with intensity: at a cruise these are hairlines, flat out they are
     // bars. Width is in camera-space units at the reference plane |z| = 2 and is scaled per
     // streak by its own depth, so a streak sweeping past the lens keeps a roughly constant
@@ -347,13 +341,11 @@ export class SpeedLines {
     this.lineSegments.visible = n > 0;
   }
 
-  /** Camera-space vertex -> world, using the scratch vectors. */
   private writeVert(out: Float32Array, index: number, x: number, y: number, z: number): void {
-    _startLocal.set(x, y, z).applyQuaternion(_camQuat).add(_camPos);
     const o = index * 3;
-    out[o] = _startLocal.x;
-    out[o + 1] = _startLocal.y;
-    out[o + 2] = _startLocal.z;
+    out[o] = x;
+    out[o + 1] = y;
+    out[o + 2] = z;
   }
 
   /** Current streak intensity, 0-1. */

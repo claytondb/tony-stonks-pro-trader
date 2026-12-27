@@ -42,8 +42,11 @@ import { ChaseHUD } from '../ui/ChaseHUD';
 import { DialogueBox } from '../ui/DialogueBox';
 import { CUBICLE_CHAOS_LAYOUT } from '../world/CubicleChaosLayout';
 import { inSkateLane, officeMinimapFootprints } from '../world/SkateLayoutUtil';
+import { RenderInterpolator } from '../rendering/RenderInterpolator';
 
 const DEG2RAD = Math.PI / 180;
+/** Longest real frame the simulation will answer for, in seconds. */
+const MAX_FRAME_DELTA = 0.1;
 
 /** Shortest signed representation of an angle, in (-pi, pi]. */
 function wrapPi(a: number): number {
@@ -187,6 +190,7 @@ export class Game {
   private envRig!: EnvironmentRig;
   private postFX!: PostFX;
   private lastDelta = 1 / 60;
+  private readonly interpolator = new RenderInterpolator();
   private officeInterior: OfficeInterior | null = null;
   /** Moving platforms published by the office floorplate (the lift). Rebuilt per level load. */
   private officeMovers: { spec: OfficeMover; body: RAPIER.RigidBody }[] = [];
@@ -1316,6 +1320,9 @@ export class Game {
     this.chairTilt = new THREE.Group();
     this.chairTilt.name = 'chairTilt';
     this.chair.add(this.chairTilt);
+    this.interpolator.track(this.chair);
+    this.interpolator.track(this.chairTilt);
+    this.interpolator.track(this.camera);
     
     // Procedural office chair (ChairModel). Replaces chair.glb, which shipped
     // metalness = 1.0 with no env map and rendered as a black lump. This one is
@@ -2331,6 +2338,7 @@ export class Game {
    */
   private spawnPolice(spawnPos: THREE.Vector3): void {
     if (!this.police) return;
+    for (const o of this.police.roots) this.interpolator.untrack(o);
     this.police.reset();
 
     // Ring of patrol posts around the spawn, far enough that you are not caught on frame 1.
@@ -2355,6 +2363,7 @@ export class Game {
         ],
       });
     }
+    for (const o of this.police.roots) this.interpolator.track(o);
     this.hud?.setWanted(0);
   }
 
@@ -2482,6 +2491,7 @@ export class Game {
     // Clear physics colliders from previous level. Anything holding a Rapier body must be
     // cleared FIRST or it is left pointing at a freed body.
     this.destructibles?.reset();
+    for (const o of this.police?.roots ?? []) this.interpolator.untrack(o);
     this.police?.reset();
     this.paperStorm?.reset();
     this.physics.clearStaticBodies();
@@ -3835,7 +3845,10 @@ export class Game {
   private loop(currentTime: number): void {
     if (!this.isRunning) return;
     
-    const deltaTime = (currentTime - this.lastTime) / 1000;
+    // The clock is CLAMPED. A tab switch, a dragged window or a long GC used to hand this loop ten
+    // real seconds in one frame, which it then drained at five steps a frame: the game came back in
+    // fast-forward. Anything past a tenth of a second is time the player did not play.
+    const deltaTime = Math.min(MAX_FRAME_DELTA, Math.max(0, (currentTime - this.lastTime) / 1000));
     this.lastTime = currentTime;
     this.lastDelta = deltaTime;
 
@@ -3847,10 +3860,13 @@ export class Game {
       // Fixed timestep physics
       let steps = 0;
       while (this.accumulator >= this.PHYSICS_TIMESTEP && steps < this.MAX_FRAME_SKIP) {
+        this.interpolator.beforeStep();
         this.fixedUpdate(this.PHYSICS_TIMESTEP);
         this.accumulator -= this.PHYSICS_TIMESTEP;
         steps++;
       }
+      // A machine that cannot keep up slows down; it never banks the debt and sprints later.
+      if (steps === this.MAX_FRAME_SKIP) this.accumulator = Math.min(this.accumulator, this.PHYSICS_TIMESTEP);
       
       // Update HUD
       if (this.hud) {
@@ -3858,6 +3874,10 @@ export class Game {
       }
     }
     
+    // From here to the end of the draw the chair, the camera and the officers sit where they are
+    // BETWEEN the last two steps, so motion is as smooth as the display, not as the simulation.
+    this.interpolator.apply(this.accumulator / this.PHYSICS_TIMESTEP);
+
     // Roof cutaway: drop the suspended ceiling when the camera is above it.
     this.officeInterior?.setCameraHeight(this.camera.position.y);
 
@@ -3877,6 +3897,7 @@ export class Game {
 
     // Always render (even when paused)
     this.render();
+    this.interpolator.restore();
 
     requestAnimationFrame(this.loop.bind(this));
   }
