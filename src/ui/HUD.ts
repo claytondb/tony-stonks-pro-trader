@@ -102,6 +102,15 @@ export interface MinimapFootprint {
   rail: boolean;
 }
 
+/** Something worth finding, drawn on the minimap where it actually is (world x/z). */
+export interface MinimapMarker {
+  x: number;
+  z: number;
+  kind: 'letter' | 'document' | 'cooler';
+  /** The letter itself, for 'letter'. */
+  text?: string;
+}
+
 interface GoalRow {
   root: HTMLElement;
   box: HTMLElement;
@@ -116,6 +125,18 @@ export class HUD {
   private scoreElement!: HTMLElement;
   private scoreValue!: HTMLElement;
   private deltaElement!: HTMLElement;
+  private clockElement!: HTMLElement;
+  private clockTime!: HTMLElement;
+  private clockTag!: HTMLElement;
+  private clockText = '';
+  /** Seconds spent actually skating this session, and seconds spent stopped: see goalsExpanded(). */
+  private rollingFor = 0;
+  private stoppedFor = 0;
+  private lastGoals: GoalProgress[] = [];
+  private goalTouched = new Map<string, { value: number; at: number }>();
+  private goalsWereExpanded = true;
+  private mapMarkers: MinimapMarker[] = [];
+  private mapCops: { x: number; z: number }[] = [];
 
   private comboWrap!: HTMLElement;
   private comboCount!: HTMLElement;
@@ -240,6 +261,8 @@ export class HUD {
         -webkit-font-smoothing: antialiased;
       }
 
+      body[data-game-state="paused"] .hud-container, body[data-game-state="results"] .hud-container { visibility: hidden; }
+
       /* ---- shared chunky panel ------------------------------------------ */
       .hud-panel {
         background: linear-gradient(180deg, rgba(26,29,38,0.88) 0%, rgba(9,10,14,0.93) 100%);
@@ -308,9 +331,30 @@ export class HUD {
       .hud-stonks-value.loss { color: var(--red); }
 
       /* rising / falling delta ticker */
+      /* ---- session clock (under the money) -------------------------------- */
+      .hud-clock {
+        position: absolute;
+        top: calc(var(--u) * 4.7);
+        left: calc(var(--u) * 1.1);
+        display: none;
+        align-items: baseline;
+        gap: calc(var(--u) * 0.5);
+        padding: calc(var(--u) * 0.1) calc(var(--u) * 0.75) calc(var(--u) * 0.16);
+        font-variant-numeric: tabular-nums;
+      }
+      .hud-clock.active { display: flex; }
+      .hud-clock-time { font-size: calc(var(--u) * 1.5); font-weight: 900; line-height: 1.15; }
+      .hud-clock-tag {
+        font-size: calc(var(--u) * 0.66); font-weight: 800; letter-spacing: calc(var(--u) * 0.12);
+        color: rgba(255,255,255,0.6);
+      }
+      .hud-clock.low .hud-clock-time { color: var(--gold); }
+      .hud-clock.over { border-color: var(--red); }
+      .hud-clock.over .hud-clock-time, .hud-clock.over .hud-clock-tag { color: var(--red); }
+
       .hud-delta {
         position: absolute;
-        top: calc(var(--u) * 4.6);
+        top: calc(var(--u) * 7.6);
         left: calc(var(--u) * 1.6);
         font-size: calc(var(--u) * 1.1);
         font-weight: 900;
@@ -380,6 +424,9 @@ export class HUD {
         text-align: left;
         transition: opacity 0.4s ease-out;
       }
+      .hud-goals.compact { width: calc(var(--u) * 18.5); }
+      .hud-goals.compact .hud-goals-tiers::before { display: none; }
+      .hud-goals.compact .hud-goals-tiers { margin-bottom: calc(var(--u) * 0.25); }
       .hud-goals-head {
         display: flex;
         justify-content: space-between;
@@ -758,7 +805,7 @@ export class HUD {
 
       /* grind: horizontal, bottom-centre above the map */
       .hud-bal-h {
-        bottom: calc(var(--u) * 11.4);
+        bottom: calc(var(--u) * 1.6);
         left: 50%;
         transform: translateX(-50%) scale(0.95);
         width: calc(var(--u) * 24);
@@ -822,11 +869,12 @@ export class HUD {
       .hud-bal-v .hud-bal-label { writing-mode: horizontal-tb; }
 
       /* ---- MINIMAP (bottom-centre) ---------------------------------------- */
+      /* Bottom right, over the BOOST bar. It used to sit bottom centre with the grind prompt
+         stacked on top of it: a panel exactly where the chair is and where it comes down. */
       .hud-map {
         position: absolute;
-        bottom: calc(var(--u) * 1.1);
-        left: 50%;
-        transform: translateX(-50%);
+        bottom: calc(var(--u) * 4.4);
+        right: calc(var(--u) * 1.1);
         padding: calc(var(--u) * 0.3);
         opacity: 0;
         transition: opacity 0.4s ease-out;
@@ -1006,6 +1054,13 @@ export class HUD {
     `;
     this.scoreValue = this.scoreElement.querySelector('.hud-stonks-value') as HTMLElement;
     hud.appendChild(this.scoreElement);
+
+    this.clockElement = document.createElement('div');
+    this.clockElement.className = 'hud-clock hud-panel';
+    this.clockElement.innerHTML = '<div class="hud-clock-time">2:00</div><div class="hud-clock-tag"></div>';
+    this.clockTime = this.clockElement.querySelector('.hud-clock-time') as HTMLElement;
+    this.clockTag = this.clockElement.querySelector('.hud-clock-tag') as HTMLElement;
+    hud.appendChild(this.clockElement);
 
     this.deltaElement = document.createElement('div');
     this.deltaElement.className = 'hud-delta';
@@ -1371,6 +1426,9 @@ export class HUD {
       }
     }
 
+    if (this.speed > 2.5) { this.rollingFor += dt; this.stoppedFor = 0; } else if (this.speed < 0.8) this.stoppedFor += dt;
+    if (this.lastGoals.length > 0 && this.goalsExpanded() !== this.goalsWereExpanded) this.applyGoalFilter(this.lastGoals);
+
     // Expiry for the centre stage. The timers are only a backstop; this is the
     // path that actually hands the slot back.
     this.renderStage();
@@ -1612,6 +1670,13 @@ export class HUD {
       return;
     }
     this.goalsElement.style.display = '';
+    this.lastGoals = goals;
+    const now = performance.now();
+    for (const g of goals) {
+      const seen = this.goalTouched.get(g.id);
+      if (!seen) this.goalTouched.set(g.id, { value: g.current, at: 0 });
+      else if (seen.value !== g.current) { seen.value = g.current; seen.at = now; }
+    }
 
     const orderSig = goals.map((g) => g.id + (g.kind === 'scoreTier' ? 'T' : '')).join('|');
     if (orderSig !== this.goalOrderSig) {
@@ -1654,8 +1719,45 @@ export class HUD {
       }
     }
 
+    this.applyGoalFilter(goals);
+
     const countText = `${done}/${goals.length}`;
     if (this.goalsCount.textContent !== countText) this.goalsCount.textContent = countText;
+  }
+
+  /**
+   * The whole checklist is reading matter: it is up at the start, when you stop, and in the pause
+   * menu. While you are skating it shrinks to a tracker, because thirteen rows down the right-hand
+   * third of the screen is thirteen rows over the line you are about to take: the next score tier,
+   * and the three goals that moved most recently or are closest to done.
+   */
+  private goalsExpanded(): boolean {
+    return this.rollingFor < 6 || this.stoppedFor > 1.5;
+  }
+
+  private applyGoalFilter(goals: GoalProgress[]): void {
+    const expanded = this.goalsExpanded();
+    this.goalsWereExpanded = expanded;
+    this.goalsElement.classList.toggle('compact', !expanded);
+    const show = new Set<string>();
+    if (expanded) for (const g of goals) show.add(g.id);
+    else {
+      const tier = goals.find((g) => g.kind === 'scoreTier' && !g.complete);
+      if (tier) show.add(tier.id);
+      const now = performance.now();
+      const recent = (g: GoalProgress) => {
+        const at = this.goalTouched.get(g.id)?.at ?? 0;
+        return at > 0 && now - at < 12000 && g.kind !== 'time' ? at : 0;
+      };
+      goals.filter((g) => g.kind !== 'scoreTier' && g.kind !== 'time' && !g.secret
+          && (!g.complete || (recent(g) > 0 && now - recent(g) < 4000)))
+        .sort((a, b) => recent(b) - recent(a) || b.fraction - a.fraction)
+        .slice(0, 3).forEach((g) => show.add(g.id));
+    }
+    for (const [id, row] of this.goalRows) {
+      const d = show.has(id) ? '' : 'none';
+      if (row.root.style.display !== d) row.root.style.display = d;
+    }
   }
 
   private rebuildGoalRows(goals: GoalProgress[]): void {
@@ -1710,6 +1812,26 @@ export class HUD {
   /** Big centred banner when a goal completes. */
   showGoalComplete(goal: GoalProgress): void {
     this.showGoalBanner('GOAL COMPLETE', `${goal.description}  +$${goal.reward.toLocaleString()}`, '#3BE38B');
+  }
+
+  /**
+   * The session clock. `null` hides it (free skate, story levels). `overtime` is THPS's grace: time
+   * is up, but the line you are in the middle of still counts.
+   */
+  setClock(seconds: number | null, overtime = false): void {
+    if (seconds === null) {
+      if (this.clockText !== 'off') { this.clockText = 'off'; this.clockElement.classList.remove('active'); }
+      return;
+    }
+    const s = Math.max(0, Math.ceil(seconds));
+    const text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}|${overtime ? 1 : 0}`;
+    if (text === this.clockText) return;
+    this.clockText = text;
+    this.clockElement.classList.add('active');
+    this.clockElement.classList.toggle('low', !overtime && s <= 15);
+    this.clockElement.classList.toggle('over', overtime);
+    this.clockTime.textContent = text.split('|')[0];
+    this.clockTag.textContent = overtime ? 'FINISH YOUR LINE' : '';
   }
 
   /** The same centre banner for one-off events: an arrest, time up. */
@@ -1909,6 +2031,16 @@ export class HUD {
     this.mapDirty = true;
   }
 
+  /** What is still out there to find, and the officers who are after you right now. */
+  setMinimapMarkers(markers: MinimapMarker[]): void {
+    this.mapMarkers = markers;
+    this.mapDirty = true;
+  }
+
+  setMinimapCops(cops: { x: number; z: number }[]): void {
+    this.mapCops = cops;
+  }
+
   /** Per-frame player position in world space plus heading (radians, THREE yaw). */
   setMinimapPlayer(x: number, z: number, yaw: number): void {
     this.mapPlayer.x = -x;
@@ -1925,6 +2057,29 @@ export class HUD {
 
     ctx.clearRect(0, 0, MAP_W, MAP_H);
     ctx.drawImage(this.mapStatic, 0, 0);
+
+    // Markers and officers. World coordinates arrive unrotated; the map is drawn rotated 180.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const m of this.mapMarkers) {
+      const mx = t.ox - m.x * t.s, my = t.oz - m.z * t.s;
+      if (m.kind === 'letter') {
+        ctx.font = '900 24px Kanit, Arial, sans-serif';
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText(m.text ?? '?', mx, my);
+        ctx.fillStyle = '#3BE38B'; ctx.fillText(m.text ?? '?', mx, my);
+      } else {
+        ctx.fillStyle = m.kind === 'cooler' ? '#5FC8FF' : '#FFFFFF';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        if (m.kind === 'cooler') ctx.arc(mx, my, 5.5, 0, Math.PI * 2); else ctx.rect(mx - 4, my - 5, 8, 10);
+        ctx.stroke(); ctx.fill();
+      }
+    }
+    for (const c of this.mapCops) {
+      ctx.beginPath(); ctx.arc(t.ox - c.x * t.s, t.oz - c.z * t.s, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#FF5A3C'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.fill();
+    }
 
     const px = t.ox + this.mapPlayer.x * t.s;
     const py = t.oz + this.mapPlayer.z * t.s;
@@ -2003,10 +2158,17 @@ export class HUD {
 
     this.goalOrderSig = '';
     this.goalRows.clear();
+    this.goalTouched.clear();
+    this.lastGoals = [];
+    this.rollingFor = 0;
+    this.stoppedFor = 0;
     this.goalsTiers.innerHTML = '';
     this.goalsList.innerHTML = '';
     this.goalsElement.style.display = 'none';
     this.goalPopup.classList.remove('show');
+    this.setClock(null);
+    this.mapMarkers = [];
+    this.mapCops = [];
 
     this.wantedStars = -1;
     this.applyStars(0);
@@ -2042,18 +2204,20 @@ export class HUD {
    */
   private grindPrompt?: HTMLElement;
   private grindPromptMode: 'none' | 'ollie' | 'grind' | 'wall' = 'none';
+  private grindPromptGlyph = 'E';
   /**
    * Contextual "how do I grind" coaching, shown near a rail until the player has landed a
    * few grinds. 'ollie' = rail in reach but too high to lock onto from where you are;
    * 'grind' = press/hold E now and you lock on.
    */
-  setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall'): void {
-    if (mode === this.grindPromptMode) return;
+  setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall', glyph = 'E'): void {
+    if (mode === this.grindPromptMode && glyph === this.grindPromptGlyph) return;
     this.grindPromptMode = mode;
+    this.grindPromptGlyph = glyph;
     if (!this.grindPrompt) {
       const el = document.createElement('div');
       el.className = 'hud-grind-prompt';
-      el.style.cssText = 'position:absolute;left:50%;bottom:calc(var(--u,10px)*11.5);transform:translateX(-50%);'
+      el.style.cssText = 'position:absolute;left:50%;bottom:calc(var(--u,10px)*1.9);transform:translateX(-50%);'
         + 'font-family:Kanit,sans-serif;font-weight:700;letter-spacing:0.04em;color:#fff;'
         + 'font-size:calc(var(--u,10px)*1.25);padding:calc(var(--u,10px)*0.35) calc(var(--u,10px)*0.9);'
         + 'background:rgba(10,14,20,0.62);border:2px solid #FFD23F;border-radius:999px;'
@@ -2064,9 +2228,9 @@ export class HUD {
     }
     const key = (k: string) => `<span style="display:inline-block;min-width:1.4em;padding:0 0.35em;margin:0 0.15em;`
       + `border-radius:0.25em;background:#FFD23F;color:#111;text-align:center">${k}</span>`;
-    if (mode === 'ollie') this.grindPrompt.innerHTML = `Press ${key('E')} to hop on the rail`;
-    else if (mode === 'grind') this.grindPrompt.innerHTML = `Hold ${key('E')} to GRIND`;
-    else if (mode === 'wall') this.grindPrompt.innerHTML = `Hold ${key('E')} to WALLRIDE`;
+    if (mode === 'ollie') this.grindPrompt.innerHTML = `Press ${key(glyph)} to hop on the rail`;
+    else if (mode === 'grind') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to GRIND`;
+    else if (mode === 'wall') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to WALLRIDE`;
     this.grindPrompt.style.opacity = mode === 'none' ? '0' : '1';
   }
 

@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { storyProgress, STORY_LEVELS } from '../story';
+import { MenuNav } from './MenuNav';
+import { pauseMarkup, resultsMarkup, type RunDetails } from './SessionScreens';
 
 export type GameState = 
   | 'loading'
@@ -282,6 +284,12 @@ export interface GameStateCallbacks {
   onOpenEditor?: () => void;
   onBackToEditor?: () => void;
   onSkinChange?: (skin: PlayerSkin) => void;
+  /** Keep going after the clock ran out, with no clock. */
+  onFreeSkate?: () => void;
+  /** The run so far, for the pause menu. */
+  getRunDetails?: () => RunDetails | null;
+  /** Volume (and later, graphics) changed in Options. */
+  onSettingsChange?: (settings: GameSettings) => void;
 }
 
 interface LevelResult {
@@ -302,6 +310,7 @@ export class GameStateManager {
   
   private currentLevelId: string = '';
   private lastResult: LevelResult | null = null;
+  private lastDetails: RunDetails | null = null;
   private titleGlitchTimeout: number | null = null;
   private playerPreview: PlayerPreview | null = null;
   private isPlayTesting: boolean = false;  // Track if playing from editor
@@ -317,6 +326,33 @@ export class GameStateManager {
     
     this.initKeyboardControls();
     this.initContainers();
+    new MenuNav({
+      screen: () => this.state === 'playing' || this.state === 'editor' || this.state === 'loading' ? null
+        : (this.uiContainer.querySelector<HTMLElement>('#controls-overlay') ?? this.contentContainer),
+      togglePause: () => {
+        if (this.state === 'title') this.setState('menu');
+        else if (this.state === 'playing') this.pauseGame();
+        else if (this.state === 'paused') this.resumeGame();
+      },
+      back: () => {
+        const back = this.uiContainer.querySelector<HTMLElement>('#close-controls')
+          ?? this.contentContainer?.querySelector<HTMLElement>('#back-btn');
+        if (back) back.click(); else if (this.state === 'paused') this.resumeGame();
+      },
+    }, this.uiContainer);
+    // A pause that actually pauses: leaving the tab or the window stops the run, not just the picture.
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pauseGame(); });
+    window.addEventListener('blur', () => { if (this.state === 'playing' && !this.isPlayTesting) this.pauseGame(); });
+  }
+
+  private pauseGame(): void {
+    this.setState('paused');
+    this.callbacks.onPause?.();
+  }
+
+  private resumeGame(): void {
+    this.setState('playing');
+    this.callbacks.onResume?.();
   }
   
   private initContainers(): void {
@@ -364,17 +400,11 @@ export class GameStateManager {
           break;
           
         case 'playing':
-          if (e.code === 'Escape') {
-            this.setState('paused');
-            this.callbacks.onPause?.();
-          }
+          if (e.code === 'Escape') this.pauseGame();
           break;
           
         case 'paused':
-          if (e.code === 'Escape') {
-            this.setState('playing');
-            this.callbacks.onResume?.();
-          }
+          if (e.code === 'Escape') this.resumeGame();
           break;
       }
     });
@@ -386,6 +416,7 @@ export class GameStateManager {
   setState(newState: GameState): void {
     const oldState = this.state;
     this.state = newState;
+    document.body.dataset.gameState = newState;   // the HUD steps out of the way of a menu on this
     
     this.callbacks.onStateChange?.(oldState, newState);
     this.renderUI();
@@ -417,12 +448,16 @@ export class GameStateManager {
   /**
    * End level with results
    */
-  endLevel(score: number, time: number, goalsCompleted: number, totalGoals: number): void {
-    // Calculate rank based on goals and score
-    const goalPercent = goalsCompleted / totalGoals;
+  endLevel(score: number, time: number, goalsCompleted: number, totalGoals: number, details?: RunDetails): void {
+    this.lastDetails = details ?? null;
+    // Ranked on the level's own score tiers where it has them (that is what a run is FOR), and on
+    // the share of goals done where it does not.
+    const goalPercent = totalGoals > 0 ? goalsCompleted / totalGoals : 0;
+    const tiers = details ? details.summary.targets : null;
     let rank: LevelResult['rank'];
-    
-    if (goalPercent >= 1.0 && score >= 50000) rank = 'S';
+    if (tiers && tiers.sick > 0) {
+      rank = score >= tiers.sick ? 'S' : score >= tiers.pro ? 'A' : score >= tiers.high ? 'B' : score >= tiers.high / 2 ? 'C' : 'D';
+    } else if (goalPercent >= 1.0) rank = 'S';
     else if (goalPercent >= 0.75) rank = 'A';
     else if (goalPercent >= 0.5) rank = 'B';
     else if (goalPercent >= 0.25) rank = 'C';
@@ -1448,12 +1483,14 @@ export class GameStateManager {
       const newSettings = loadSettings();
       newSettings.musicVolume = parseInt(musicSlider.value) / 100;
       saveSettings(newSettings);
+      this.callbacks.onSettingsChange?.(newSettings);
     });
     
     sfxSlider?.addEventListener('input', () => {
       const newSettings = loadSettings();
       newSettings.sfxVolume = parseInt(sfxSlider.value) / 100;
       saveSettings(newSettings);
+      this.callbacks.onSettingsChange?.(newSettings);
     });
     
     // Back button
@@ -1468,88 +1505,9 @@ export class GameStateManager {
   }
   
   private renderPauseMenu(): void {
-    // Show "Back to Editor" button when play testing
-    const backToEditorBtn = this.isPlayTesting ? `
-          <button class="pause-btn" data-action="backToEditor" style="
-            width: 200px;
-            padding: 15px;
-            font-size: 18px;
-            background: #AA6600;
-            border: 3px solid #FF8800;
-            color: #fff;
-            cursor: pointer;
-          ">BACK TO EDITOR</button>
-    ` : '';
-    
-    this.contentContainer!.innerHTML = `
-      <div style="
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        background: rgba(0, 0, 0, 0.8);
-        pointer-events: auto;
-      ">
-        <div style="
-          font-size: 48px;
-          font-weight: bold;
-          color: #FFD700;
-          margin-bottom: 50px;
-          font-family: 'Kanit', sans-serif;
-        ">${this.isPlayTesting ? 'PLAY TEST' : 'PAUSED'}</div>
-        
-        <div style="display: flex; flex-direction: column; gap: 15px;">
-          <button class="pause-btn" data-action="resume" style="
-            width: 200px;
-            padding: 15px;
-            font-size: 18px;
-            background: #00AA66;
-            border: 3px solid #00FF88;
-            color: #fff;
-            cursor: pointer;
-          ">RESUME</button>
-          
-          <button class="pause-btn" data-action="retry" style="
-            width: 200px;
-            padding: 15px;
-            font-size: 18px;
-            background: #333;
-            border: 3px solid #555;
-            color: #fff;
-            cursor: pointer;
-          ">RETRY</button>
-          
-          <button class="pause-btn" data-action="controls" style="
-            width: 200px;
-            padding: 15px;
-            font-size: 18px;
-            background: #333;
-            border: 3px solid #555;
-            color: #fff;
-            cursor: pointer;
-          ">CONTROLS</button>
-          
-          ${backToEditorBtn}
-          
-          <button class="pause-btn" data-action="quit" style="
-            width: 200px;
-            padding: 15px;
-            font-size: 18px;
-            background: #333;
-            border: 3px solid #555;
-            color: #fff;
-            cursor: pointer;
-          ">QUIT</button>
-        </div>
-      </div>
-    `;
-    
-    this.contentContainer!.querySelectorAll('.pause-btn').forEach(btn => {
+    this.contentContainer!.innerHTML = pauseMarkup(this.callbacks.getRunDetails?.() ?? null, this.isPlayTesting);
+
+    this.contentContainer!.querySelectorAll('.ss-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const action = btn.getAttribute('data-action');
         switch (action) {
@@ -1702,156 +1660,22 @@ export class GameStateManager {
   private renderResults(): void {
     if (!this.lastResult) return;
     
-    const result = this.lastResult;
-    const rankColors: Record<string, string> = {
-      'S': '#FFD700',
-      'A': '#00FF88',
-      'B': '#4488FF',
-      'C': '#FF8844',
-      'D': '#FF4444'
-    };
-    
-    // Build high score display HTML
-    const highScoreHTML = result.isNewHighScore 
-      ? `<div style="
-          font-size: 28px;
-          color: #FFD700;
-          margin-bottom: 20px;
-          animation: newHighScore 0.5s ease-out infinite alternate;
-          text-shadow: 0 0 10px #FFD700, 0 0 20px #FF6B00;
-        ">🏆 NEW HIGH SCORE! 🏆</div>
-        ${result.previousHighScore !== null ? `
-          <div style="
-            font-size: 14px;
-            color: #888;
-            margin-bottom: 20px;
-          ">Previous best: ${result.previousHighScore.toLocaleString()}</div>
-        ` : ''}`
-      : (result.previousHighScore !== null ? `
-        <div style="
-          font-size: 16px;
-          color: #888;
-          margin-bottom: 20px;
-        ">High Score: ${result.previousHighScore.toLocaleString()}</div>
-      ` : '');
-    
-    this.contentContainer!.innerHTML = `
-      <style>
-        @keyframes newHighScore {
-          0% { transform: scale(1); }
-          100% { transform: scale(1.05); }
-        }
-      </style>
-      <div style="
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
-        pointer-events: auto;
-      ">
-        <div style="
-          font-size: 36px;
-          color: #fff;
-          margin-bottom: 20px;
-        ">LEVEL COMPLETE!</div>
-        
-        ${highScoreHTML}
-        
-        <div style="
-          font-size: 120px;
-          font-weight: bold;
-          color: ${rankColors[result.rank]};
-          text-shadow: 4px 4px 0px rgba(0,0,0,0.5);
-          margin-bottom: 30px;
-        ">${result.rank}</div>
-        
-        <div style="
-          background: rgba(0,0,0,0.3);
-          padding: 30px 50px;
-          border-radius: 10px;
-          margin-bottom: 40px;
-        ">
-          <div style="
-            display: flex;
-            justify-content: space-between;
-            font-size: 20px;
-            color: #fff;
-            margin-bottom: 15px;
-            gap: 40px;
-          ">
-            <span>SCORE:</span>
-            <span style="color: #00FF88;">${result.score.toLocaleString()}</span>
-          </div>
-          
-          <div style="
-            display: flex;
-            justify-content: space-between;
-            font-size: 20px;
-            color: #fff;
-            margin-bottom: 15px;
-          ">
-            <span>TIME:</span>
-            <span>${this.formatTime(result.time)}</span>
-          </div>
-          
-          <div style="
-            display: flex;
-            justify-content: space-between;
-            font-size: 20px;
-            color: #fff;
-          ">
-            <span>GOALS:</span>
-            <span>${result.goalsCompleted} / ${result.totalGoals}</span>
-          </div>
-        </div>
-        
-        <div style="display: flex; gap: 20px;">
-          <button class="result-btn" data-action="retry" style="
-            padding: 15px 40px;
-            font-size: 18px;
-            background: #00AA66;
-            border: 3px solid #00FF88;
-            color: #fff;
-            cursor: pointer;
-          ">RETRY</button>
-          
-          <button class="result-btn" data-action="next" style="
-            padding: 15px 40px;
-            font-size: 18px;
-            background: #4466AA;
-            border: 3px solid #6688CC;
-            color: #fff;
-            cursor: pointer;
-          ">NEXT LEVEL</button>
-          
-          <button class="result-btn" data-action="menu" style="
-            padding: 15px 40px;
-            font-size: 18px;
-            background: #333;
-            border: 3px solid #555;
-            color: #fff;
-            cursor: pointer;
-          ">MENU</button>
-        </div>
-      </div>
-    `;
-    
-    this.contentContainer!.querySelectorAll('.result-btn').forEach(btn => {
+    this.contentContainer!.innerHTML = resultsMarkup(this.lastDetails, this.lastResult);
+
+    this.contentContainer!.querySelectorAll('.ss-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const action = btn.getAttribute('data-action');
         switch (action) {
           case 'retry':
             this.startLevel(this.currentLevelId);
             break;
+          case 'freeSkate':
+            // The run is banked; stay in the level with the clock off, for lines and leftover goals.
+            this.setState('playing');
+            this.callbacks.onFreeSkate?.();
+            break;
           case 'next':
-            // TODO: Get next level
-            this.setState('level_select');
+            this.setState(this.currentLevelId.startsWith('story_') ? 'story_select' : 'level_select');
             break;
           case 'menu':
             this.setState('menu');
@@ -1859,11 +1683,5 @@ export class GameStateManager {
         }
       });
     });
-  }
-  
-  private formatTime(seconds: number): string {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
   }
 }

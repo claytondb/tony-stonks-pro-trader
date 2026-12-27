@@ -192,6 +192,12 @@ export interface GoalProgress {
   tier?: ScoreTierName;
 }
 
+/** The part of a checklist that is kept between runs. */
+export interface SavedGoals {
+  done: string[];
+  gaps: string[];
+}
+
 /** The whole level checklist. */
 export interface LevelGoalSet {
   levelId: string;
@@ -791,6 +797,60 @@ export class GoalTracker {
 
   get finished(): boolean {
     return this._finished;
+  }
+
+  get levelName(): string {
+    return this.set.levelName ?? '';
+  }
+
+  /** Length of a run on this level, in seconds, or 0 when it has no clock (story levels). */
+  get sessionSeconds(): number {
+    const s = this.states.find((g) => g.def.kind === 'time' && (g.def.timeMode ?? 'under') === 'survive');
+    return s ? s.def.target : 0;
+  }
+
+  /** Every named gap and whether it has ever been cleared, for the pause and results screens. */
+  get gapStatus(): { id: string; name: string; bonus: number; done: boolean }[] {
+    const s = this.states.find((g) => g.def.kind === 'gapList');
+    return (s?.def.gaps ?? []).map((g) => ({
+      id: g.id, name: g.name, bonus: g.bonus, done: !!s && (s.complete || s.hits.has(g.id)),
+    }));
+  }
+
+  /** Where the smashables this level asks for stand, minus the ones already down. */
+  get smashPlacements(): { id: string; position: Vec3 }[] {
+    const out: { id: string; position: Vec3 }[] = [];
+    for (const s of this.states) {
+      if (s.def.kind !== 'smash' || s.complete) continue;
+      for (const t of s.def.smashTargets ?? []) if (!s.hits.has(t.id)) out.push({ id: t.id, position: t.position });
+    }
+    return out;
+  }
+
+  /**
+   * What outlives a run. In THPS a goal, once done, stays done, and the gap list fills in over many
+   * sessions; everything else (score, letters, documents) has to happen inside one.
+   */
+  saveState(): SavedGoals {
+    const gaps = this.states.find((g) => g.def.kind === 'gapList');
+    return { done: this.states.filter((s) => s.complete).map((s) => s.def.id), gaps: gaps ? [...gaps.hits] : [] };
+  }
+
+  /** Put a saved checklist back. Silent: no banner, no payout, no listener. */
+  restore(saved: SavedGoals | null | undefined): void {
+    if (!saved) return;
+    for (const s of this.states) {
+      if (s.def.kind === 'gapList') {
+        const ids = new Set((s.def.gaps ?? []).map((g) => g.id));
+        for (const id of saved.gaps ?? []) if (ids.has(id)) s.hits.add(id);
+        s.current = Math.min(s.hits.size, s.def.target);
+      }
+      if (!(saved.done ?? []).includes(s.def.id)) continue;
+      if (s.def.kind === 'gapList' && s.hits.size < s.def.target) continue;   // the list grew since
+      s.complete = true;
+      s.revealed = true;
+      s.current = s.def.target;
+    }
   }
 
   get bestCombo(): number {

@@ -852,6 +852,11 @@ export class THPSControls {
     return this.pad ? this.pad.id : null;
   }
 
+  /** What to print on a prompt for this action when a pad is in hand ("△", "Y"). */
+  padLabel(action: ControlAction): string {
+    return this.padBindingLabel(this.bindings.pad[action]);
+  }
+
   /** Rows for a controls / how-to-play screen. Pad labels follow the connected brand. */
   getBindingHelp(): { action: string; keyboard: string; gamepad: string }[] {
     const kb = (a: ControlAction) => this.bindings.keyboard[a].map(keyLabel).join(' / ') || '—';

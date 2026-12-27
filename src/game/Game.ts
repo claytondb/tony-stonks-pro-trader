@@ -43,10 +43,17 @@ import { DialogueBox } from '../ui/DialogueBox';
 import { CUBICLE_CHAOS_LAYOUT } from '../world/CubicleChaosLayout';
 import { inSkateLane, officeMinimapFootprints } from '../world/SkateLayoutUtil';
 import { RenderInterpolator } from '../rendering/RenderInterpolator';
+import type { RunDetails } from '../ui/SessionScreens';
+import type { MinimapMarker } from '../ui/HUD';
 
 const DEG2RAD = Math.PI / 180;
 /** Longest real frame the simulation will answer for, in seconds. */
 const MAX_FRAME_DELTA = 0.1;
+/** Seconds a line may run past the final whistle before the session ends anyway. */
+const SESSION_OVERTIME = 20;
+const GOALS_KEY = 'tsp_goals_';
+/** The secret file: on the level, never on the map. */
+const HIDDEN_PICKUP = 'confidential_file';
 
 /** Shortest signed representation of an angle, in (-pi, pi]. */
 function wrapPi(a: number): number {
@@ -96,7 +103,7 @@ export class Game {
   // private levelManager!: LevelManager;
   
   // Callbacks
-  onLevelComplete?: (score: number, time: number, goalsCompleted: number, totalGoals: number) => void;
+  onLevelComplete?: (score: number, time: number, goalsCompleted: number, totalGoals: number, details?: RunDetails) => void;
   onDialogueStart?: () => void;
   onDialogueEnd?: () => void;
   onCheckpointReached?: (checkpointIndex: number, checkpointName: string) => void;
@@ -191,6 +198,10 @@ export class Game {
   private postFX!: PostFX;
   private lastDelta = 1 / 60;
   private readonly interpolator = new RenderInterpolator();
+  /** running -> (time up / exit reached) ending -> over; 'free' = skating on after the results. */
+  private session: 'running' | 'ending' | 'over' | 'free' = 'running';
+  private sessionEndsAt = 0;
+  private lastClockSecond = -1;
   private officeInterior: OfficeInterior | null = null;
   /** Moving platforms published by the office floorplate (the lift). Rebuilt per level load. */
   private officeMovers: { spec: OfficeMover; body: RAPIER.RigidBody }[] = [];
@@ -1306,7 +1317,79 @@ export class Game {
     }
 
     // REAL completed/total, so the rank stops being permanently 'D' off a 0/0 = NaN.
-    this.onLevelComplete?.(Math.round(summary.sessionScore), this.levelTime, completed, total);
+    this.onLevelComplete?.(Math.round(summary.sessionScore), this.levelTime, completed, total, this.getRunDetails() ?? undefined);
+  }
+
+  // =========================================================================
+  // The session: two minutes, then the results
+  // =========================================================================
+
+  /** The run so far, for the pause menu and the results screen. */
+  getRunDetails(): RunDetails | null {
+    if (!this.goals) return null;
+    return {
+      levelName: this.goals.levelName,
+      summary: this.score.getRunSummary(),
+      goals: this.goals.progress,
+      gaps: this.goals.gapStatus,
+      newGoals: this.goals.summary.completedIds,
+      timedOut: this.goals.sessionSeconds > 0,
+    };
+  }
+
+  /** "Keep skating" on the results screen: same level, same goals, no clock. */
+  continueFreeSkate(): void {
+    this.session = 'free';
+    this.hud?.setClock(null);
+    this.resume();
+  }
+
+  /**
+   * THE CLOCK. Every free-skate level's goal set has carried a two-minute "skate the full session"
+   * goal since it was written, and nothing ever ended the session: no clock on screen, no results, so
+   * no high score, no banked stonks and no story progress were ever saved.
+   *
+   * THPS's rule at zero: the line you are in still counts. The clock stops at 0:00 and the run ends
+   * when that line is landed or lost.
+   */
+  private updateSession(): void {
+    if (!this.goals) return;
+    if (this.session === 'ending') {
+      if (this.simTime >= this.sessionEndsAt) { this.session = 'over'; this.endLevel(true); }
+      return;
+    }
+    if (this.session !== 'running') return;
+
+    const limit = this.goals.sessionSeconds;
+    if (limit <= 0) {
+      // A level with an exit instead of a clock ends when you reach it.
+      if (this.goals.finished) { this.session = 'ending'; this.sessionEndsAt = this.simTime + 1.6; }
+      return;
+    }
+    const left = limit - this.goals.elapsed;
+    const lineOpen = this.score.isOpen && left > -SESSION_OVERTIME;
+    this.hud?.setClock(Math.max(0, left), left <= 0);
+    const second = Math.ceil(left);
+    if (second !== this.lastClockSecond) {
+      this.lastClockSecond = second;
+      if (second <= 10 && second > 0) proceduralSounds.playClockTick(second <= 3);
+    }
+    if (left > 0 || lineOpen) return;
+
+    this.session = 'ending';
+    this.sessionEndsAt = this.simTime + 1.5;
+    this.hud?.showCallout('TIME', '', '#FFC01E');
+    proceduralSounds.playTimeUp();
+  }
+
+  /** The checklist outlives the run: what is done stays done (GoalTracker.saveState). */
+  private saveGoals(): void {
+    if (!this.goals || !this.currentLevelId) return;
+    try { localStorage.setItem(GOALS_KEY + this.currentLevelId, JSON.stringify(this.goals.saveState())); } catch { /* private mode */ }
+  }
+
+  private restoreGoals(levelId: string): void {
+    try { this.goals?.restore(JSON.parse(localStorage.getItem(GOALS_KEY + levelId) ?? 'null')); } catch { /* unreadable save: start fresh */ }
   }
   
   private async initPlayer(): Promise<void> {
@@ -2197,6 +2280,9 @@ export class Game {
     // ---- goals ---------------------------------------------------------------------------
     const goalSet = defaultGoalSetFor(level.id);
     this.goals = new GoalTracker(goalSet);
+    this.restoreGoals(level.id);
+    this.session = 'running';
+    this.lastClockSecond = -1;
     this.goals.on((goal) => this.onGoalComplete(goal));
     this.currentZoneId = '';
     this.score.setScoreTargets({
@@ -2449,8 +2535,28 @@ export class Game {
     }
   }
 
+  /** What is still out there, where it actually is. */
+  private minimapMarkers(): MinimapMarker[] {
+    const out: MinimapMarker[] = [];
+    if (!this.goals) return out;
+    const letters = this.goals.letterPlacements;
+    for (const c of this.collectibles) {
+      if (c.taken) continue;
+      if (c.kind === 'letter') out.push({ x: c.position.x, z: c.position.z, kind: 'letter', text: letters.find((l) => l.id === c.id)?.letter });
+      else if (c.id !== HIDDEN_PICKUP) out.push({ x: c.position.x, z: c.position.z, kind: 'document' });
+    }
+    for (const s of this.goals.smashPlacements) out.push({ x: s.position[0], z: s.position[2], kind: 'cooler' });
+    return out;
+  }
+
+  /** The button to show in a prompt: the key, or the pad's own face button when one is in hand. */
+  private get grindGlyph(): string {
+    return this.controls?.getActiveDevice() === 'gamepad' ? this.controls.padLabel('grind') : 'E';
+  }
+
   /** A goal just completed: pay it, announce it, refresh the checklist. */
   private onGoalComplete(goal: GoalProgress): void {
+    this.saveGoals();
     this.hud?.showGoalComplete(goal);
     proceduralSounds.playSpecialReady();
     if (this.goals) this.hud?.setGoals(this.goals.progress);
@@ -4147,6 +4253,7 @@ export class Game {
     // ---- 13. GOALS --------------------------------------------------------------------
     if (this.goals) {
       this.goals.update(dt);
+      this.updateSession();
       this.updateZones();
       const unpaid = this.goals.takeUnpaidReward();
       if (unpaid > 0) this.score.addStonks(unpaid, 'Goal reward');
@@ -4155,6 +4262,8 @@ export class Game {
       if (this.goalHudTimer > 0.25) {
         this.goalHudTimer = 0;
         this.hud?.setGoals(this.goals.progress);
+        this.hud?.setMinimapMarkers(this.minimapMarkers());
+        this.hud?.setMinimapCops(this.police?.pursuers ?? []);
       }
     }
 
@@ -4224,7 +4333,7 @@ export class Game {
       if (this.grindCoachLeft() > 0) {
         this.hud?.setGrindPrompt(!probe ? 'none'
           : probe.capturable || !this.playerState.isGrounded ? 'grind'
-          : tooHigh ? 'ollie' : 'grind');
+          : tooHigh ? 'ollie' : 'grind', this.grindGlyph);
       }
       if (intent.grindEdge && probe && tooHigh && this.playerState.isGrounded
           && probe.horizontalDist < 1.7 && !intent.olliePopped) {
@@ -4348,7 +4457,7 @@ export class Game {
       if (along.length() < 4) { hidePrompt(); return; }
       if (!intent.grind) {
         // First few times: tell them this wall can be ridden.
-        if (coaching) { this.wallPromptShown = true; this.hud?.setGrindPrompt('wall'); }
+        if (coaching) { this.wallPromptShown = true; this.hud?.setGrindPrompt('wall', this.grindGlyph); }
         return;
       }
       hidePrompt();
@@ -5215,6 +5324,7 @@ export class Game {
         );
         if (gap) {
           this.goals.notifyGap(gap.id, gap.bonus);
+          this.saveGoals();
           this.score.addTrick({ id: `gap_${gap.id}`, name: gap.name, basePoints: gap.bonus, kind: 'gap' });
         }
       }

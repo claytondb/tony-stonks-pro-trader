@@ -2171,6 +2171,34 @@ export class ProceduralSounds {
   // UI
   // =========================================================================
 
+  /** The last ten seconds of a session; `urgent` for the last three. */
+  playClockTick(urgent = false): void {
+    if (!this.ctx || !this.sfxBus || !this.claim(1, 0.3)) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = urgent ? 1320 : 880;
+    const g = this.ctx.createGain();
+    this.perc(g, t, urgent ? 0.09 : 0.055, 0.001, 0.05);
+    o.connect(g); g.connect(this.sfxBus);
+    o.start(t); o.stop(t + 0.09);
+  }
+
+  /** Time up: the closing bell, two strikes with a bell's inharmonic partials. */
+  playTimeUp(): void {
+    if (!this.ctx || !this.sfxBus || !this.claim(2, 0.6)) return;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    for (const at of [0, 0.34]) for (const [ratio, level, len] of [[1, 0.16, 1.5], [2.76, 0.08, 0.9], [5.4, 0.04, 0.45]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 523 * ratio;
+      const g = ctx.createGain();
+      this.perc(g, t0 + at, level, 0.002, len);
+      o.connect(g); g.connect(this.sfxBus);
+      o.start(t0 + at); o.stop(t0 + at + len + 0.1);
+    }
+  }
+
   playMenuSelect(): void {
     if (!this.ctx || !this.sfxBus || !this.claim(1, 0.2)) return;
     const ctx = this.ctx;

@@ -4,9 +4,17 @@
  */
 
 import { Game } from './game/Game';
-import { GameStateManager } from './ui/GameStateManager';
+import { GameStateManager, loadSettings, type GameSettings } from './ui/GameStateManager';
+import { proceduralSounds } from './audio/ProceduralSounds';
 import { EditorUI, EditorUIOptions } from './editor/EditorUI';
 import { EditorStorage, EditorLevelData } from './editor/EditorStorage';
+
+/** The mix was balanced with the music bus at 0.34; that is where the slider's default (70%) sits. */
+const MUSIC_FULL = 0.34 / 0.7;
+function applySettings(s: GameSettings): void {
+  proceduralSounds.setMusicVolume(s.musicVolume * MUSIC_FULL);
+  proceduralSounds.setSfxVolume(s.sfxVolume);
+}
 
 // Wait for DOM
 document.addEventListener('DOMContentLoaded', async () => {
@@ -47,6 +55,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Hide loading screen
     loading?.classList.add('hidden');
     
+    applySettings(loadSettings());
+
     // Create game state manager
     gameStateManager = new GameStateManager(uiOverlay, {
       onStateChange: (from, to) => {
@@ -150,6 +160,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Editor will be recreated by state change handler with playTestLevel
       },
       
+      onFreeSkate: () => game?.continueFreeSkate(),
+      getRunDetails: () => game?.getRunDetails() ?? null,
+      onSettingsChange: applySettings,
+
       onSkinChange: async (skin) => {
         await game?.changePlayerSkin(skin);
       },
@@ -161,8 +175,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     
     // Connect game events to state manager
-    game.onLevelComplete = (score, time, goalsCompleted, totalGoals) => {
-      gameStateManager?.endLevel(score, time, goalsCompleted, totalGoals);
+    game.onLevelComplete = (score, time, goalsCompleted, totalGoals, details) => {
+      gameStateManager?.endLevel(score, time, goalsCompleted, totalGoals, details);
     };
     
     // Show title screen

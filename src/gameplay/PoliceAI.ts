@@ -1776,6 +1776,11 @@ export class PoliceSquad {
     return this.officers.length;
   }
 
+  /** Where the officers who are after the player are, for the minimap. */
+  get pursuers(): { x: number; z: number }[] {
+    return this.officers.filter((o) => o.state === 'chasing' || o.state === 'alert').map((o) => ({ x: o.pos.x, z: o.pos.z }));
+  }
+
   /** The officers' scene roots, for the render interpolator. */
   get roots(): THREE.Object3D[] {
     return this.officers.map((o) => o.group);
