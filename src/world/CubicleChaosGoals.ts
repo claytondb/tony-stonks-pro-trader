@@ -45,24 +45,44 @@ export const OFFICE_LETTERS: V3[] = [
   [-35.5, 0.7, -11.5],
 ];
 
-/** Every kicker's air is a named gap; so is every quarter pipe's. */
+/**
+ * The named gaps: every kicker's air, every town-hall screen's air, the two mezzanine drops, and the
+ * transfer between the two screens that stand side by side.
+ *
+ * TRIGGERS ARE MEASURED, NOT GUESSED (tools/gap-probe.mjs; keep every gap at 80%+ of clean runs).
+ * Take-off and touchdown are where the CHAIR is, and its centre rides 0.7 m up: leaving a 1.6 m
+ * screen the chair is at y 1.8-2.1, and it lands back on the coping at y 2.6-2.8. The screens'
+ * triggers used to sit on the carpet 3 m in front of the ramp, out of reach of any possible air, so
+ * three of the ten gaps, and the goal that needs all ten, could never be completed.
+ */
+const QPS = L.filter((it) => it.type === 'qp');
+const lip = (it: SkateItem): V3 => rv(fwd(it, it.hd - 0.3, 2.3));
+/** In the order of CUBICLE_CHAOS_LAYOUT, which is also what each screen is showing (OfficeLevel). */
+export const QP_GAP_NAMES = ['Bull Run Air', 'Earnings Call Air', 'All-Hands Air'];
+
 export const OFFICE_GAPS = [
   ...WELLNESS_GAPS,
   ...SERVER_GAPS,
   // The mezzanine drop kickers: off the deck, through the kerb gap, 4.2 m down into the atrium.
-  // Measured landings (9-15 m/s run-up) are 8-11 m out from the lip, all clean.
+  // Measured landings (6-15 m/s run-up) are 7-10 m out from the lip and can drift well to either
+  // side, so the landing zone is wide: get off that kicker and down in one piece and it counts.
   ...MEZZANINE_KICKERS.map((k, i) => ({
     id: `mezz_drop_${i}`, name: i === 0 ? 'Boardroom Drop' : 'Corner Office Drop', bonus: 1200,
-    from: [k.x, 5.9, 8.0] as V3, to: [k.x, 0.7, -1.5] as V3, radius: 3.5,
+    from: [k.x, 5.9, 8.2] as V3, to: [k.x, 0.7, 0] as V3, radius: 3, toRadius: 8,
   })),
   ...L.filter((it) => it.type === 'kicker').map((it, i) => ({
-    id: `kicker_air_${i}`, name: i === 0 ? 'Kicker Air' : `Kicker Air ${i + 1}`, bonus: 600,
-    from: rv(fwd(it, 0, 0)), to: rv(fwd(it, it.hd + 8, 0)), radius: 3.2,
+    id: `kicker_air_${i}`, name: i === 0 ? 'Synergy Air' : `Synergy Air ${i + 1}`, bonus: 600,
+    from: rv(fwd(it, it.hd + 0.4, 1.9)), to: rv(fwd(it, it.hd + 6.2, 0.7)), radius: 2.5, toRadius: 3.8,
   })),
-  ...L.filter((it) => it.type === 'qp').map((it, i) => ({
-    id: `qp_air_${i}`, name: i === 0 ? 'Office Vert' : `Office Vert ${i + 1}`, bonus: 800,
-    from: rv(fwd(it, -it.hd - 3, 0)), to: rv(fwd(it, -it.hd - 3, 0)), radius: 3.5,
+  ...QPS.map((it, i) => ({
+    id: `qp_air_${i}`, name: QP_GAP_NAMES[i] ?? `Town Hall Air ${i + 1}`, bonus: 800,
+    from: lip(it), to: lip(it), radius: it.hw + 0.5,
   })),
+  // Up one screen, down the next: the transfer. Longest matching gap wins, so it outranks the airs.
+  ...(QPS.length >= 2 ? [{
+    id: 'qp_transfer', name: 'Lateral Transfer', bonus: 1500,
+    from: lip(QPS[1]), to: lip(QPS[0]), radius: QPS[1].hw + 0.3, toRadius: QPS[0].hw + 0.3,
+  }] : []),
 ];
 
 /**

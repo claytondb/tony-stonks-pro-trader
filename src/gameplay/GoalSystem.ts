@@ -106,6 +106,8 @@ export interface GapDef {
   to: Vec3;
   /** How wide the takeoff/landing trigger volumes are. Defaults to 3. */
   radius?: number;
+  /** A wider landing zone than the take-off: a big drop scatters. Defaults to `radius`. */
+  toRadius?: number;
 }
 
 /**
@@ -314,8 +316,9 @@ export function matchGap(gaps: GapDef[], takeoff: Vec3, landing: Vec3): GapDef |
   let bestLength = -1;
   for (const gap of gaps) {
     const r = gapTriggerRadius(gap);
-    const forward = distance3(takeoff, gap.from) <= r && distance3(landing, gap.to) <= r;
-    const backward = distance3(takeoff, gap.to) <= r && distance3(landing, gap.from) <= r;
+    const rTo = gap.toRadius ?? r;
+    const forward = distance3(takeoff, gap.from) <= r && distance3(landing, gap.to) <= rTo;
+    const backward = distance3(takeoff, gap.to) <= rTo && distance3(landing, gap.from) <= r;
     if (!forward && !backward) continue;
     const len = gapLength(gap);
     if (len > bestLength) {

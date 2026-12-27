@@ -384,8 +384,8 @@ export class Game {
   private vertNormal = new THREE.Vector3();
   private readonly VERT_ANGLE = 50;
   /** Lateral air-drift for transfers: acceleration m/s^2 and cap m/s along the coping. */
-  private readonly TRANSFER_ACCEL = 10;
-  private readonly TRANSFER_MAX = 5.5;
+  private readonly TRANSFER_ACCEL = 16;
+  private readonly TRANSFER_MAX = 6.5;
   /** sin(slope along travel) while grounded: + climbing, - descending. Visual pitch source. */
   private surfaceClimb = 0;
   /** Smoothed visual pitch of the chair on a transition and in the air, radians. */
@@ -5069,21 +5069,28 @@ export class Game {
         (this.lastSurfaceAngle - this.TRANSITION_ANGLE) / 30));
       if (this.transitionLaunch > 0) {
         const speed3 = Math.hypot(vel.x, vel.y, vel.z);
-        const planarSpeed = Math.hypot(vel.x, vel.z);
         const launchRad = Math.min(this.lastSurfaceAngle, this.TRANSITION_MAX_LAUNCH) * DEG2RAD;
-        const wantY = speed3 * Math.sin(launchRad);
         // A CAP AS WELL AS A FLOOR. The ground model has already written velocity along the
         // surface, and at the coping that surface is vertical — left alone it fires the
         // player dead-straight up, which is a pogo stick and not a launch.
-        if (speed3 > 1 && Math.abs(wantY - vel.y) > 0.05) {
-          const wantPlanar = speed3 * Math.cos(launchRad);
-          const k = planarSpeed > 0.05 ? wantPlanar / planarSpeed : 0;
-          const yaw = yawOf(this.chair.quaternion);
-          this.physics.setVelocity(this.chairBody, new THREE.Vector3(
-            planarSpeed > 0.05 ? vel.x * k : Math.sin(yaw) * wantPlanar,
-            wantY,
-            planarSpeed > 0.05 ? vel.z * k : Math.cos(yaw) * wantPlanar,
-          ));
+        //
+        // The angle is asserted in the plane of the RAMP only. The part of the line that runs
+        // along it is the player's and goes into the air untouched: this used to rescale the
+        // whole horizontal vector to the wanted length, and at a coping that vector is nothing
+        // BUT the sideways part, so 0.9 m/s of drift left the lip as 4.5.
+        const ln = this.lastGroundNormal;
+        const lh = Math.hypot(ln.x, ln.z);
+        if (speed3 > 1 && lh > 1e-3) {
+          const nx = ln.x / lh, nz = ln.z / lh;
+          const vt = vel.x * -nz + vel.z * nx;
+          const rest = Math.sqrt(Math.max(0, speed3 * speed3 - vt * vt));
+          const wantY = rest * Math.sin(launchRad);
+          if (Math.abs(wantY - vel.y) > 0.05) {
+            const into = rest * Math.cos(launchRad);
+            this.physics.setVelocity(this.chairBody, new THREE.Vector3(
+              -nz * vt - nx * into, wantY, nx * vt - nz * into,
+            ));
+          }
         }
       }
 
@@ -5903,12 +5910,39 @@ export class Game {
         const travel3 = new THREE.Vector3(
           velocity.x - n.x * vn, velocity.y - n.y * vn, velocity.z - n.z * vn,
         );
-        const steer = this.physics.getSurfaceMovementDirection(dir, n);
-        if (travel3.lengthSq() > 1e-4) {
-          const blend = 0.35 * Math.max(0, Math.cos(this.surfaceAngle * DEG2RAD));
-          alongSurface = travel3.normalize().lerp(steer, blend).normalize();
+        const nh = Math.hypot(n.x, n.z);
+        if (travel3.lengthSq() > 1e-4 && nh > 1e-3) {
+          // THE LINE YOU BRING IS THE LINE YOU KEEP.
+          //
+          // Think of the wall unrolled flat: `t` runs along it, `u` runs straight up it. Rolling
+          // from the floor onto a curve changes neither the bearing nor the along-the-wall speed;
+          // gravity only ever works on `u`. Both used to leak. The speed handed back for slope
+          // gravity was spread over the whole vector, which grew the sideways part by a quarter on
+          // the way up, and the steering blend lifted a compass bearing onto the wall, which
+          // divides the sideways part by cos(slope). Together (tools/qp-angle.mjs) they turned a
+          // ride-up FOUR DEGREES off straight, which no player would notice, into a 4 to 6 m/s
+          // sideways throw at the lip: the ramp was choosing where you landed.
+          const cosT = n.y;
+          const tx = -n.z / nh, tz = n.x / nh;
+          const ux = (-n.x / nh) * cosT, uy = nh, uz = (-n.z / nh) * cosT;
+          let vt = travel3.x * tx + travel3.z * tz;
+          const vu0 = travel3.x * ux + travel3.y * uy + travel3.z * uz;
+          if (Math.abs(vt) > speed) vt = Math.sign(vt) * speed;
+          const vu = (vu0 < 0 ? -1 : 1) * Math.sqrt(Math.max(0, speed * speed - vt * vt));
+          alongSurface = new THREE.Vector3(tx * vt + ux * vu, uy * vu, tz * vt + uz * vu);
+          if (alongSurface.lengthSq() > 1e-6) alongSurface.normalize(); else alongSurface.copy(travel3).normalize();
+          // Steering, in the same unrolled frame: the nose's bearing relative to the wall means the
+          // same thing at 70 degrees as it did on the floor. Never blended against the travel, or a
+          // chair rolling back down would be steered up the wall it is falling off.
+          const ft = fwdFlat.x * tx + fwdFlat.z * tz;
+          const fu = -(fwdFlat.x * n.x + fwdFlat.z * n.z) / nh;
+          const steer = new THREE.Vector3(tx * ft + ux * fu, uy * fu, tz * ft + uz * fu);
+          if (steer.dot(alongSurface) > 0.2) {
+            const blend = 0.35 * Math.max(0, cosT);
+            alongSurface.lerp(steer, blend).normalize();
+          }
         } else {
-          alongSurface = steer;
+          alongSurface = this.physics.getSurfaceMovementDirection(dir, n);
         }
       } else {
         alongSurface = this.physics.getSurfaceMovementDirection(dir, this.surfaceNormal);
