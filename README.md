@@ -17,8 +17,8 @@ A Tony Hawk-style skating game featuring a burned-out office worker escaping fin
 | **R** | Grab trick (hold) |
 | **Z/C** | Spin |
 | **F** | Revert (landing from a transition) |
-| **S then W** | Manual (W/S to balance) |
-| **Q+R** | Special (meter full) |
+| **W then S** | Manual (W/S to balance) |
+| **A, D then Q** (and others, see Controls) | Special (meter full) |
 | **Escape** | Pause |
 
 ### Grinding and wallriding

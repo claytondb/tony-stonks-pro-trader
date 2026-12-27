@@ -321,6 +321,7 @@ export class CameraController {
 
   // Mouse orbit state
   private isDragging = false;
+  private looking = false;
   private orbitAngleX = 0;  // Horizontal orbit (yaw)
   private orbitAngleY = 0;  // Vertical orbit (pitch)
   private targetOrbitX = 0;
@@ -391,6 +392,16 @@ export class CameraController {
 
     // Prevent context menu on right click
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** Right stick: look round the rider for as long as it is held; it swings back behind him on release. */
+  setLook(x: number, y: number): void {
+    const on = Math.hypot(x, y) > 0;
+    if (!on && !this.looking) return;
+    this.looking = on;
+    if (!on) return;
+    this.targetOrbitX = -x * 2.2;
+    this.targetOrbitY = Math.max(-this.maxOrbitY, Math.min(this.maxOrbitY, -y * this.maxOrbitY));
   }
 
   /**
@@ -523,7 +534,7 @@ export class CameraController {
     // 1/orbitReturnSpeed (0.125s here) — flipping the sign of the orbit angle every
     // frame and turning the return-to-centre into an oscillator. Exponential decay
     // cannot change sign.
-    if (!this.isDragging) {
+    if (!this.isDragging && !this.looking) {
       const keep = Math.exp(-this.orbitReturnSpeed * dt);
       this.targetOrbitX *= keep;
       this.targetOrbitY *= keep;

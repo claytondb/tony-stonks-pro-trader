@@ -23,7 +23,6 @@ export interface GrindState {
   rail: Rail | null;
   progress: number;      // 0-1 along rail
   direction: number;     // 1 = forward, -1 = backward
-  balance: number;       // 0-1, 0.5 = centered
   speed: number;
   entrySpeed: number;
 }
@@ -35,7 +34,6 @@ export class GrindSystem {
     rail: null,
     progress: 0,
     direction: 1,
-    balance: 0.5,
     speed: 0,
     entrySpeed: 0
   };
@@ -65,8 +63,6 @@ export class GrindSystem {
   // Per-frame, so 0.995 is a 26%/s bleed — enough to make a long rail end slower than it
   // started and to break the line that follows it. A grind should hand your speed back.
   private readonly GRIND_FRICTION = 0.9992;
-  private readonly BALANCE_DRIFT = 0.08;       // Slow balance drift
-  private readonly BALANCE_CORRECTION = 4.0;   // Fast player correction
   private readonly MIN_GRIND_SPEED = 3.0;      // Don't go slower than this while grinding
   
   /**
@@ -170,8 +166,7 @@ export class GrindSystem {
         rail: nearestRail,
         progress: nearestProgress,
         direction: dot >= 0 ? 1 : -1,
-        balance: 0.5,
-        speed: speed,
+            speed: speed,
         entrySpeed: speed
       };
       
@@ -182,15 +177,15 @@ export class GrindSystem {
   }
   
   /**
-   * Update grinding physics
-   * @param balanceDriftMultiplier - Multiplier for balance drift (lower = easier)
+   * Slide along the rail. Balance is NOT here: BalanceSystem owns it, draws it and decides when it is
+   * lost. A second, invisible balance used to run in this function, and a tenth of a second of A or D
+   * (which is how you balance) took it past its limit and dropped the player off a rail whose meter
+   * read dead centre.
    */
   updateGrind(
     dt: number,
-    balanceInput: number,  // -1 to 1 from player input (A/D keys)
     physics: PhysicsWorld,
     chairBody: RAPIER.RigidBody,
-    balanceDriftMultiplier: number = 1.0
   ): { position: THREE.Vector3; velocity: THREE.Vector3 } | null {
     if (!this.grindState.isGrinding || !this.grindState.rail) {
       return null;
@@ -211,22 +206,6 @@ export class GrindSystem {
     // Check if we've reached end of rail
     if (this.grindState.progress < 0 || this.grindState.progress > 1) {
       return this.endGrind(physics, chairBody);
-    }
-    
-    // Update balance
-    // Random drift - multiplied by upgrade effect (lower = easier)
-    const drift = (Math.random() - 0.5) * this.BALANCE_DRIFT * dt * balanceDriftMultiplier;
-    this.grindState.balance += drift;
-    
-    // Player correction
-    this.grindState.balance += balanceInput * this.BALANCE_CORRECTION * dt;
-    
-    // Clamp balance
-    this.grindState.balance = Math.max(0, Math.min(1, this.grindState.balance));
-    
-    // Check for bail
-    if (this.grindState.balance < 0.1 || this.grindState.balance > 0.9) {
-      return this.bailFromGrind(physics, chairBody);
     }
     
     // Calculate position on rail
@@ -281,37 +260,6 @@ export class GrindSystem {
   }
   
   /**
-   * Bail from grind (lost balance)
-   */
-  private bailFromGrind(physics: PhysicsWorld, chairBody: RAPIER.RigidBody): { position: THREE.Vector3; velocity: THREE.Vector3 } {
-    const rail = this.grindState.rail!;
-    
-    // Current position on rail
-    const pos = new THREE.Vector3().lerpVectors(
-      rail.start,
-      rail.end,
-      this.grindState.progress
-    );
-    pos.y = rail.height;
-    
-    // Fall off to the side based on balance
-    const sideDir = new THREE.Vector3()
-      .crossVectors(rail.direction, new THREE.Vector3(0, 1, 0))
-      .normalize();
-    
-    const fallSide = this.grindState.balance < 0.5 ? -1 : 1;
-    const fallVel = sideDir.clone().multiplyScalar(3 * fallSide);
-    fallVel.y = 2;
-    
-    this.resetGrindState();
-    
-    // Mark as bailed (for scoring/animation)
-    physics.setVelocity(chairBody, fallVel);
-    
-    return { position: pos, velocity: fallVel };
-  }
-  
-  /**
    * Reset grind state
    */
   private resetGrindState(): void {
@@ -320,8 +268,7 @@ export class GrindSystem {
       rail: null,
       progress: 0,
       direction: 1,
-      balance: 0.5,
-      speed: 0,
+        speed: 0,
       entrySpeed: 0
     };
     // Start cooldown to prevent immediate re-grinding

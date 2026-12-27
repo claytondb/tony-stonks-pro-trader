@@ -878,6 +878,61 @@ TRICK_SIGS.set('nose_manual', sig(0, [0, 0.0, 0.06], undefined,
 ));
 
 // --- Specials: the money shots ----------------------------------------------------------
+// Bigger versions of a trick are the same shape turned further; mirrored grinds are the same weight on the other side.
+const like = (id: string, from: string, spin: number, lift = 0) => { const s = TRICK_SIGS.get(from)!; TRICK_SIGS.set(id, { ...s, spin, hy: s.hy + lift }); };
+like('double_kick', 'kickflip', -0.45, 0.05); like('double_heel', 'heelflip', 0.45, 0.05); like('double_impossible', 'impossible', 0.5, 0.06);
+like('varial_heel', 'varial_flip', -0.70); like('noseslide', 'tailslide', -0.85); like('overcrook', 'crooked', -0.40);
+TRICK_SIGS.set('five_o', sig(0, [0, 0.0, -0.05], undefined,
+  all(G_TORSO, { x: -0.40 }), op(HEAD, { x: -0.05, w: 0.85 }),
+  pair(UARM_L, UARM_R, { dir: [0.84, 0.18, 0.40], k: 0.9, w: 0.9 }), pair(FARM_L, FARM_R, { dir: [0.76, 0.34, 0.46], k: 0.85, w: 0.9 }),
+  pair(THIGH_L, THIGH_R, { dir: [0.20, 0.10, 0.97], k: 0.85, w: 0.9 }),
+));
+
+// ---- balance tricks. One silhouette each: they are held for seconds with the camera close.
+TRICK_SIGS.set('bounce_rate', sig(0, [0, 0.10, 0], undefined,                 // both feet on the base, hopping
+  pair(THIGH_L, THIGH_R, { dir: [0.18, 0.30, 0.93], k: 0.9, w: 0.95 }), pair(SHIN_L, SHIN_R, { dir: [0.06, -0.96, -0.20], k: 0.95, w: 0.95 }),
+  pair(UARM_L, UARM_R, { dir: [0.50, -0.70, 0.45], k: 0.9, w: 0.9 }), all(G_TORSO, { x: 0.10 }),
+));
+TRICK_SIGS.set('wraparound', sig(1.30, [0, 0.04, 0], undefined,               // one leg swept round the column
+  op(THIGH_R, { dir: [-0.78, 0.05, 0.62], k: 1.0, w: 1.0 }), op(SHIN_R, { dir: [-0.62, -0.10, 0.78], k: 1.0, w: 1.0 }),
+  all(G_TORSO, { y: -0.40, z: 0.20 }), pair(UARM_L, UARM_R, { dir: [0.92, 0.18, 0.30], k: 0.9, w: 0.95 }),
+));
+TRICK_SIGS.set('bottom_line', sig(0, [0, 0.22, 0], undefined,                 // weight on the hands, legs straight up
+  pair(UARM_L, UARM_R, { dir: [0.20, -0.95, 0.22], k: 1.0, w: 1.0 }), pair(FARM_L, FARM_R, { dir: [0.10, -0.98, 0.12], k: 1.0, w: 1.0 }),
+  all(G_TORSO, { x: 0.80 }), op(HEAD, { x: -0.55, w: 0.95 }),
+  pair(THIGH_L, THIGH_R, { dir: [0.16, 0.92, -0.35], k: 1.0, w: 1.0 }), pair(SHIN_L, SHIN_R, { dir: [0.08, 0.96, -0.25], k: 1.0, w: 1.0 }),
+));
+TRICK_SIGS.set('recliner', sig(0, [0, -0.08, -0.08], undefined,               // flat out, ankles crossed, hands behind the head
+  all(G_TORSO, { x: -0.75 }), op(HEAD, { x: 0.30, w: 0.9 }),
+  pair(UARM_L, UARM_R, { dir: [0.75, 0.62, -0.20], k: 1.0, w: 1.0 }), pair(FARM_L, FARM_R, { dir: [-0.55, 0.62, -0.55], k: 1.0, w: 1.0 }),
+  op(THIGH_L, { dir: [0.06, 0.08, 0.99], k: 1.0, w: 1.0 }), op(THIGH_R, { dir: [0.04, 0.16, 0.98], k: 1.0, w: 1.0 }), pair(SHIN_L, SHIN_R, { dir: [-0.10, 0.02, 0.99], k: 1.0, w: 1.0 }),
+));
+TRICK_SIGS.set('standup', sig(0, [0, 0.26, 0], undefined,                     // standing on the seat, presenting
+  pair(THIGH_L, THIGH_R, { dir: [0.12, -0.97, 0.20], k: 1.0, w: 1.0 }), pair(SHIN_L, SHIN_R, { dir: [0.06, -0.99, -0.10], k: 1.0, w: 1.0 }),
+  op(UARM_R, { dir: [-0.60, 0.70, 0.38], k: 1.0, w: 1.0 }), op(FARM_R, { dir: [-0.40, 0.86, 0.32], k: 1.0, w: 1.0 }), op(UARM_L, { dir: [0.70, -0.60, 0.20], k: 0.9, w: 0.95 }),
+));
+TRICK_SIGS.set('backrest_stall', sig(0.20, [0, 0.12, 0.08], undefined,        // sat up on the backrest itself
+  all(G_TORSO, { x: 0.30 }), pair(THIGH_L, THIGH_R, { dir: [0.40, 0.42, 0.81], k: 1.0, w: 1.0 }), pair(SHIN_L, SHIN_R, { dir: [0.10, -0.80, -0.58], k: 1.0, w: 1.0 }),
+  pair(UARM_L, UARM_R, { dir: [0.95, 0.05, 0.10], k: 0.95, w: 0.95 }),
+));
+TRICK_SIGS.set('side_letter', sig(1.57, [0.10, 0.02, 0], undefined,           // side-saddle, one arm trailing
+  all(G_TORSO, { z: 0.50, y: -0.35 }), op(HEAD, { y: -0.70, w: 0.9 }), op(UARM_L, { dir: [0.96, -0.22, -0.10], k: 1.0, w: 1.0 }), op(UARM_R, { dir: [-0.35, 0.88, 0.30], k: 1.0, w: 1.0 }),
+  pair(THIGH_L, THIGH_R, { dir: [0.55, 0.10, 0.82], k: 0.9, w: 0.95 }),
+));
+TRICK_SIGS.set('hot_desk', sig(-0.60, [0, 0.12, 0], undefined,                // hopping from one foot to the other
+  op(THIGH_L, { dir: [0.20, 0.62, 0.75], k: 1.0, w: 1.0 }), op(SHIN_L, { dir: [0.05, -0.55, -0.83], k: 1.0, w: 1.0 }), op(THIGH_R, { dir: [-0.12, -0.90, 0.40], k: 1.0, w: 1.0 }), op(SHIN_R, { dir: [-0.05, -0.99, 0.05], k: 1.0, w: 1.0 }),
+  pair(UARM_L, UARM_R, { dir: [0.82, 0.36, 0.40], k: 0.9, w: 0.95 }),
+));
+TRICK_SIGS.set('one_foot_out', sig(0, [0, 0.02, -0.04], undefined,            // free leg kicked straight out behind
+  all(G_TORSO, { x: 0.45 }), op(HEAD, { x: -0.30, w: 0.9 }), op(THIGH_R, { dir: [-0.20, -0.05, -0.97], k: 1.0, w: 1.0 }), op(SHIN_R, { dir: [-0.12, 0.10, -0.98], k: 1.0, w: 1.0 }),
+  pair(UARM_L, UARM_R, { dir: [0.55, -0.20, 0.80], k: 0.95, w: 0.95 }),
+));
+TRICK_SIGS.set('insider_trade', sig(0.10, [0, 0.10, 0], undefined,            // crouched on the seat, hand over mouth, on the phone
+  pair(THIGH_L, THIGH_R, { dir: [0.40, 0.55, 0.73], k: 1.0, w: 1.0 }), pair(SHIN_L, SHIN_R, { dir: [0.05, -0.70, -0.71], k: 1.0, w: 1.0 }),
+  op(UARM_R, { dir: [-0.45, 0.10, 0.88], k: 1.0, w: 1.0 }), op(FARM_R, { dir: [0.30, 0.90, -0.20], k: 1.0, w: 1.0 }), op(UARM_L, { dir: [0.60, 0.05, 0.80], k: 1.0, w: 1.0 }), op(FARM_L, { dir: [-0.80, 0.45, 0.35], k: 1.0, w: 1.0 }),
+  all(G_TORSO, { x: 0.35 }), op(HEAD, { y: 0.60, w: 0.95 }),
+));
+
 TRICK_SIGS.set('quarterly_report', sig(1.90, [0, 0.14, 0], 'trick',
   pair(UARM_L, UARM_R, { dir: [0.42, 0.88, 0.22], k: 1.0, w: 1.0, e: 'hold' }),   // paperwork overhead
   pair(FARM_L, FARM_R, { dir: [0.26, 0.95, 0.16], k: 1.0, w: 1.0, e: 'hold' }),

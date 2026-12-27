@@ -18,6 +18,7 @@
  * Point values are consistent with src/tricks/TrickRegistry.ts (flips 400-1000, grabs 400-800,
  * grinds 300-600, manuals 200-250, specials 3000-5000).
  */
+import { TrickRegistry } from '../tricks/TrickRegistry';
 
 // ---------------------------------------------------------------------------
 // Public data types
@@ -751,6 +752,42 @@ export class ScoreSystem {
     this.emit(ev);
   }
 
+  /**
+   * The trick just entered turned into a bigger one (same button again, mid-trick). It REPLACES the
+   * last entry in the line, so the multiplier counts it once. False if that trick is not the last one.
+   */
+  upgradeTrick(fromId: string, t: TrickScore): boolean {
+    const last = this.entries[this.entries.length - 1];
+    if (!last || last.id !== fromId || last.live) return false;
+    const old = Math.max(0, (this.idCounts.get(fromId) ?? 1) - 1);
+    if (old) this.idCounts.set(fromId, old); else this.idCounts.delete(fromId);
+    if (last.repeatCount === 0) this.distinctCount--; else this.repeatEntryCount--;
+    this.basePoints -= last.points;
+    this.entries.pop();
+    this.addTrick(t);
+    return true;
+  }
+
+  /** Change the grind or manual being held into another without ending it: a new entry, same hold. */
+  switchHold(id: string, name: string, base: number, kind: 'grind' | 'manual'): void {
+    const live = kind === 'grind' ? this.grindEntry : this.manualEntry;
+    if (!live) return;
+    if (kind === 'grind') id = `grind:${name}`;      // the id startGrind gives it, so a repeat is a repeat
+    live.points = Math.floor(live.points); live.live = false;
+    const repeatCount = this.idCounts.get(id) ?? 0;
+    this.idCounts.set(id, repeatCount + 1);
+    if (repeatCount === 0) this.distinctCount++; else this.repeatEntryCount++;
+    const points = Math.max(1, Math.floor(base * Math.max(this.tuning.minRepeatFactor, Math.pow(this.tuning.repeatFalloff, repeatCount))));
+    const entry: InternalEntry = { id, name, kind, points, repeatCount, live: true };
+    this.entries.push(entry); this.basePoints += points;
+    if (kind === 'grind') this.grindEntry = entry; else this.manualEntry = entry;
+    this.refreshTimer();
+    this.emit({
+      type: 'trick', trick: { id, name, basePoints: base, kind }, points, repeatCount, multiplier: this.multiplier, unrealised: this.unrealised, comboString: this.comboString,
+      formattedPoints: formatStonksDelta(points * this.tuning.stonksPerPoint), balance: this._balance, time: this.clockMs,
+    });
+  }
+
   // =========================================================================
   // Grinds
   // =========================================================================
@@ -893,7 +930,7 @@ export class ScoreSystem {
     this.ensureOpen();
 
     const id = nose ? 'nose_manual' : 'manual';
-    const name = nose ? 'Nose Manual' : 'Manual';
+    const name = TrickRegistry.get(id)?.displayName ?? 'Manual';
     const base = nose ? 250 : 200;
 
     const repeatCount = this.idCounts.get(id) ?? 0;

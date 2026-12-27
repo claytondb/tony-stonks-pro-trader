@@ -5,6 +5,7 @@
 
 import { DEFAULT_GRAPHICS, type GraphicsSettings } from '../rendering/Graphics';
 import { bindGraphics, desktop, graphicsMarkup } from './GraphicsPanel';
+import { controlRows, trickRows } from './ControlsHelp';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { storyProgress, STORY_LEVELS } from '../story';
@@ -1591,65 +1592,23 @@ export class GameStateManager {
         font-family: 'Kanit', sans-serif;
       ">CONTROLS</div>
       
-      <div style="
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px 48px;
-        font-family: 'Kanit', sans-serif;
-        max-width: 700px;
-      ">
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">W</div>
-        <div style="color: #fff; font-size: 16px;">Push Forward</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">S</div>
-        <div style="color: #fff; font-size: 16px;">Brake</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">A / D</div>
-        <div style="color: #fff; font-size: 16px;">Turn Left / Right</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">SPACE</div>
-        <div style="color: #fff; font-size: 16px;">Jump (Ollie) &mdash; hold for height</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">E near rail</div>
-        <div style="color: #fff; font-size: 16px;">Grind (hold near a rail or ledge)</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">E beside a wall (in air)</div>
-        <div style="color: #fff; font-size: 16px;">Wallride &mdash; SPACE for a Wallie</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">SPACE flying at a wall</div>
-        <div style="color: #fff; font-size: 16px;">Wallplant (kick off it)</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">E at a ramp's lip</div>
-        <div style="color: #fff; font-size: 16px;">Axle Stall (let go to drop in)</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">A / D in a vert air</div>
-        <div style="color: #fff; font-size: 16px;">Transfer to the next ramp</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">Q + W/A/S/D</div>
-        <div style="color: #fff; font-size: 16px;">Flip Tricks (in air)</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">R + W/A/S/D</div>
-        <div style="color: #fff; font-size: 16px;">Grab Tricks (in air)</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">Z / C</div>
-        <div style="color: #fff; font-size: 16px;">Spin Left / Right (in air)</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">F</div>
-        <div style="color: #fff; font-size: 16px;">Revert (on landing from a ramp)</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">S then W</div>
-        <div style="color: #fff; font-size: 16px;">Manual (balance with W / S)</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">Q + R</div>
-        <div style="color: #fff; font-size: 16px;">Special (when the meter is full)</div>
-
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">Mouse Drag</div>
-        <div style="color: #fff; font-size: 16px;">Rotate Camera</div>
-        
-        <div style="text-align: right; color: #FFD700; font-size: 16px;">ESC</div>
-        <div style="color: #fff; font-size: 16px;">Pause</div>
+      <div class="ctl-grid">
+        <b>&nbsp;</b><b>KEYBOARD</b><b>CONTROLLER</b>
+        ${controlRows().map((r) => `<span>${r.action}</span><span>${r.keyboard}</span><span>${r.gamepad}</span>`).join('')}
       </div>
-      
+      <h3 class="ctl-h">TRICKS</h3>
+      <div class="ctl-grid tricks">
+        <b>DIRECTION</b><b>FLIP</b><b>GRAB</b><b>GRIND</b>
+        ${trickRows().map((r) => r.map((c) => `<span>${c}</span>`).join('')).join('')}
+      </div>
+      <style>
+        .ctl-grid { display: grid; grid-template-columns: minmax(230px, auto) auto auto; gap: 7px 36px; font: 400 16px 'Kanit', sans-serif; color: #FFD700; max-width: 940px; }
+        .ctl-grid.tricks { grid-template-columns: auto auto auto auto; color: #fff; }
+        .ctl-grid b { color: #9fb0c0; font-weight: 500; font-size: 13px; }
+        .ctl-grid:not(.tricks) span:nth-of-type(3n + 1) { color: #fff; text-align: right; }
+        .ctl-grid.tricks span:nth-of-type(4n + 1) { color: #FFD700; }
+        .ctl-h { font: 700 22px 'Kanit', sans-serif; color: #00FF88; margin: 26px 0 12px; }
+      </style>
       <div style="
         margin-top: 20px;
         padding: 15px 30px;

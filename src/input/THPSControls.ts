@@ -22,10 +22,12 @@
  *   Circle / B           grab trick  (+ direction) — HELD, must be released before landing
  *   Triangle / Y         grind — held; direction at the moment of contact picks the type
  *   L1 / R1              rotate left / right
- *   Down→Up (≤250ms)     manual        Up→Down  nose manual
+ *   Up→Down (≤250ms)     manual        Down→Up  nose manual
  *   L2 / R2              revert
  *   Hold Up + ollie      nollie
- *   Two trick buttons together (+dir) with a full special meter → special trick
+ *   Two directions then a trick button, with a full special meter → special trick
+ *   In a manual or on a rail: two trick buttons in a row → another balance trick or grind
+ *   Right stick          look around
  *   Start / Escape       pause
  *
  * Typical wiring (fixed timestep):
@@ -39,6 +41,8 @@
  *   ...
  *   controls.dispose();                       // on level teardown
  */
+import { TrickRegistry } from '../tricks/TrickRegistry';
+import { matchSpecial, SPECIALS, type TrickButton } from '../tricks/MoveList';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -119,8 +123,12 @@ export interface ControlIntent {
    * held until the next ollie press, so it can be read after the pop frame.
    */
   nollie: boolean;
-  /** Edge: exactly one update when a two-button special is entered (and the meter is ready). */
-  special: boolean;
+  /** Edge: the special just entered (two directions, then a button, with the meter full), or null. */
+  special: string | null;
+  /** Edge: two trick buttons pressed one after the other, e.g. 'flip,grab'. Read in manuals and grinds. */
+  buttonPair: string | null;
+  /** Right stick, -1..1, y up. The camera's. */
+  look: { x: number; y: number };
 
   /** Edge: exactly one update per pause press. */
   pause: boolean;
@@ -183,7 +191,7 @@ export interface ProfileOptions {
   chargeOllie: boolean;
   /** Enable the down→up / up→down manual tap machine. */
   manualEnabled: boolean;
-  /** Enable the two-button special input. */
+  /** Enable the special input (two directions, then a button). */
   specialEnabled: boolean;
   /** Read the keyboard at all (pause is always readable so a pad player can still quit). */
   keyboardEnabled: boolean;
@@ -200,8 +208,10 @@ export interface THPSControlsConfig {
   manualWindowMs: number;
   /** Refractory period after a manual fires, ms. */
   manualCooldownMs: number;
-  /** Max ms between the two face buttons of a special. */
+  /** A special's two directions, and the button after them, must each follow within this many ms. */
   specialWindowMs: number;
+  /** Max ms between the two buttons of a balance-trick or grind change. */
+  pairWindowMs: number;
   /** Radial deadzone applied to the left stick. */
   stickDeadzone: number;
   /** Analog trigger press threshold (L2/R2). */
@@ -228,7 +238,8 @@ export const DEFAULT_CONFIG: THPSControlsConfig = {
   ollieMinCharge: 0.7,
   manualWindowMs: 250,
   manualCooldownMs: 220,
-  specialWindowMs: 140,
+  specialWindowMs: 420,
+  pairWindowMs: 380,
   stickDeadzone: 0.22,
   triggerThreshold: 0.35,
   dirThreshold: 0.5,
@@ -577,7 +588,9 @@ export class THPSControls {
   private nollieArmed = false;
   private nollieLatched = false;
   private specialReady = true;
-  private specialLatched = new Set<string>();
+  private dirLog: { key: string; t: number }[] = [];
+  private stickDir = '';
+  private lastButton: { b: TrickButton; t: number } | null = null;
   private vertical: -1 | 0 | 1 = 0;
   private manualState: 'idle' | 'down' | 'up' = 'idle';
   private manualStamp = 0;
@@ -705,37 +718,32 @@ export class THPSControls {
     let grabEdge = grabSig.pressed;
     let grindEdge = grindSig.pressed;
 
-    // --- 7. special: two trick buttons within specialWindowMs ---------------
-    let special = false;
-    if (this.options.specialEnabled) {
-      const pairs: Array<[ControlAction, ControlAction]> = [
-        ['flip', 'grab'],
-        ['flip', 'grind'],
-        ['grab', 'grind'],
-      ];
-      for (const [a, b] of pairs) {
-        const key = a + '+' + b;
-        const sa = sig(a);
-        const sb = sig(b);
-        if (!sa.down || !sb.down) {
-          this.specialLatched.delete(key);
-          continue;
-        }
-        if (this.specialLatched.has(key)) continue;
-        const simultaneous = Math.abs(sa.pressTime - sb.pressTime) <= cfg.specialWindowMs;
-        if (simultaneous && (sa.pressed || sb.pressed)) {
-          this.specialLatched.add(key);
-          if (this.specialReady) {
-            special = true;
-            // Swallow the second button's edge so the trick system doesn't also
-            // fire a plain flip/grab on the same frame as the special.
-            if (sa.pressed) { if (a === 'flip') flipEdge = false; else if (a === 'grab') grabEdge = false; else grindEdge = false; }
-            if (sb.pressed) { if (b === 'flip') flipEdge = false; else if (b === 'grab') grabEdge = false; else grindEdge = false; }
-          }
-        }
+    // --- 7. special: two directions, then a button ---------------------------
+    for (const [a, key] of DIR_KEYS) if (sig(a).pressed) this.noteDir(key);
+    if (this.pad) {                                       // the stick, once per push of it
+      const at = Math.abs(lx) >= Math.abs(ly) ? (Math.abs(lx) >= 0.7 ? `${Math.sign(lx)},0` : '') : Math.abs(ly) >= 0.7 ? `0,${-Math.sign(ly)}` : '';
+      if (at && at !== this.stickDir) this.noteDir(at);
+      if (at || Math.hypot(lx, ly) < 0.35) this.stickDir = at;
+    }
+    let special: string | null = null;
+    const pressed: TrickButton[] = [];
+    if (flipEdge) pressed.push('flip'); if (grabEdge) pressed.push('grab'); if (grindEdge) pressed.push('grind');
+    if (this.options.specialEnabled && this.specialReady && pressed.length) {
+      const d = this.dirLog, last = d[d.length - 1], before = d[d.length - 2];
+      // Both directions still held is a diagonal, and that is an ordinary trick.
+      const diagonal = dirX !== 0 && dirY !== 0;
+      if (!diagonal && last && before && this.timeMs - last.t <= cfg.specialWindowMs && last.t - before.t <= cfg.specialWindowMs) {
+        special = matchSpecial(d.map((q) => q.key), pressed[0]);
+        // The button belongs to the special: no plain trick on the same press.
+        if (special) { this.dirLog.length = 0; flipEdge = grabEdge = false; if (pressed[0] !== 'grind') grindEdge = false; }
       }
-    } else {
-      this.specialLatched.clear();
+    }
+
+    // Two trick buttons in a row, for balance tricks and grind changes.
+    let buttonPair: string | null = null;
+    for (const b of pressed) {
+      if (this.lastButton && this.timeMs - this.lastButton.t <= cfg.pairWindowMs) { buttonPair = `${this.lastButton.b},${b}`; this.lastButton = null; }
+      else this.lastButton = { b, t: this.timeMs };
     }
 
     // --- 8. manual tap machine ---------------------------------------------
@@ -764,6 +772,8 @@ export class THPSControls {
       revertEdge: sig('revert').pressed,
       nollie: this.nollieLatched,
       special,
+      buttonPair,
+      look: this.rightStick(),
       pause: sig('pause').pressed,
     };
 
@@ -834,7 +844,7 @@ export class THPSControls {
   }
 
   /**
-   * Gate the two-button special on the special meter.
+   * Gate specials on the special meter.
    * Defaults to TRUE so specials are reachable even before the meter is wired up —
    * call this every frame with `meter >= 100` once it is.
    */
@@ -883,17 +893,14 @@ export class THPSControls {
     ];
     if (this.options.manualEnabled) {
       rows.push(
-        { action: 'Manual', keyboard: `${kb('dirDown')} then ${kb('dirUp')}`, gamepad: 'D-Pad ↓ then ↑' },
-        { action: 'Nose manual', keyboard: `${kb('dirUp')} then ${kb('dirDown')}`, gamepad: 'D-Pad ↑ then ↓' },
+        { action: 'Manual', keyboard: `${kb('dirUp')} then ${kb('dirDown')}`, gamepad: 'D-Pad ↑ then ↓' },
+        { action: 'Nose manual', keyboard: `${kb('dirDown')} then ${kb('dirUp')}`, gamepad: 'D-Pad ↓ then ↑' },
+        { action: 'Balance tricks (in a manual)', keyboard: `any two of ${kb('flip')} ${kb('grab')} ${kb('grind')}`, gamepad: `any two of ${gp('flip')} ${gp('grab')} ${gp('grind')}` },
       );
     }
     rows.push({ action: 'Nollie', keyboard: `Hold ${kb('dirUp')} + ${kb('ollie')}`, gamepad: `Hold D-Pad ↑ + ${gp('ollie')}` });
     if (this.options.specialEnabled) {
-      rows.push({
-        action: 'Special (meter full)',
-        keyboard: `${kb('flip')}+${kb('grab')} / ${kb('grab')}+${kb('grind')}`,
-        gamepad: `${gp('flip')}+${gp('grab')} / ${gp('grab')}+${gp('grind')}`,
-      });
+      for (const s of SPECIALS) rows.push({ action: `${TrickRegistry.get(s.id)?.displayName ?? s.id} (meter full)`, keyboard: `${arrowKeys(s.keys, kb)} ${kb(s.button)}`, gamepad: `${s.keys} ${gp(s.button)}` });
     }
     rows.push({ action: 'Pause', keyboard: kb('pause'), gamepad: gp('pause') });
     return rows;
@@ -928,7 +935,7 @@ export class THPSControls {
     this.ollieChargeMs = 0;
     this.nollieArmed = false;
     this.nollieLatched = false;
-    this.specialLatched.clear();
+    this.dirLog.length = 0; this.stickDir = ''; this.lastButton = null;
     this.vertical = 0;
     this.manualState = 'idle';
     this.manualCooldownUntil = -Infinity;
@@ -1072,6 +1079,19 @@ export class THPSControls {
     return this.pad.axes[idx] ?? 0;
   }
 
+  private noteDir(key: string): void {
+    this.dirLog.push({ key, t: this.timeMs });
+    if (this.dirLog.length > 4) this.dirLog.shift();
+  }
+
+  private rightStick(): { x: number; y: number } {
+    if (!this.pad || !this.options.gamepadEnabled) return { x: 0, y: 0 };
+    const x = this.padAxisRaw('rx'), y = this.padAxisRaw('ry'), mag = Math.hypot(x, y), dz = this.config.stickDeadzone;
+    if (mag <= dz) return { x: 0, y: 0 };
+    const s = Math.min(1, (mag - dz) / (1 - dz)) / mag;
+    return { x: x * s, y: -y * s };
+  }
+
   /** Left stick with a radial deadzone and rescale. Returns [x, y] with y down-positive. */
   private leftStick(): [number, number] {
     if (!this.pad || !this.options.gamepadEnabled) return [0, 0];
@@ -1124,7 +1144,7 @@ export class THPSControls {
   // --- manual tap-sequence state machine ------------------------------------
 
   /**
-   * Real tap sequence: DOWN then UP (or UP then DOWN) with both transitions inside
+   * Real tap sequence: UP then DOWN is a manual, DOWN then UP a nose manual, both taps inside
    * `manualWindowMs`. Holding a direction cannot false-fire, because the pending
    * state times out after the window and a stale first tap is discarded.
    *
@@ -1171,7 +1191,7 @@ export class THPSControls {
       if (this.manualState === 'up' && fresh) {
         this.manualState = 'idle';
         this.manualCooldownUntil = this.timeMs + cfg.manualCooldownMs;
-        return 'noseManual';
+        return 'manual';
       }
       this.manualState = 'down';
       this.manualStamp = this.timeMs;
@@ -1182,7 +1202,7 @@ export class THPSControls {
       if (this.manualState === 'down' && fresh) {
         this.manualState = 'idle';
         this.manualCooldownUntil = this.timeMs + cfg.manualCooldownMs;
-        return 'manual';
+        return 'noseManual';
       }
       this.manualState = 'up';
       this.manualStamp = this.timeMs;
@@ -1200,6 +1220,13 @@ export class THPSControls {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+const DIR_KEYS: [ControlAction, string][] = [['dirUp', '0,1'], ['dirDown', '0,-1'], ['dirLeft', '-1,0'], ['dirRight', '1,0']];
+
+/** '← →' in this layout's keys: 'A D'. */
+function arrowKeys(s: string, kb: (a: ControlAction) => string): string {
+  return s.replace(/←/g, kb('dirLeft')).replace(/→/g, kb('dirRight')).replace(/↑/g, kb('dirUp')).replace(/↓/g, kb('dirDown'));
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -1261,7 +1288,9 @@ function makeEmptyIntent(): ControlIntent {
     manualEdge: 'none',
     revertEdge: false,
     nollie: false,
-    special: false,
+    special: null,
+    buttonPair: null,
+    look: { x: 0, y: 0 },
     pause: false,
   };
 }

@@ -1261,9 +1261,9 @@ export class HUD {
       W - Push &nbsp; S - Brake &nbsp; A/D - Turn &nbsp; (let go of W to coast to a stop)<br>
       SPACE - Ollie (hold to charge) &nbsp; E - Grind a rail, or Wallride (in the air beside a wall)<br>
       Q - Flip &nbsp; R - Grab (hold) &nbsp; + W/A/S/D for different tricks<br>
-      Z/C - Spin &nbsp; F - Revert &nbsp; S then W - Manual<br>
+      Z/C - Spin &nbsp; F - Revert &nbsp; W then S - Manual &nbsp; (two buttons in a manual: balance tricks)<br>
       Balance: A/D on a grind, W/S in a manual<br>
-      Q+R - Special (meter full) &nbsp; ESC - Pause
+      A, D then Q - Special (meter full) &nbsp; ESC - Pause and the full list
     `;
     const hasPlayed = localStorage.getItem(STORAGE_KEY_HAS_PLAYED) === 'true';
     if (hasPlayed) {

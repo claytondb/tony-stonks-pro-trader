@@ -10,6 +10,7 @@ import '@fontsource/kanit/700.css';
 import '@fontsource/kanit/800.css';
 import '@fontsource/kanit/900.css';
 import { Game } from './game/Game';
+import * as MOVES from './tricks/MoveList';
 import { GameStateManager, loadSettings, type GameSettings } from './ui/GameStateManager';
 import { proceduralSounds } from './audio/ProceduralSounds';
 import { EditorUI, EditorUIOptions } from './editor/EditorUI';
@@ -191,6 +192,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     // Debug: expose to console
     (window as any).game = game;
+    (window as any).__MOVES = MOVES;
     (window as any).gameState = gameStateManager;
     
     console.log('🪑 Tony Stonks Pro Trader loaded!');

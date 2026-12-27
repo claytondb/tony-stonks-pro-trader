@@ -11,7 +11,7 @@ import { THPSControls, type ControlIntent } from '../input/THPSControls';
 import { PhysicsWorld, CHAIR_FOOT_OFFSET, CHAIR_RADIUS } from '../physics/PhysicsWorld';
 import { GrindSystem } from '../physics/GrindSystem';
 import { CameraController } from '../rendering/CameraController';
-import { TrickDetector, PlayerTrickState } from '../tricks/TrickDetector';
+import type { PlayerTrickState } from '../tricks/PlayerTrickState';
 import { TrickRegistry, TrickDefinition } from '../tricks/TrickRegistry';
 import { ScoreSystem, yawDeltaDegrees, type BailReason, type ScoreEvent, type TrickKind } from '../gameplay/ScoreSystem';
 import { BalanceSystem, type BalanceState } from '../gameplay/BalanceSystem';
@@ -31,6 +31,7 @@ import { LevelData, LevelObject, getLevelById } from '../levels/LevelData';
 import { EnvironmentRig, type EnvPreset } from '../rendering/Environment';
 import { PostFX } from '../rendering/PostFX';
 import { AREA_MOODS } from '../rendering/AreaGrade';
+import { DOUBLES, FLATLAND, FLIPS, GRABS, GRINDS, GRIND_COMBOS } from '../tricks/MoveList';
 import { Graphics, type GraphicsSettings } from '../rendering/Graphics';
 import { SKY_TIME } from '../rendering/HDRSky';
 import { LampPool } from '../rendering/LampPool';
@@ -245,7 +246,6 @@ export class Game {
   private landingParticles!: LandingParticles;
   private speedLines!: SpeedLines;
   private cameraController!: CameraController;
-  private trickDetector!: TrickDetector;
   private hud!: HUD;
   private playerModel!: PlayerModel;
 
@@ -740,7 +740,6 @@ export class Game {
   }
 
   private initTricks(): void {
-    this.trickDetector = new TrickDetector();
 
     // ---- the single score path -----------------------------------------------------------
     this.score = new ScoreSystem();
@@ -818,53 +817,6 @@ export class Game {
   // Tricks
   // =========================================================================
 
-  /**
-   * Direction -> trick, for each button. Nine directions cover most of the registry; the
-   * remainder hang off the nollie modifier, so every one of the 35 registry entries is
-   * reachable from the keyboard or the pad.
-   *
-   * Key is `${dir.x},${dir.y}` with y = +1 UP (nose) and x = +1 RIGHT.
-   */
-  private static readonly FLIP_TRICKS: Record<string, string> = {
-    '0,0': 'kickflip',
-    '-1,0': 'heelflip',
-    '1,0': 'pop_shove',
-    '0,-1': 'fs_shove',
-    '0,1': 'impossible',
-    '-1,-1': '360_flip',
-    '-1,1': 'hardflip',
-    '1,-1': 'varial_flip',
-    '1,1': 'swivel_flip',
-  };
-  /** Nollie (UP held through the ollie charge) unlocks the two chair-specific flips. */
-  private static readonly FLIP_TRICKS_NOLLIE: Record<string, string> = {
-    '0,0': 'caster_kick',
-    '0,1': 'armrest_spin',
-  };
-
-  private static readonly GRAB_TRICKS: Record<string, string> = {
-    '0,0': 'indy',
-    '-1,0': 'melon',
-    '1,0': 'tailgrab',
-    '0,1': 'nosegrab',
-    '0,-1': 'benihana',
-    '-1,1': 'madonna',
-    '1,1': 'airwalk',
-    '-1,-1': 'coffee_mug',
-    '1,-1': 'keyboard_clutch',
-  };
-  private static readonly GRAB_TRICKS_NOLLIE: Record<string, string> = {
-    '0,0': 'monitor_hug',
-  };
-
-  private static readonly SPECIAL_TRICKS: Record<string, string> = {
-    '0,0': 'quarterly_report',
-    '-1,0': 'golden_parachute',
-    '1,0': 'hostile_takeover',
-    '0,1': 'pink_slip',
-    '0,-1': 'pink_slip',
-  };
-
   private static dirKey(dir: { x: number; y: number }): string {
     return `${dir.x},${dir.y}`;
   }
@@ -899,7 +851,13 @@ export class Game {
       kind,
     });
 
-    const duration = def.duration > 0 ? def.duration : 600;
+    this.startTrick(def, held);
+    return true;
+  }
+
+  /** The look and sound of a trick; scoring is the caller's. */
+  private startTrick(def: TrickDefinition, held: boolean): void {
+    const kind = Game.kindOf(def), duration = def.duration > 0 ? def.duration : 600;
     // Cold white snap on every trick that registers — distinct from bank (green, rising)
     // and bail (red, falling), so the outcome is legible without reading the HUD.
     if (this.chair) this.landingParticles?.trickPop(this.chair.position, Math.min(1, def.basePoints / 900));
@@ -910,7 +868,6 @@ export class Game {
     // per-trick pose signatures had ever been seen on screen.
     this.trickAnimator?.playTrick(def.id, kind, duration);
     this.heldGrabId = held ? def.id : null;
-    return true;
   }
 
   /**
@@ -931,36 +888,31 @@ export class Game {
 
     const key = Game.dirKey(intent.trickDir);
 
-    // SPECIAL: two buttons at once, gated behind a full meter, and it SPENDS the meter.
-    if (intent.special) {
-      if (this.specialMeter >= Game.SPECIAL_COST) {
-        const id = Game.SPECIAL_TRICKS[key] ?? Game.SPECIAL_TRICKS['0,0'];
-        const def = TrickRegistry.get(id);
-        if (def && this.performTrick(def, false)) {
-          this.specialMeter = 0;
-          this.hud?.setSpecial(0);
-          this.controls.setSpecialReady(false);
-          this.playerState.hasSpecial = false;
-          proceduralSounds.playSpecialReady();
-          return;
-        }
-      }
-    }
+    // SPECIAL: two directions then a button, gated behind a full meter, and it SPENDS the meter.
+    if (intent.special && this.spendSpecial(intent.special)) return;
 
-    if (intent.flipEdge) {
-      const id = (intent.nollie ? Game.FLIP_TRICKS_NOLLIE[key] : undefined)
-        ?? Game.FLIP_TRICKS[key] ?? 'kickflip';
-      const def = TrickRegistry.get(id);
-      if (def) this.performTrick(def, false);
+    // The same button again while the trick is still turning makes it the bigger version.
+    const button = intent.flipEdge ? 'flip' : intent.grabEdge ? 'grab' : null;
+    if (!button) return;
+    const now = this.activeTrick, bigger = now && now.kind === button && performance.now() < now.until + 60 ? TrickRegistry.get(DOUBLES[now.id] ?? '') : undefined;
+    if (now && bigger && this.score.upgradeTrick(now.id, { id: bigger.id, name: bigger.displayName, basePoints: bigger.basePoints, kind: button })) {
+      this.startTrick(bigger, button === 'grab');
       return;
     }
+    const table = button === 'flip' ? FLIPS : GRABS, def = TrickRegistry.get(table[key] ?? table['0,0']);
+    if (def) this.performTrick(def, button === 'grab');
+  }
 
-    if (intent.grabEdge) {
-      const id = (intent.nollie ? Game.GRAB_TRICKS_NOLLIE[key] : undefined)
-        ?? Game.GRAB_TRICKS[key] ?? 'indy';
-      const def = TrickRegistry.get(id);
-      if (def) this.performTrick(def, true);
-    }
+  /** Fire a special if the meter is full. The meter goes either way of landing it. */
+  private spendSpecial(id: string): boolean {
+    const def = TrickRegistry.get(id);
+    if (!def || this.specialMeter < Game.SPECIAL_COST || !this.performTrick(def, false)) return false;
+    this.specialMeter = 0;
+    this.hud?.setSpecial(0);
+    this.controls.setSpecialReady(false);
+    this.playerState.hasSpecial = false;
+    proceduralSounds.playSpecialReady();
+    return true;
   }
 
   // =========================================================================
@@ -4209,6 +4161,7 @@ export class Game {
     this.hud?.setScore(this.score.balance);
 
     // ---- 10. CAMERA + FEEDBACK --------------------------------------------------------
+    this.cameraController.setLook(this.intent.look.x, this.intent.look.y);
     this.cameraController.update(dt);
 
     const currentVel = this.physics.getVelocity(this.chairBody);
@@ -4417,11 +4370,12 @@ export class Game {
       const approach = THREE.MathUtils.radToDeg(
         Math.atan2(vel.x, vel.z) - Math.atan2(rail.direction.x, rail.direction.z)
       );
-      let def = this.trickDetector.detectGrindType(approach) ?? TrickRegistry.get('50_50') ?? null;
-      // Holding a vertical direction as you lock on picks the two grinds the angle table
-      // cannot reach, so all eight grind entries are live.
-      if (intent.trickDir.y > 0) def = TrickRegistry.get('crooked') ?? def;
-      else if (intent.trickDir.y < 0) def = TrickRegistry.get('bluntslide') ?? def;
+      const key = Game.dirKey(intent.trickDir), side = Math.abs(Math.sin(THREE.MathUtils.degToRad(approach)));
+      // No direction: straight on is a straight grind, side-on a slide across it.
+      const picked = key === '0,0' && side > 0.8 ? 'boardslide' : GRINDS[key] ?? GRINDS['0,0'];
+      const special = intent.special && this.specialMeter >= Game.SPECIAL_COST ? TrickRegistry.get(intent.special) : undefined;
+      const def = (special?.id === 'insider_trade' ? special : TrickRegistry.get(picked)) ?? null;
+      if (special && def === special) { this.specialMeter = 0; this.hud?.setSpecial(0); this.controls.setSpecialReady(false); this.playerState.hasSpecial = false; proceduralSounds.playSpecialReady(); }
 
       this.grindTrick = def;
       const base = def?.basePoints ?? 300;
@@ -4440,11 +4394,18 @@ export class Game {
     }
 
     // --- already grinding ---
-    // Ollie out, or release the grind button to drop off. Both keep the combo open.
-    if (intent.olliePopped || !intent.grindHeld) {
-      const popping = intent.olliePopped;
+    const swap = intent.buttonPair ? TrickRegistry.get(GRIND_COMBOS[intent.buttonPair] ?? '') : undefined;
+    if (swap && swap.id !== this.grindTrick?.id) {
+      this.grindTrick = swap;
+      this.score.switchHold(swap.id, swap.displayName, swap.basePoints, 'grind');
+      this.trickAnimator?.playTrick(swap.id, 'grind', 0);
+      this.goals?.notifyTrickAt(swap.id, this.zoneIdAtPlayer());
+    }
+    // Once you are on, you are on: the button can go (THPS), so it is free to change the grind. Ollie to
+    // leave early; the end of the rail or a lost balance does it for you. The combo stays open.
+    if (intent.olliePopped) {
       this.endGrind();
-      if (popping) {
+      {
         proceduralSounds.playOllie(intent.ollieCharge || 1);
         const v = this.physics.getVelocity(this.chairBody);
         this.physics.setVelocity(this.chairBody, new THREE.Vector3(v.x, 10 * this.jumpMultiplier * intent.ollieCharge, v.z));
@@ -4457,7 +4418,7 @@ export class Game {
     }
 
     // Balance the rail on the horizontal axis (grinds are left/right in THPS).
-    this.grindSystem.updateGrind(dt, -intent.dir.x, this.physics, this.chairBody, this.grindBalanceDrift * 2);
+    this.grindSystem.updateGrind(dt, this.physics, this.chairBody);
     this.score.updateGrind(dt, this.balance.balance01);
     proceduralSounds.updateBalanceWarning(this.balance.balance01);
 
@@ -4745,6 +4706,14 @@ export class Game {
       }
     }
 
+    // --- balance tricks: two buttons change what you are doing on two wheels ---
+    const flat = this.balance.isManualing && intent.buttonPair ? TrickRegistry.get(FLATLAND[intent.buttonPair] ?? '') : undefined;
+    if (flat) {
+      this.score.switchHold(flat.id, flat.displayName, flat.basePoints, 'manual');
+      this.trickAnimator?.playTrick(flat.id, 'manual', 0);
+      this.goals?.notifyTrickAt(flat.id, this.zoneIdAtPlayer());
+    }
+
     // --- revert ---
     if (intent.revertEdge && this.bailRecovery <= 0) {
       if (this.balance.tryRevert(this.landedFromTransition)) {
@@ -4762,7 +4731,9 @@ export class Game {
     // Difficulty is owned by ScoreSystem: it is a property of the open position, not of the
     // chair. `distinctTricks` was the wrong signal — a line of sixteen grinds glued by manuals
     // uses three distinct ids and so never got harder, however long it ran.
-    const difficulty = 1 + this.score.comboPressure;
+    // Story upgrades make it easier (0.5 is standard; they used to reach only a balance nobody could see).
+    const eased = this.balance.isManualing ? this.manualBalanceDrift * 2 : this.playerState.isGrinding ? this.grindBalanceDrift * 2 : 1;
+    const difficulty = (1 + this.score.comboPressure) * eased;
     this.balanceState = this.balance.update(dt, stick, speed, difficulty);
 
     if (this.balance.isManualing) {
