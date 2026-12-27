@@ -921,9 +921,8 @@ export class Game {
    * scored identically and can never double-charge in the same instant.
    */
   private bail(reason: BailReason): void {
-    const now = performance.now();
-    if (now - this.lastBailTime < 400) return;
-    this.lastBailTime = now;
+    if (this.simTime - this.lastBailTime < 0.4) return;
+    this.lastBailTime = this.simTime;
 
     this.score.bail(reason);
     this.hud?.setScore(this.score.balance);
@@ -1006,10 +1005,15 @@ export class Game {
         this.cameraController.shake(1.2, 0.5);
         // Being caught costs stonks AND kills the combo. One code path, same as any bail.
         this.bail('police');
-        if (this.dialogueBox) {
-          this.dialogueBox.show(['SEC OFFICER: Gotcha! ...wait, he\'s still going?!']);
-        }
+        this.hud?.showCallout('BUSTED', 'Security can only grab you when you are slow', '#FF5A3C');
         if (this.lastCheckpointIndex >= 0 && this.checkpointPosition) this.restoreCheckpoint();
+        break;
+      case 'stunned':
+        // Bowled over by a chair at speed. Paid like any other smash: it is one.
+        this.score.addTrick({ id: 'bowl_officer', name: 'Hostile Takeover', basePoints: 150, kind: 'flip' });
+        proceduralSounds.playSmash('cardboard', 60);
+        this.cameraController.shake(0.22, 0.16);
+        this.paperStorm?.burst(e.position.clone().setY(e.position.y + 0.8), 12, 5);
         break;
       default:
         break;
@@ -4112,7 +4116,9 @@ export class Game {
     if (this.police) {
       // Noise: how loud the player is. A grinding office chair is a siren.
       const noise = Math.min(1, currentSpeed / 14 + (this.playerState.isGrinding ? 0.45 : 0));
-      this.police.update(dt, this.chair.position, currentVel, noise);
+      const catchable = this.playerState.isGrounded && !this.playerState.isGrinding
+        && !this.wallriding && !this.lipping && this.bailRecovery <= 0;
+      this.police.update(dt, this.chair.position, currentVel, noise, catchable);
       this.hud?.setHeat(this.police.heatLevel);
       this.goals?.setPursuit(this.police.inPursuit);
     }

@@ -144,11 +144,31 @@ const DECAY_SEARCH = 0.22;
 const ALERT_DWELL = 0.45;       // s of "HEY!" before the sprint starts
 const MEMORY_TIME = 3.0;        // s he keeps running at your last known position after losing sight
 const SEARCH_TIME = 8.0;
-const SQUAD_ALERT_RADIUS = 22;  // m — a spotter drags everyone this close into the chase
-const CAUGHT_COOLDOWN = 2.5;
+const SQUAD_ALERT_RADIUS = 22;  // m — backup answers the call from this close
+/**
+ * Backup arrives one officer at a time: this long after the chase starts, then again and again.
+ * The whole squad used to join on the frame ONE officer spotted you, which took the wanted meter
+ * from nothing to four stars in a single step and put four men on the ramp you were riding.
+ */
+const BACKUP_EVERY = 3.5;       // s
 
-const KNOCK_SPEED = 5.5;        // m/s of player closing speed required to bowl an officer over
+/**
+ * THE RULE: SPEED BEATS SECURITY. Roll into an officer at speed and he goes down; let one get hold
+ * of you while you are slow and you are caught. The old test was "within 1.75 m", at any speed, at
+ * any height, re-armed every 2.5 s — and because 1.75 m is further out than the bowling-over test,
+ * it always won. A played two-minute run was arrested 19 times, some of them in the air above a
+ * coping. Every arrest now is one the player can see coming and could have skated out of.
+ */
+const CATCH_SPEED = 4.0;        // m/s — faster than this and nobody can hold on to you
+const GRAB_TIME = 0.45;         // s of contact before the grab lands
+const CONTACT_HEIGHT = 1.3;     // m — a chair on a coping is not within a standing man's reach
+const CAUGHT_COOLDOWN = 7.0;    // s of head start after an arrest
+
+const KNOCK_SPEED = 5.0;        // m/s of player speed required to bowl an officer over
 const KNOCK_RADIUS = 1.15;
+
+const HEAT_RISE = 0.7;          // wanted meter per second: a star every ~0.35 s at most
+const HEAT_FALL = 0.12;         // and a star back every ~2 s once they lose interest
 
 const ACCEL = 8.0;              // velocity smoothing rate
 const TURN_RATE = 7.0;          // yaw smoothing rate
@@ -549,7 +569,6 @@ interface Officer {
   headYaw: number;
   headPitch: number;
   slot: number;
-  alertedThisFrame: boolean;
   blocked: number;
 }
 
@@ -596,6 +615,10 @@ export class PoliceSquad {
   private heat = 0;
   private _nearest = Infinity;
   private caughtCooldown = 0;
+  /** Seconds an officer has had hold of the player, uninterrupted. */
+  private grabTimer = 0;
+  private catchable = true;
+  private backupTimer = 0;
   private matSyncTimer = 0;
   private time = 0;
 
@@ -881,7 +904,6 @@ export class PoliceSquad {
       headYaw: 0,
       headPitch: 0,
       slot: 0,
-      alertedThisFrame: false,
       blocked: 0,
     };
 
@@ -924,8 +946,13 @@ export class PoliceSquad {
    * @param playerNoise 0..1+ — how loud the player is RIGHT NOW. Grinding, smashing a desk and
    *        landing all spike this; coasting is near zero. Speed contributes on its own, so passing
    *        a constant 0 still leaves a fast player audible.
+   * @param catchable false while the player is somewhere he cannot be grabbed: in the air, on a
+   *        rail, on a wall, or still picking himself up off the floor.
    */
-  update(dt: number, playerPos: THREE.Vector3, playerVel: THREE.Vector3, playerNoise: number): void {
+  update(
+    dt: number, playerPos: THREE.Vector3, playerVel: THREE.Vector3, playerNoise: number,
+    catchable = true,
+  ): void {
     if (this.officers.length === 0) {
       this._nearest = Infinity;
       this.heat = Math.max(0, this.heat - dt * 0.6);
@@ -940,19 +967,21 @@ export class PoliceSquad {
     this.playerVel.copy(playerVel);
     this.playerSpeed = Math.hypot(playerVel.x, playerVel.z);
     this.noise = clamp(playerNoise, 0, 2);
+    this.catchable = catchable;
 
     this.syncMaterials(step);
 
     // 1. Perception.
     this._nearest = Infinity;
     for (const o of this.officers) {
-      o.alertedThisFrame = false;
       this.perceive(o, step);
       if (o.dist < this._nearest) this._nearest = o.dist;
     }
 
-    // 2. State machine (this is where 'spotted' fires and the squad broadcast happens).
+    // 2. State machine (this is where 'spotted' fires).
     for (const o of this.officers) this.tickState(o, step);
+    this.updateGrab(step);
+    this.updateBackup(step);
 
     // 3. Squad roles: who tail-chases and who cuts him off.
     this.assignSlots();
@@ -1147,9 +1176,6 @@ export class PoliceSquad {
         } else if (!o.sees && o.memory <= 0) {
           this.fire('lost', o);
           this.setState(o, 'searching');
-        } else if (o.dist <= o.cfg.catchRadius && this.caughtCooldown <= 0) {
-          this.caughtCooldown = CAUGHT_COOLDOWN;
-          this.fire('caught', o, this.playerPos);
         }
         break;
 
@@ -1166,28 +1192,68 @@ export class PoliceSquad {
     }
   }
 
-  /** Positive ID. Shout, point, and drag the rest of the squad in. */
+  /** Positive ID. Shout and point; backup follows from updateBackup() if the chase lasts. */
   private enterAlert(o: Officer): void {
     this.setState(o, 'alert');
     o.lastKnown.copy(this.playerPos);
     o.lastKnownVel.copy(this.playerVel);
     o.memory = MEMORY_TIME;
     this.fire('spotted', o, this.playerPos);
-    if (o.alertedThisFrame) return;
-    o.alertedThisFrame = true;
+  }
 
-    for (const other of this.officers) {
-      if (other === o || other.state === 'stunned') continue;
-      if (other.state === 'chasing' || other.state === 'alert') continue;
-      if (other.pos.distanceTo(o.pos) > SQUAD_ALERT_RADIUS) continue;
-      other.lastKnown.copy(this.playerPos);
-      other.lastKnownVel.copy(this.playerVel);
-      other.memory = MEMORY_TIME;
-      other.suspicion = SUSPICION_MAX;
-      other.alertedThisFrame = true;   // stops the broadcast echoing round the squad
-      this.setState(other, 'alert');
-      this.fire('alerted', other, this.playerPos);
+  /** Is this officer level with the player, or is one of them on a ramp above the other? */
+  private levelWith(o: Officer): boolean {
+    return Math.abs(this.playerPos.y - 0.7 - o.pos.y) < CONTACT_HEIGHT;
+  }
+
+  /**
+   * An arrest: a chasing officer beside a SLOW player, on the same floor, for GRAB_TIME. Any speed
+   * at all shakes him off and the timer starts again.
+   */
+  private updateGrab(dt: number): void {
+    let holder: Officer | null = null;
+    if (this.catchable && this.caughtCooldown <= 0 && this.playerSpeed < CATCH_SPEED) {
+      for (const o of this.officers) {
+        if (o.state === 'chasing' && o.dist <= o.cfg.catchRadius && this.levelWith(o)) { holder = o; break; }
+      }
     }
+    if (!holder) { this.grabTimer = 0; return; }
+    this.grabTimer += dt;
+    if (this.grabTimer < GRAB_TIME) return;
+
+    this.grabTimer = 0;
+    this.caughtCooldown = CAUGHT_COOLDOWN;
+    this.fire('caught', holder, this.playerPos);
+    // He got you; now everybody gets their breath back. This is the player's head start.
+    for (const o of this.officers) {
+      if (o.state !== 'chasing' && o.state !== 'alert') continue;
+      o.stamina = Math.min(o.stamina, o.cfg.stamina * 0.4);
+      this.setState(o, 'winded');
+    }
+  }
+
+  /** The longer the chase runs, the more of the squad is in it. One more star at a time. */
+  private updateBackup(dt: number): void {
+    let lead: Officer | null = null;
+    for (const o of this.officers) if (o.state === 'chasing' && (!lead || o.dist < lead.dist)) lead = o;
+    if (!lead) { this.backupTimer = 0; return; }
+    this.backupTimer += dt;
+    if (this.backupTimer < BACKUP_EVERY) return;
+    this.backupTimer = 0;
+
+    let next: Officer | null = null, best = SQUAD_ALERT_RADIUS;
+    for (const o of this.officers) {
+      if (o.state !== 'patrol' && o.state !== 'suspicious' && o.state !== 'searching') continue;
+      const d = o.pos.distanceTo(lead.pos);
+      if (d < best) { best = d; next = o; }
+    }
+    if (!next) return;
+    next.lastKnown.copy(this.playerPos);
+    next.lastKnownVel.copy(this.playerVel);
+    next.memory = MEMORY_TIME;
+    next.suspicion = SUSPICION_MAX;
+    this.setState(next, 'alert');
+    this.fire('alerted', next, this.playerPos);
   }
 
   // -------------------------------------------------------------------------
@@ -1501,7 +1567,7 @@ export class PoliceSquad {
       if (o.state === 'stunned') continue;
       _a.set(this.playerPos.x - o.pos.x, 0, this.playerPos.z - o.pos.z);
       const d = _a.length();
-      if (d > KNOCK_RADIUS + o.cfg.catchRadius * 0.25) continue;
+      if (d > KNOCK_RADIUS + o.cfg.catchRadius * 0.25 || !this.levelWith(o)) continue;
       // Only a real impact counts: the chair has to be closing on him, not drifting past.
       const closing = d > 1e-3 ? -(this.playerVel.x * (_a.x / d) + this.playerVel.z * (_a.z / d)) : this.playerSpeed;
       if (closing < KNOCK_SPEED * 0.5) continue;
@@ -1672,29 +1738,24 @@ export class PoliceSquad {
   // Heat
   // -------------------------------------------------------------------------
 
+  /**
+   * The wanted meter, four stars wide, and what each star MEANS:
+   *   1  somebody is suspicious, or still looking for you
+   *   2  one officer is after you      3  two of them      4  three or more
+   * It climbs one star at a time and cools a star every couple of seconds, so a change on the
+   * meter is always something that just happened in the room.
+   */
   private updateHeat(dt: number): void {
-    let target = 0;
-    let chasers = 0;
+    let after = 0;
+    let curious = false;
     for (const o of this.officers) {
-      let h: number;
-      switch (o.state) {
-        case 'patrol': h = Math.min(0.16, o.suspicion * 0.28); break;
-        case 'suspicious': h = 0.20 + 0.24 * o.suspicion; break;
-        case 'alert': h = 0.62; break;
-        case 'chasing': h = 0.78; chasers++; break;
-        case 'searching': h = 0.42; break;
-        case 'winded': h = 0.30; break;
-        case 'stunned': h = 0.22; break;
-      }
-      if (h > target) target = h;
+      if (o.state === 'chasing' || o.state === 'alert') after++;
+      else if (o.state === 'suspicious' || o.state === 'searching' || o.state === 'winded') curious = true;
     }
-    if (chasers > 1) target = Math.min(1, target + 0.07 * (chasers - 1));
-    target = clamp(target, 0, 1);
-
-    // Spikes instantly, cools slowly: the WANTED stars should feel earned and sticky.
-    const rate = target > this.heat ? 6.5 : 0.45;
-    this.heat += (target - this.heat) * approach(dt, rate);
-    this.heat = clamp(this.heat, 0, 1);
+    const target = after >= 3 ? 0.97 : after === 2 ? 0.72 : after === 1 ? 0.47 : curious ? 0.2 : 0;
+    const rate = target > this.heat ? HEAT_RISE : HEAT_FALL;
+    const d = target - this.heat;
+    this.heat = clamp(this.heat + clamp(d, -rate * dt, rate * dt), 0, 1);
   }
 
   // -------------------------------------------------------------------------
@@ -1753,6 +1814,8 @@ export class PoliceSquad {
     this.heat = 0;
     this._nearest = Infinity;
     this.caughtCooldown = 0;
+    this.grabTimer = 0;
+    this.backupTimer = 0;
     for (const o of this.officers) {
       o.pos.copy(o.spawnPos);
       o.vel.set(0, 0, 0);

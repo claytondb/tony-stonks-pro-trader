@@ -1712,6 +1712,11 @@ export class HUD {
     this.showGoalBanner('GOAL COMPLETE', `${goal.description}  +$${goal.reward.toLocaleString()}`, '#3BE38B');
   }
 
+  /** The same centre banner for one-off events: an arrest, time up. */
+  showCallout(title: string, sub: string, color = '#FFC01E'): void {
+    this.showGoalBanner(title, sub, color);
+  }
+
   private showGoalBanner(title: string, sub: string, color: string): void {
     this.goalPopup.style.color = color;
     this.goalPopup.textContent = title;
