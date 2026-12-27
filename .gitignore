@@ -57,3 +57,9 @@ dist-fx/
 .fxtools/
 tools/posepreview/
 dist-hud/
+
+# Windows app (built with desktop/pack.mjs)
+desktop/node_modules/
+desktop/out/
+desktop/.stage/
+desktop/game/

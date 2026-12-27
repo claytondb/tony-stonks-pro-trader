@@ -113,7 +113,7 @@ function rgbOf(hex: number): [number, number, number] {
  * `periodX` / `periodY` are the number of lattice cells across the texture,
  * so the result is seamlessly tileable for any integer period.
  */
-function latticeNoise(size: number, periodX: number, periodY: number, seed: number): Float32Array {
+export function latticeNoise(size: number, periodX: number, periodY: number, seed: number): Float32Array {
   const px = Math.max(1, Math.min(size, Math.round(periodX)));
   const py = Math.max(1, Math.min(size, Math.round(periodY)));
   const rnd = mulberry32(seed);
@@ -152,7 +152,7 @@ function latticeNoise(size: number, periodX: number, periodY: number, seed: numb
 }
 
 /** Fractal sum of periodic value noise. Result normalised to [0,1]. */
-function fbm(
+export function fbm(
   size: number, periodX: number, periodY: number,
   octaves: number, gain: number, seed: number,
 ): Float32Array {
@@ -172,7 +172,7 @@ function fbm(
 }
 
 /** Ridged variant — sharp creases, good for fissures / cracks / grain. */
-function ridged(
+export function ridged(
   size: number, periodX: number, periodY: number,
   octaves: number, gain: number, seed: number,
 ): Float32Array {
@@ -228,7 +228,7 @@ function worley(size: number, cells: number, seed: number, jitter = 0.85): Float
   return out;
 }
 
-interface CellField {
+export interface CellField {
   dist: Float32Array;   // F1 distance, 0..1
   idA: Float32Array;    // stable hash of the winning cell, 0..1
   idB: Float32Array;    // second, independent hash of the winning cell
@@ -239,7 +239,7 @@ interface CellField {
  * cell its own colour. This is what turns "grey noise" into "a carpet made of
  * individually dyed yarn loops".
  */
-function worleyCells(size: number, cells: number, seed: number, jitter = 0.9): CellField {
+export function worleyCells(size: number, cells: number, seed: number, jitter = 0.9): CellField {
   const n = Math.max(1, Math.round(cells));
   const rnd = mulberry32(seed);
   const pts = new Float32Array(n * n * 2);
@@ -357,7 +357,7 @@ interface RawMaps {
  * CanvasTexture has flipY = true, so image row `iy` maps to v = 1 - iy/size,
  * hence dH/dv = -dH/d(iy) and the green channel ends up as +gradY.
  */
-function heightToNormalBytes(height: Float32Array, size: number, strength: number): Uint8ClampedArray {
+export function heightToNormalBytes(height: Float32Array, size: number, strength: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(size * size * 4);
   const idx = (x: number, y: number): number => ((y & (size - 1)) * size + (x & (size - 1)));
   const usePow2 = (size & (size - 1)) === 0;
@@ -392,7 +392,7 @@ function heightToNormalBytes(height: Float32Array, size: number, strength: numbe
   return out;
 }
 
-function bytesToTexture(bytes: Uint8ClampedArray, size: number, srgb: boolean): THREE.CanvasTexture {
+export function bytesToTexture(bytes: Uint8ClampedArray, size: number, srgb: boolean): THREE.CanvasTexture {
   const cv = createCanvas(size, size);
   const c = ctx2d(cv);
   const img = c.createImageData(size, size);
@@ -416,7 +416,7 @@ function bytesToTexture(bytes: Uint8ClampedArray, size: number, srgb: boolean): 
  * can serve all three slots — one upload, one third of the VRAM, and the
  * material still compiles to exactly the same shader.
  */
-function ormToTexture(
+export function ormToTexture(
   size: number, rough: Float32Array,
   ao: Float32Array | undefined, metal: Float32Array | undefined,
 ): THREE.CanvasTexture {

@@ -1,0 +1,17 @@
+{
+  "name": "tony-stonks-desktop",
+  "productName": "Tony Stonks Pro Trader",
+  "version": "0.1.0",
+  "description": "Tony Stonks Pro Trader for Windows",
+  "author": "David Clayton",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "node pack.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

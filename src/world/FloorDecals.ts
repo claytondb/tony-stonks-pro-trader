@@ -7,10 +7,8 @@
  * supply is a specific stain in a specific place — at the foot of the coffee machine, in the
  * corner a chair has been dragged over for ten years. That is what this is for.
  *
- * WHY THIS IS NOT A MaterialLibrary ENTRY: it needs unlit alpha-over-albedo blending, which
- * the library deliberately does not express, and it is not a PBR surface — it is dirt sitting
- * on one. Running it through the PBR path would have the key light modulate the stain, which
- * is backwards.
+ * WHY THIS IS NOT A MaterialLibrary ENTRY: it is not a PBR surface, it is dirt sitting on one. It
+ * multiplies whatever the floor under it came out as, so light and shadow fall across it unchanged.
  *
  * One InstancedMesh: 1 draw call, 2 × N triangles, no shadow-map cost.
  */
@@ -103,7 +101,7 @@ export interface DecalPlacement {
 function buildDecalBatch(
   name: string,
   placements: readonly DecalPlacement[],
-  material: THREE.MeshBasicMaterial,
+  material: THREE.Material,
   y: number,
   colorFor: (strength: number, out: THREE.Color) => THREE.Color,
 ): THREE.InstancedMesh {
@@ -139,21 +137,20 @@ function buildDecalBatch(
 
 /** Traffic-lane wear, coffee stains and scuffs. Alpha-over, so it darkens the carpet. */
 export function makeFloorWear(placements: readonly DecalPlacement[]): THREE.InstancedMesh {
-  const material = new THREE.MeshBasicMaterial({
-    map: wearTexture(),
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.55,
-    toneMapped: true,
-    fog: true,
+  // Dirt has no light of its own, so it MULTIPLIES the floor it lies on. It used to be an unlit brown
+  // laid over the top, which glowed faintly in shadow and stayed dull in a patch of sun.
+  const material = new THREE.ShaderMaterial({
+    name: 'floorWear',
+    uniforms: { map: { value: wearTexture() } },
+    vertexShader: /* glsl */ `
+varying vec2 vUv; varying float vK;
+void main() { vUv = uv; vK = instanceColor.r; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4( position, 1.0 ); }`,
+    fragmentShader: /* glsl */ `
+uniform sampler2D map; varying vec2 vUv; varying float vK;
+void main() { gl_FragColor = vec4( mix( vec3( 1.0 ), vec3( 0.50, 0.44, 0.38 ), texture2D( map, vUv ).a * vK ), 1.0 ); }`,
+    transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, polygonOffset: true, polygonOffsetFactor: -1,
   });
-  material.name = 'floorWear';
-  // Alpha-over: the texture already carries the alpha, so `strength` cannot ride on it.
-  // Instead it lightens the stain's RGB toward the carpet, which weakens it perceptually.
-  return buildDecalBatch('floorWear', placements, material, 0.006, (s, out) => {
-    const k = 1 + (1 - Math.max(0, Math.min(1, s))) * 1.4;
-    return out.setRGB(k, k, k);
-  });
+  return buildDecalBatch('floorWear', placements, material, 0.006, (s, out) => out.setRGB(s * 0.75, 0, 0));
 }
 
 /** Free the canvas textures these decals own. */

@@ -17,6 +17,7 @@
  */
 
 import * as THREE from 'three';
+import { apparentSize } from './SoftShadows';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MaterialLibrary, LIGHT_POOL_OFFICE } from '../materials/MaterialLibrary';
 
@@ -946,6 +947,8 @@ export class EnvironmentRig {
     cam.near = Math.max(0.1, sh.distance - sh.castHeight);
     cam.far = sh.distance + sh.radius * 2;
     cam.updateProjectionMatrix();
+    // A ceiling full of lamps is a big light: an edge spreads 11 cm for every metre the blocker is off the floor.
+    this.sun.shadow.radius = apparentSize(cam, spec.interior ? 0.11 : 0.03);
     this.sun.shadow.bias = sh.bias;
     this.sun.shadow.normalBias = sh.normalBias;
 

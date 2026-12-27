@@ -24,6 +24,9 @@
 import * as THREE from 'three';
 import { JAMB_R, bullnoseCurve, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { makeServerRack, mergePropsByMaterial } from './OfficeProps';
+import { galvanised, paintedPanel, raisedFloor } from '../materials/FloorSurfaces';
+import { addWear } from '../materials/MaterialPatch';
+import { makeReflective } from '../rendering/PlanarReflections';
 import { buildWrapTransition, pathArc, pathStraight, type CopingPt } from './WrapTransition';
 
 export interface ServerWingCollider {
@@ -58,41 +61,6 @@ export const SERVER_GAPS = [
   { id: 'duct_air_s', name: 'Cold Aisle Air', bonus: 800, from: [-41.0, 0, -15.0] as [number, number, number], to: [-41.0, 0, -15.0] as [number, number, number], radius: 6.0 },
 ];
 
-function ductTexture(): THREE.CanvasTexture {
-  // Galvanised sheet: riveted seams every 1.2 m, a faint spangle.
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#9aa2ab'; g.fillRect(0, 0, 128, 128);
-  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 90; i++) { g.fillStyle = rnd() < 0.5 ? '#a6aeb7' : '#8f97a0'; g.fillRect(rnd() * 128, rnd() * 128, 6 + rnd() * 10, 4 + rnd() * 8); }
-  g.fillStyle = '#6c737b'; g.fillRect(0, 0, 3, 128);
-  for (let y = 6; y < 128; y += 16) { g.fillStyle = '#c5ccd3'; g.fillRect(6, y, 3, 3); }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function floorTexture(): THREE.CanvasTexture {
-  // Raised access floor: 600 mm panels, a perforated one every so often.
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#23272c'; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-    g.fillStyle = (i + j) % 3 === 0 ? '#3f454c' : '#4a5058';
-    g.fillRect(i * 64 + 2, j * 64 + 2, 60, 60);
-    if ((i * 3 + j) % 5 === 0) {
-      g.fillStyle = '#454b52';
-      for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) g.fillRect(i * 64 + 8 + a * 9, j * 64 + 8 + b * 9, 4, 4);
-    }
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
 export function buildServerWing(): ServerWing {
   const root = new THREE.Group();
   root.name = 'serverWing';
@@ -101,23 +69,28 @@ export function buildServerWing(): ServerWing {
   const meshes: THREE.Object3D[] = [];
   const add = (o: THREE.Object3D) => { meshes.push(o); };
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x4a5a70, roughness: 0.85 });
-  const corridorWallMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.9 });
+  // Wall UVs are in metres (see `plane` below): acoustic panels 2.4 m wide here, plaster in the corridor.
+  const wallMat = paintedPanel({ color: 0x4d5e75, repeat: [1 / 2.4, 1 / 1.4], joint: 0.006, rough: 0.7 });
+  const corridorWallMat = paintedPanel({ color: 0xdcd5c8, repeat: [1 / 3, 1 / 3], joint: 0, rough: 0.82 });
   const ceilMat = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95, emissive: 0x1c232b });
   const trayMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.4, roughness: 0.45 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.75, roughness: 0.35 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x4a525b, roughness: 0.6 });
   const carpetMat = new THREE.MeshStandardMaterial({ color: 0x8f7a5a, roughness: 1.0 });
-  const ductMat = new THREE.MeshStandardMaterial({ map: ductTexture(), color: 0xb4bcc6, metalness: 0.55, roughness: 0.4 });
+  const ductMat = galvanised();
   // Slate, not black. Black racks either side of a black chair left a quarter of the main aisle's
   // pixels at zero and the rider with no outline; the cabinets now sit a clear step above him.
   const rackMat = new THREE.MeshStandardMaterial({ color: 0x46515f, metalness: 0.25, roughness: 0.55, flatShading: true });
   const rackDoorMat = new THREE.MeshStandardMaterial({ color: 0x2a323c, metalness: 0.2, roughness: 0.6, flatShading: true });
   const stripMat = new THREE.MeshStandardMaterial({ color: 0x0b2030, emissive: 0x3fb0ff, emissiveIntensity: 0.9, roughness: 0.6 });
-  const floorMat = new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.6, color: 0x8a9099 });
+  const floorMat = raisedFloor([1 / 2.4, 1 / 2.4]);
+  makeReflective(floorMat, { strength: 1, ripple: 0.05, blur: 4.6 });
+  addWear(floorMat, { albedo: 0.12, rough: 0.22, scale: 0.07 });
 
   const plane = (w: number, h: number, mat: THREE.Material, x: number, y: number, z: number, rx: number, ry: number) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const g = new THREE.PlaneGeometry(w, h), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h);   // metres, so every wall shares one tiling
+    const m = new THREE.Mesh(g, mat);
     m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.receiveShadow = true;
     add(m); return m;
   };
@@ -131,7 +104,6 @@ export function buildServerWing(): ServerWing {
 
   const rw = RX1 - RX0, rd = RZ1 - RZ0, rcx = (RX0 + RX1) / 2, rcz = (RZ0 + RZ1) / 2;
   // Floor (visual; the ground slab is the collider), ceiling, walls.
-  floorMat.map!.repeat.set(rw / 2.4, rd / 2.4);
   plane(rw, rd, floorMat, rcx, 0.01, rcz, -Math.PI / 2, 0);
   plane(rw, rd, ceilMat, rcx, CEIL, rcz, Math.PI / 2, 0);
   wall(rcx, RZ0, rw, CEIL, 0, 0, wallMat);
@@ -142,7 +114,7 @@ export function buildServerWing(): ServerWing {
   wall(RX1, (DOOR_Z1 + R + RZ1) / 2, RZ1 - DOOR_Z1 - R, CEIL, 0, -Math.PI / 2, wallMat);
   wall(RX1, (DOOR_Z0 + DOOR_Z1) / 2, DOOR_Z1 - DOOR_Z0 + 2 * R, CEIL - DOOR_H, DOOR_H, -Math.PI / 2, wallMat, false);
   for (const [z, sz] of [[DOOR_Z0, -1], [DOOR_Z1, 1]]) {
-    const jamb = verticalSheet(jambCurve(RX1, z, 1, sz, R), 0, DOOR_H);
+    const jamb = verticalSheet(jambCurve(RX1, z, 1, sz, R), 0, DOOR_H, 1);
     const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; add(m);
     colliders.push(...curveColliders(jambCurve(RX1, z, 1, sz, R, 8), 0, DOOR_H));
     add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, DOOR_H, true), ceilMat));

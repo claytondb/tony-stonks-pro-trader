@@ -30,6 +30,13 @@ import { SpeedLines } from '../effects/SpeedLines';
 import { LevelData, LevelObject, getLevelById } from '../levels/LevelData';
 import { EnvironmentRig, type EnvPreset } from '../rendering/Environment';
 import { PostFX } from '../rendering/PostFX';
+import { AREA_MOODS } from '../rendering/AreaGrade';
+import { Graphics, type GraphicsSettings } from '../rendering/Graphics';
+import { SKY_TIME } from '../rendering/HDRSky';
+import { LampPool } from '../rendering/LampPool';
+import { NO_REFLECT_LAYER, PlanarReflections } from '../rendering/PlanarReflections';
+import { installSoftShadows } from '../rendering/SoftShadows';
+import { Sunbeam } from '../rendering/Sunbeam';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
 import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
@@ -198,6 +205,11 @@ export class Game {
   // tone mapping and exposure. Do not add ad-hoc lights alongside them.
   private envRig!: EnvironmentRig;
   private postFX!: PostFX;
+  private lamps!: LampPool;
+  private sunbeam!: Sunbeam;
+  private mirror!: PlanarReflections;
+  private graphics!: Graphics;
+  private readonly lampFocus = new THREE.Vector3();
   private lastDelta = 1 / 60;
   private readonly interpolator = new RenderInterpolator();
   private heroBatches: RigBatch[] = [];
@@ -613,7 +625,7 @@ export class Game {
   private initRenderer(): void {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: false,          // PostFX multisamples the scene itself; the canvas only ever gets the finished picture
       powerPreference: 'high-performance'
     });
     
@@ -658,6 +670,7 @@ export class Game {
    * (GTAO -> bloom -> ACES grade -> SMAA).
    */
   private initRenderPipeline(): void {
+    installSoftShadows();        // before the first material compiles
     configureFromRenderer(this.renderer);
 
     this.envRig = new EnvironmentRig(this.scene, this.renderer);
@@ -665,6 +678,32 @@ export class Game {
 
     this.postFX = new PostFX(this.renderer, this.scene, this.camera, 'high');
     this.postFX.setSize(window.innerWidth, window.innerHeight);
+
+    this.lamps = new LampPool(this.scene);
+    this.sunbeam = new Sunbeam(this.scene);
+    this.mirror = new PlanarReflections();
+    this.postFX.beforeScene = (dt) => this.mirror.render(this.renderer, this.scene, this.camera, dt);
+    this.camera.layers.enable(NO_REFLECT_LAYER);
+    this.graphics = new Graphics({ renderer: this.renderer, scene: this.scene, postFX: this.postFX, envRig: this.envRig, lamps: this.lamps, sunbeam: this.sunbeam, mirror: this.mirror });
+    this.graphics.apply();
+  }
+
+  /** Options > Graphics. */
+  setGraphics(s: GraphicsSettings): void { this.graphics?.set(s); }
+
+  /** Hand a freshly built level to the renderer: its lamps, its windows, its polished floors. */
+  private dressLevel(): void {
+    this.lamps.scan();
+    // A mesh that does not take shadows would take the window sun straight through the wall.
+    if (this.officeInterior?.sun) this.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.receiveShadow = true; });
+    this.sunbeam.set(this.officeInterior?.sun ?? null);
+    this.mirror.setFloors(this.officeInterior?.floors ?? []);
+    this.postFX.setMood(this.moodHere(), true);
+  }
+
+  private moodHere() {
+    const area = this.officeInterior?.areaAt?.(this.chair.position);
+    return area ? AREA_MOODS[area] : null;
   }
 
   /** Level id -> environment preset. Anything unmapped falls back to cityDay. */
@@ -2359,6 +2398,7 @@ export class Game {
     this.hud?.setScore(this.score.balance);
     this.hud?.setGoals(this.goals ? this.goals.progress : []);
     this.goalHudTimer = 0;
+    this.dressLevel();
   }
 
   /**
@@ -4008,6 +4048,14 @@ export class Game {
       const v = this.physics.getVelocity(this.chairBody);
       const speed = Math.sqrt(v.x * v.x + v.z * v.z);
       // Same response curve as the speed streaks, so lens and streaks ramp together.
+      this.postFX.hero.copy(this.chair.position);
+      this.postFX.setMood(this.moodHere());
+      const f = this.lampFocus.set(0, 0, -5).applyQuaternion(this.camera.quaternion); f.y = 0;
+      this.lamps.update(f.add(this.chair.position));
+      this.sunbeam.bake(this.renderer, [this.officeInterior?.root, this.levelBatch].filter((o): o is THREE.Object3D => !!o), [this.envRig.sun]);
+      this.postFX.shaftSource.sun = this.sunbeam.shaft; this.postFX.shaftSource.lamps = this.lamps.glow;
+      SKY_TIME.value += deltaTime;
+      this.graphics.watch(deltaTime);
       this.postFX.setSpeed(this.speedLines ? this.speedLines.getBlurDrive() : Math.max(0, Math.min(1, speed / 22)));
     }
 
@@ -6438,6 +6486,7 @@ export class Game {
     this.camera.updateProjectionMatrix();
 
     this.renderer.setSize(width, height);
+    this.graphics?.apply();
     this.postFX?.setSize(width, height);
   }
   

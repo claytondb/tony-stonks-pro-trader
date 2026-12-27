@@ -169,6 +169,11 @@ import {
 import { buildWellnessWing } from './WellnessWing';
 import { buildServerWing } from './ServerWing';
 import { buildWrapTransition, pathArc, pathStraight } from './WrapTransition';
+import { buildWindowRun, sunBlock, WINDOW_SUN } from './WindowWall';
+import { terrazzo } from '../materials/FloorSurfaces';
+import { addWear } from '../materials/MaterialPatch';
+import { makeReflective, type ReflectiveFloor } from '../rendering/PlanarReflections';
+import type { SunSpec } from '../rendering/Sunbeam';
 import { CUBICLE_CHAOS_LAYOUT, MEZZANINE_KICKERS, type SkateItem } from './CubicleChaosLayout';
 
 
@@ -241,37 +246,16 @@ export interface KeepClearRect {
   maxZ: number;
 }
 
-/**
- * TERRAZZO for the upper floor: stone chips in pale cement, brass strips every two metres.
- *
- * It was the library's bare concrete, whose crack normals are drawn for a car park. At this scale, under
- * a raking key light, the cracks were a metre long and the boardroom floor read as a dried-up lake
- * bed beside the carpet's fine pile. Terrazzo is what an office like this would actually have, it keeps
- * the 4.2 m drop legible from the balcony, and the strips give the eye a speed reference.
- */
-function terrazzoMaterial(): THREE.MeshStandardMaterial {
-  const S = 512, cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#b3aea4'; g.fillRect(0, 0, S, S);
-  let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const chips = ['#8f8a82', '#d3cdc1', '#c6bfb2', '#7d8288', '#9c8f7d', '#dedad0', '#8a7466'];
-  for (let i = 0; i < 1500; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 2 + rnd() * rnd() * 7, a = rnd() * Math.PI, n = 4 + Math.floor(rnd() * 3);
-    g.fillStyle = chips[Math.floor(rnd() * chips.length)]; g.beginPath();
-    for (let k = 0; k < n; k++) { const t = a + (k / n) * Math.PI * 2, q = r * (0.7 + rnd() * 0.5); g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
-    g.fill();
-  }
-  g.fillStyle = '#8c7446'; g.fillRect(0, 0, S, 4); g.fillRect(0, 0, 4, S);
-  const map = new THREE.CanvasTexture(cv);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 2);                       // the deck's UVs run one unit per 4 m
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return new THREE.MeshStandardMaterial({ map, color: 0x8e8a84, roughness: 0.55, metalness: 0 });
-}
+/** Named moods for the grade; see AreaGrade.ts. */
+export type AreaName = 'atrium' | 'under' | 'upper' | 'pool' | 'server' | 'corridorE' | 'corridorW';
 
 export interface OfficeInterior {
+  /** Sun through the windows, if the building has any. */
+  sun?: SunSpec;
+  /** Polished floors that mirror the room. */
+  floors?: ReflectiveFloor[];
+  /** Which part of the building a point is in, for the grade. */
+  areaAt?: (p: THREE.Vector3) => AreaName;
   /** Add this to the scene. Contains every static mesh of the floorplate. */
   root: THREE.Group;
   /**
@@ -596,7 +580,13 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   // Floor: commercial loop-pile carpet. The repeat stays at one map tile per 2.6 m on purpose —
   // MaterialLibrary's officeCarpet spec applies repeatScale 2.9 on top of it.
   const carpetMat = MaterialLibrary.get('officeCarpet', { repeat: [W / 2.6, D / 2.6], color: 0xb99a6c });
-  const deckFloorMat = terrazzoMaterial();
+  // Two terrazzos: a pale one upstairs, a deep warm one for the concourse. UVs run one unit per 4 m.
+  const deckFloorMat = terrazzo({ base: 0x8a857c, chips: [0x6b6761, 0xb5afa3, 0x9d978b, 0x5c6066, 0x7a6e5f, 0xc4bfb4, 0x6d5a48], repeat: [2, 2], polish: 0.34, color: 0x8f8b85, seed: 5 });
+  addWear(deckFloorMat, { albedo: 0.07, rough: 0.07, scale: 0.05 });
+  makeReflective(deckFloorMat, { strength: 0.75, ripple: 0.03, blur: 4.4 });
+  const concourseMat = terrazzo({ base: 0x51483f, chips: [0x403932, 0x6a5a49, 0x766957, 0x474a50, 0x5c4b3d, 0x7f7362], repeat: [2, 2], polish: 0.26, color: 0xd8d2ca, seed: 11 });
+  addWear(concourseMat, { albedo: 0.08, rough: 0.07, scale: 0.05 });
+  makeReflective(concourseMat, { strength: 0.62, ripple: 0.03, blur: 4.0 });
   const floor = new THREE.Mesh(plane(W, D), carpetMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -618,6 +608,27 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       ((panelCountZ - 1) / 2) * panelPitch + panelPitch / 2,
     ],
   });
+
+  // THE CONCOURSE: polished stone laid across the carpet between the two doors. It is a line you can
+  // read from anywhere on the floor (server room one way, pool the other), and it is the one place
+  // downstairs that mirrors the room, so a run along it has the lights and the windows sliding under
+  // the chair. Same height as the carpet as far as the wheels know.
+  {
+    const cz0 = -6.5, cz1 = -0.5, strip = new THREE.Mesh(plane(W, cz1 - cz0, [W / 4, (cz1 - cz0) / 4]), concourseMat);
+    strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.004, (cz0 + cz1) / 2);
+    strip.receiveShadow = true; strip.castShadow = false; strip.name = 'concourse';
+    root.add(strip);
+    const brass = MaterialLibrary.get('accentGold', { color: 0xa98548, roughness: 0.34 });
+    for (const z of [cz0, cz1]) {
+      const trim = new THREE.Mesh(box(W, 0.012, 0.07), brass);
+      trim.receiveShadow = true; trim.castShadow = false;
+      place(acc, trim, 0, 0.004, z, 0, { collide: false });
+    }
+  }
+
+  // Everything that stands between the sun and a floor, for the window sun's one-off shadow map.
+  const sunBlockers = new THREE.Group(); sunBlockers.name = 'sunBlockers'; sunBlockers.visible = false;
+  const block = (...m: THREE.Object3D[]) => { sunBlockers.add(...m); };
 
   // ------------------------------------------------------------- walls -----
   // A THREE-BAND WALL, not one flat plane of drywall: skirting, a saturated dado, a timber
@@ -707,6 +718,39 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     root.add(server.root);
     acc.colliders.push(...server.colliders);
     acc.rails.push(...server.rails);
+  }
+
+  // WINDOWS, high on three walls. East and south take the low sun: the east run throws bars of it
+  // fifteen metres across the atrium floor. The north run, behind the vert wall, gets sky.
+  {
+    const y0 = 4.95, y1 = 7.45, inset = 0.9;
+    const runs = [
+      buildWindowRun({ x: halfW, z: 0, rotY: -Math.PI / 2, u0: -halfD + inset, u1: halfD - inset, y0, y1 }),
+      buildWindowRun({ x: 0, z: halfD, rotY: Math.PI, u0: -halfW + inset, u1: halfW - inset, y0, y1 }),
+      buildWindowRun({ x: 0, z: -halfD, rotY: 0, u0: -halfW + inset, u1: halfW - inset, y0, y1 }),
+    ];
+    for (const r of runs) { root.add(r.group); }
+    for (const r of runs.slice(0, 2)) block(...r.blockers);
+    const T = 0.12, hy = 12;
+    // The rest of those two walls, the roof, and the shells of the wings (the sun is outside them all).
+    block(
+      sunBlock(halfW - T / 2, halfW + T / 2, -1, y0, -halfD, halfD), sunBlock(halfW - T / 2, halfW + T / 2, y1, hy, -halfD, halfD),
+      sunBlock(halfW - T / 2, halfW + T / 2, -1, hy, -halfD - 1, -halfD + inset), sunBlock(halfW - T / 2, halfW + T / 2, -1, hy, halfD - inset, halfD + 1),
+      sunBlock(-halfW, halfW, -1, y0, halfD - T / 2, halfD + T / 2), sunBlock(-halfW, halfW, y1, hy, halfD - T / 2, halfD + T / 2),
+      sunBlock(-halfW - 1, -halfW + inset, -1, hy, halfD - T / 2, halfD + T / 2), sunBlock(halfW - inset, halfW + 1, -1, hy, halfD - T / 2, halfD + T / 2),
+      sunBlock(-halfW - 1, halfW + 1, H, H + T, -halfD - 1, halfD + 1),
+      sunBlock(-halfW - T, -halfW, -1, hy, -halfD, SZ0), sunBlock(-halfW - T, -halfW, -1, hy, SZ1, halfD), sunBlock(-halfW - T, -halfW, SDOOR_HT, hy, SZ0, SZ1),
+      // server wing and its corridor
+      sunBlock(-49.2, -33, 5.6, 5.7, -20.2, 14.2), sunBlock(-49.2, -33, -1, 5.7, 14, 14.1), sunBlock(-33.1, -33, -1, 5.7, SZ1, 14.2), sunBlock(-33.1, -33, 3.6, 5.7, SZ0, SZ1),
+      sunBlock(-33, -halfW, 3.6, 3.7, SZ0, SZ1), sunBlock(-33, -halfW, -1, 3.7, SZ1, SZ1 + 0.1),
+      // wellness corridor
+      sunBlock(halfW, 33, 6.0, 6.1, DZ0, DZ1), sunBlock(halfW, 33, -1, 6.1, DZ1, DZ1 + 0.1),
+      // pool room: glazed east wall, solid everywhere else
+      sunBlock(33, 49.1, 7.8, 7.9, -20.1, 14.1), sunBlock(33, 49.1, -1, 7.9, 14, 14.1), sunBlock(48.95, 49.05, -1, 3.9, -20, 14), sunBlock(48.95, 49.05, 7.3, 12, -20, 14),
+      sunBlock(48.95, 49.05, -1, 12, -21, -19.4), sunBlock(48.95, 49.05, -1, 12, 13.4, 15),
+      sunBlock(32.95, 33.05, -1, 7.9, -20, DZ0), sunBlock(32.95, 33.05, -1, 7.9, DZ1, 14), sunBlock(32.95, 33.05, 6, 7.9, DZ0, DZ1),
+      ...wing.windowBlockers,
+    );
   }
 
   // DOOR JAMBS, rounded (see RoundedCorners.ts): the wall's navy dado and cream plaster carry on
@@ -1008,6 +1052,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       rotationY: 0,
     });
     soffit(x0, x1, z0, z1, DECK_Y - DECK_T);
+    block(sunBlock(x0, x1, DECK_Y - DECK_T, DECK_Y - 0.03, z0, z1));
   }
 
   /**
@@ -1548,7 +1593,29 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     triangles += tris * inst;
   });
 
+  root.add(sunBlockers);
+  const DOOR_BAND = (z: number) => z > -7 && z < 0;
   return {
+    sun: {
+      dir: WINDOW_SUN, color: 0xffd6a0, intensity: 5.2, air: 0.016,
+      // Both wings are inside it: anywhere the map does not cover counts as sunlit.
+      bounds: new THREE.Box3(new THREE.Vector3(server.minX - 0.5, -0.2, -halfD - 0.5), new THREE.Vector3(wing.maxX + 0.5, H + 0.5, halfD + 0.5)), blockers: sunBlockers,
+    },
+    floors: [
+      { y: 0.004, x0: -halfW, x1: halfW, z0: -6.5, z1: -0.5 },
+      { y: DECK_Y + 0.002, x0: -halfW, x1: halfW, z0: DECK_Z0, z1: halfD },
+      { y: 0.01, x0: server.minX, x1: -33, z0: -20, z1: 14 },
+      { y: 2.4, x0: 33, x1: wing.maxX, z0: -20, z1: 14 },
+      { y: 0.012, x0: 37.4, x1: 44.6, z0: -13.6, z1: 5.6 },
+    ],
+    areaAt(p) {
+      if (p.x > 33) return 'pool';
+      if (p.x < -33) return 'server';
+      if (p.x > halfW - 0.5 && DOOR_BAND(p.z)) return 'corridorE';
+      if (p.x < -halfW + 0.5 && DOOR_BAND(p.z)) return 'corridorW';
+      if (p.z > DECK_Z0) return p.y > DECK_Y - 0.6 ? 'upper' : 'under';
+      return 'atrium';
+    },
     root,
     ceiling: ceilingBatch,
     setCameraHeight(y: number) {

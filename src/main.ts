@@ -3,6 +3,12 @@
  * Main entry point
  */
 
+import '@fontsource/kanit/400.css';
+import '@fontsource/kanit/500.css';
+import '@fontsource/kanit/600.css';
+import '@fontsource/kanit/700.css';
+import '@fontsource/kanit/800.css';
+import '@fontsource/kanit/900.css';
 import { Game } from './game/Game';
 import { GameStateManager, loadSettings, type GameSettings } from './ui/GameStateManager';
 import { proceduralSounds } from './audio/ProceduralSounds';
@@ -56,6 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     loading?.classList.add('hidden');
     
     applySettings(loadSettings());
+    game.setGraphics(loadSettings().graphics);
 
     // Create game state manager
     gameStateManager = new GameStateManager(uiOverlay, {
@@ -162,7 +169,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       
       onFreeSkate: () => game?.continueFreeSkate(),
       getRunDetails: () => game?.getRunDetails() ?? null,
-      onSettingsChange: applySettings,
+      onSettingsChange: (s) => { applySettings(s); game?.setGraphics(s.graphics); },
 
       onSkinChange: async (skin) => {
         await game?.changePlayerSkin(skin);

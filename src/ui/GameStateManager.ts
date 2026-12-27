@@ -3,6 +3,8 @@
  * Handles game states: title, menu, playing, paused, results
  */
 
+import { DEFAULT_GRAPHICS, type GraphicsSettings } from '../rendering/Graphics';
+import { bindGraphics, desktop, graphicsMarkup } from './GraphicsPanel';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { storyProgress, STORY_LEVELS } from '../story';
@@ -29,6 +31,7 @@ export interface GameSettings {
   playerSkin: PlayerSkin;
   musicVolume: number;
   sfxVolume: number;
+  graphics: GraphicsSettings;
 }
 
 // Load settings from localStorage
@@ -57,7 +60,8 @@ function getDefaultSettings(): GameSettings {
   return {
     playerSkin: 'tony_stonks',
     musicVolume: 0.7,
-    sfxVolume: 1.0
+    sfxVolume: 1.0,
+    graphics: { ...DEFAULT_GRAPHICS }
   };
 }
 
@@ -867,7 +871,9 @@ export class GameStateManager {
       { label: '🛹 FREE SKATE', action: 'level_select', primary: false },
       { label: '🛠️ LEVEL EDITOR', action: 'editor', primary: false },
       { label: '⚙️ OPTIONS', action: 'options', primary: false },
-      { label: '📜 CREDITS', action: 'credits', primary: false }
+      { label: '📜 CREDITS', action: 'credits', primary: false },
+      // Only the Windows app has somewhere to quit to.
+      ...(desktop ? [{ label: '🚪 QUIT GAME', action: 'quit', primary: false }] : [])
     ];
     
     this.contentContainer!.innerHTML = `
@@ -922,6 +928,8 @@ export class GameStateManager {
           this.callbacks.onOpenEditor?.();
         } else if (action === 'options') {
           this.setState('options');
+        } else if (action === 'quit') {
+          void desktop?.quit();
         }
       });
       
@@ -1414,6 +1422,7 @@ export class GameStateManager {
               ">
             </div>
           </div>
+          ${graphicsMarkup(settings.graphics)}
         </div>
         
         <button id="back-btn" style="
@@ -1475,6 +1484,12 @@ export class GameStateManager {
       });
     });
     
+    bindGraphics(this.contentContainer!, settings.graphics, (graphics) => {
+      const newSettings = { ...loadSettings(), graphics };
+      saveSettings(newSettings);
+      this.callbacks.onSettingsChange?.(newSettings);
+    });
+
     // Volume handlers
     const musicSlider = this.contentContainer!.querySelector('#music-volume') as HTMLInputElement;
     const sfxSlider = this.contentContainer!.querySelector('#sfx-volume') as HTMLInputElement;

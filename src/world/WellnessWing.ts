@@ -23,6 +23,10 @@
 import * as THREE from 'three';
 import { JAMB_R, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { wedgeShell, mergePropsByMaterial } from './OfficeProps';
+import { buildWindowRun } from './WindowWall';
+import { glazedTile, paintedPanel } from '../materials/FloorSurfaces';
+import { addWear } from '../materials/MaterialPatch';
+import { makeReflective } from '../rendering/PlanarReflections';
 
 /** Named gaps in the wing, for GoalSystem: the drop-in off the corridor deck, and vert at the deep end. */
 export const WELLNESS_GAPS = [
@@ -41,6 +45,8 @@ export interface WellnessWing {
   root: THREE.Group;
   colliders: WingCollider[];
   rails: { start: THREE.Vector3; end: THREE.Vector3 }[];
+  /** The solid parts of the glazed wall, for the sun's shadow map. */
+  windowBlockers: THREE.Object3D[];
   /** The gap to cut in the office's east wall, world z range. */
   door: { z0: number; z1: number; height: number };
   /** Extent of the wing, for the building shell and the ground slab. */
@@ -62,29 +68,6 @@ const POOL_R = DECK_Y;                          // transition radius = depth: ve
 const WALL_T = 0.3;
 
 // ------------------------------------------------------------------ materials ----
-function tileTexture(base: string, grout: string, px: number, lanes = false): THREE.CanvasTexture {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = grout; g.fillRect(0, 0, 256, 256);
-  const n = 256 / px;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const v = ((i * 7 + j * 13) % 5) * 3;
-    g.fillStyle = shade(base, v - 6);
-    g.fillRect(i * px + 1, j * px + 1, px - 2, px - 2);
-  }
-  if (lanes) { g.fillStyle = '#123a6b'; g.fillRect(118, 0, 20, 256); }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-function shade(hex: string, d: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const c = (s: number) => Math.max(0, Math.min(255, ((n >> s) & 255) + d));
-  return `rgb(${c(16)},${c(8)},${c(0)})`;
-}
 function signTexture(text: string, sub: string): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = 1024; cv.height = 256;
@@ -143,12 +126,17 @@ export function buildWellnessWing(): WellnessWing {
   const colliders: WingCollider[] = [];
   const rails: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
 
-  const poolTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#3f93c0', '#9fb8c2', 32), roughness: 0.72 });
-  poolTileMat.map!.repeat.set(1, 1);
-  const floorTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#2a6f99', '#9fb8c2', 32, true), roughness: 0.72 });
-  const deckTileMat = new THREE.MeshStandardMaterial({ map: tileTexture('#9a9487', '#7b7569', 64), roughness: 0.8, color: 0x9c9990 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x6fa9b0, roughness: 0.9 });
-  const corridorWallMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.9 });
+  // UVs: the bowl's run one unit per 2 m (8 tiles, 250 mm each), the deck's one per 2 m, the walls' in metres.
+  const poolTileMat = glazedTile({ tile: 0x3f93c0, grout: 0xa9c0c9, n: 8, gloss: 0.30, crazed: 0.5, seed: 9 });
+  const floorTileMat = glazedTile({ tile: 0x2f7aa6, grout: 0xa9c0c9, n: 12, stripe: 0x123a6b, gloss: 0.32, crazed: 0.5, seed: 13 });
+  const deckTileMat = glazedTile({ tile: 0x8b8578, grout: 0x5f5a50, n: 4, joint: 0.022, gloss: 0.50, vary: 0.07, relief: 0.7, color: 0xa8a49a, seed: 17 });
+  makeReflective(deckTileMat, { strength: 1, ripple: 0.04, blur: 4.8, puddles: 1 });
+  makeReflective(floorTileMat, { strength: 0.9, ripple: 0.05, blur: 5 });
+  for (const m of [poolTileMat, floorTileMat]) addWear(m, { albedo: 0.10, rough: 0.20, scale: 0.13 });
+  addWear(deckTileMat, { albedo: 0.12, rough: 0.16, scale: 0.08 });
+  const wallMat = glazedTile({ tile: 0x6fb0b8, grout: 0x8fb4b8, n: 6, joint: 0.03, gloss: 0.42, vary: 0.05, relief: 0.5, repeat: [1 / 2.4, 1 / 2.4], seed: 23 });
+  addWear(wallMat, { albedo: 0.09, rough: 0.14, scale: 0.09 });
+  const corridorWallMat = paintedPanel({ color: 0xdcd5c8, repeat: [1 / 3, 1 / 3], joint: 0, rough: 0.82 });
   const ceilMat = new THREE.MeshStandardMaterial({ color: 0xc9cfd1, roughness: 0.95, emissive: 0x2a3033 });
   const copingMat = new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.6 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.8, roughness: 0.3 });
@@ -186,7 +174,6 @@ export function buildWellnessWing(): WellnessWing {
       const a = k * (N + 1) + i, b = a + 1, c = a + (N + 1), e = c + 1;
       idx.push(a, c, b, b, c, e);
     }
-    poolTileMat.map!.wrapS = poolTileMat.map!.wrapT = THREE.RepeatWrapping;
     root.add(meshFrom(pos, uv, idx, poolTileMat));
     // Collider: the same surface. (Sheet trimesh: the chair only ever meets it from inside.)
     const cpos: number[] = [], cidx: number[] = [];
@@ -205,7 +192,7 @@ export function buildWellnessWing(): WellnessWing {
   // Pool floor: tiles with lane stripes, just above the ground slab.
   {
     const w = 2 * (POOL_AX - POOL_R) + 0.2, d = 2 * (POOL_AZ - POOL_R) + 0.2;
-    const tex = floorTileMat.map!; tex.repeat.set(w / 3, d / 3);
+    for (const t of [floorTileMat.map!, floorTileMat.normalMap!, floorTileMat.roughnessMap!]) t.repeat.set(w / 3, d / 3);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorTileMat);
     floor.rotation.x = -Math.PI / 2; floor.position.set(POOL_CX, 0.012, POOL_CZ); floor.receiveShadow = true;
     root.add(floor);
@@ -267,7 +254,6 @@ export function buildWellnessWing(): WellnessWing {
       const a = 2 * i, b = 2 * i + 1, c = 2 * ((i + 1) % N), e = c + 1;
       idx.push(a, c, b, b, c, e);
     }
-    deckTileMat.map!.repeat.set(1, 1);
     const deck = meshFrom(pos, uv, idx, deckTileMat);
     root.add(deck);
     // Collider: the deck top as a trimesh plus a solid block under it round the outside, so
@@ -287,7 +273,9 @@ export function buildWellnessWing(): WellnessWing {
   const roomW = ROOM_X1 - ROOM_X0, roomD = ROOM_Z1 - ROOM_Z0;
   const rcx = (ROOM_X0 + ROOM_X1) / 2, rcz = (ROOM_Z0 + ROOM_Z1) / 2;
   const wall = (x: number, z: number, w: number, h: number, y: number, rotY: number, mat: THREE.Material, collide = true) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const g = new THREE.PlaneGeometry(w, h), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h);   // metres
+    const m = new THREE.Mesh(g, mat);
     m.position.set(x, y + h / 2, z); m.rotation.y = rotY; m.receiveShadow = true;
     root.add(m);
     if (collide) {
@@ -311,7 +299,7 @@ export function buildWellnessWing(): WellnessWing {
   // Rounded jambs, both ends of the corridor. At the pool end the deck is 2.4 m up; the slab under
   // the uncovered corner is solid so nothing can drop behind it.
   for (const [z, sz] of [[DOOR_Z0, -1], [DOOR_Z1, 1]]) {
-    const jamb = verticalSheet(jambCurve(ROOM_X0, z, -1, sz, R), 0, DECK_Y + DOOR_H);
+    const jamb = verticalSheet(jambCurve(ROOM_X0, z, -1, sz, R), 0, DECK_Y + DOOR_H, 1);
     const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; root.add(m);
     colliders.push(...curveColliders(jambCurve(ROOM_X0, z, -1, sz, R, 8), 0, DECK_Y + DOOR_H));
     root.add(new THREE.Mesh(jambPatch(ROOM_X0, z, -1, sz, R, DECK_Y + DOOR_H, true), ceilMat));
@@ -327,6 +315,10 @@ export function buildWellnessWing(): WellnessWing {
     const panel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, 1.2), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xeaf8ff, emissiveIntensity: 0.9 }));
     panel.position.set(lx, ROOM_CEIL - 0.04, lz); root.add(panel);
   }
+  // The east wall is glass above head height: the afternoon comes in low across the deck and down into the bowl.
+  const windows = buildWindowRun({ x: ROOM_X1, z: rcz, rotY: -Math.PI / 2, u0: -roomD / 2 + 0.6, u1: roomD / 2 - 0.6, y0: DECK_Y + 1.5, y1: ROOM_CEIL - 0.5 });
+  root.add(windows.group);
+
   // Sign over the deep end.
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshStandardMaterial({ map: signTexture('WELLNESS CENTER', 'Pool closed for maintenance  •  Skate at own risk'), emissive: 0xffffff, emissiveIntensity: 0.25 }));
   sign.material.emissiveMap = sign.material.map;
@@ -432,5 +424,5 @@ export function buildWellnessWing(): WellnessWing {
   merged.name = 'wellnessWingMerged';
   root.add(merged);
   for (const k of keep) root.add(k);
-  return { root, colliders, rails, door: { z0: DOOR_Z0, z1: DOOR_Z1, height: DOOR_H }, maxX: ROOM_X1 };
+  return { root, colliders, rails, windowBlockers: windows.blockers, door: { z0: DOOR_Z0, z1: DOOR_Z1, height: DOOR_H }, maxX: ROOM_X1 };
 }
