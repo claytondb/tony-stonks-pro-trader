@@ -96,7 +96,7 @@ const arg = (n, d = null) => {
 const WANT_JSON = argv.includes('--json');
 const SELFCHECK = argv.includes('--selfcheck');
 const LEVEL = String(arg('level', 'ch1_office'));
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = process.env.TSP_ROOT || resolve(dirname(new URL(import.meta.url).pathname), '..');
 
 const freePort = () => new Promise((r) => {
   const s = net.createServer();
@@ -1054,7 +1054,7 @@ async function main() {
     { cwd: ROOT, stdio: 'ignore', detached: true });
   const url = `http://127.0.0.1:${port}/`;
   const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+    executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium',
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
       '--no-sandbox', '--disable-dev-shm-usage'],
   });

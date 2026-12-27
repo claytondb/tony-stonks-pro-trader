@@ -8,13 +8,13 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import net from 'node:net';
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = process.env.TSP_ROOT || resolve(dirname(new URL(import.meta.url).pathname), '..');
 const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const waitForServer = async (u) => { for (let i = 0; i < 160; i++) { try { const r = await fetch(u); if (r.ok) return; } catch {} await new Promise((r) => setTimeout(r, 250)); } throw new Error('x'); };
 const port = await freePort();
 const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore', detached: true });
 const url = `http://127.0.0.1:${port}/`;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--no-sandbox'] });
 try {
   await waitForServer(url);
   const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();

@@ -55,7 +55,7 @@ const SHOW_HUD = has('hud');
 const SETTLE = Number(arg('settle', 900));
 const WANT_JSON = has('json');
 const NO_SHOT = has('noshot');
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = process.env.TSP_ROOT || resolve(dirname(new URL(import.meta.url).pathname), '..');
 
 const freePort = () =>
   new Promise((res) => {
@@ -101,7 +101,7 @@ async function main() {
   const url = `http://127.0.0.1:${port}/`;
 
   const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+    executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium',
     args: [
       '--use-gl=angle',
       '--use-angle=swiftshader',

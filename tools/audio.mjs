@@ -50,7 +50,7 @@ const SCRIPT = String(arg('script', DEFAULT_SCRIPT));
 const DURATION = Number(arg('duration', 26));
 const WANT_JSON = has('json');
 const SAVE = arg('save', null);
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = process.env.TSP_ROOT || resolve(dirname(new URL(import.meta.url).pathname), '..');
 
 const KEYMAP = {
   W: 'KeyW', A: 'KeyA', S: 'KeyS', D: 'KeyD', Space: 'Space',
@@ -593,7 +593,7 @@ async function main() {
   const url = `http://127.0.0.1:${port}/`;
 
   const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+    executablePath: process.env.CHROMIUM_BIN || '/opt/pw-browsers/chromium',
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
       '--enable-webgl', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--no-sandbox',
       '--autoplay-policy=no-user-gesture-required'],

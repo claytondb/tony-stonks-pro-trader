@@ -10,13 +10,13 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-const ROOT = '/home/claude/work/game';
+const ROOT = process.env.TSP_ROOT || new URL('..', import.meta.url).pathname;
 const LEVEL = process.argv.includes('--level') ? process.argv[process.argv.indexOf('--level')+1] : 'ch1_office';
 const port = await new Promise(r=>{const s=net.createServer();s.listen(0,()=>{const p=s.address().port;s.close(()=>r(p))})});
 const server = spawn('npx',['vite','preview','--port',String(port),'--strictPort','--host','127.0.0.1'],{cwd:ROOT,stdio:'ignore',detached:true});
 const url = `http://127.0.0.1:${port}/`;
 for(let i=0;i<80;i++){try{if((await fetch(url)).ok)break}catch{};await new Promise(r=>setTimeout(r,200));}
-const b = await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+const b = await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/opt/pw-browsers/chromium',
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-dev-shm-usage']});
 const pg = await (await b.newContext({viewport:{width:320,height:180}})).newPage();
 await pg.goto(url,{waitUntil:'domcontentloaded'});
