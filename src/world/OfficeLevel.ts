@@ -140,6 +140,7 @@ import {
   makeGlazedScreen,
   makeWhiteboardKicker,
   makeScreenQuarterPipe,
+  SCREEN_SHOWS,
   rampMaterials,
   makeLoungeTable,
   makeGrindRail,
@@ -1015,6 +1016,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
 
   function buildSkateFloor(items: readonly SkateItem[]): void {
     const HALF_PI = Math.PI / 2;
+    let qpIndex = 0;   // which town-hall screen this is: each shows a different meeting
     items.forEach((it, i) => {
       const zx = Math.sin(it.yaw), zz = Math.cos(it.yaw);
       switch (it.type) {
@@ -1024,7 +1026,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
           acc.wear.push({ x: it.x - zx * 3, z: it.z - zz * 3, width: 3.6, depth: 4.4, rotation: it.yaw, strength: 0.45 });
           break;
         case 'qp':
-          place(acc, makeScreenQuarterPipe({ width: it.hw * 2, depth: it.hd * 2, height: 1.75, seed: 4100 + i }),
+          place(acc, makeScreenQuarterPipe({ width: it.hw * 2, depth: it.hd * 2, height: 1.75, seed: 4100 + i, show: SCREEN_SHOWS[qpIndex++ % SCREEN_SHOWS.length] }),
             it.x, 0, it.z, it.yaw, { collide: true, grind: true });
           acc.wear.push({ x: it.x - zx * 3.5, z: it.z - zz * 3.5, width: it.hw * 2, depth: 4.0, rotation: it.yaw, strength: 0.4 });
           break;

@@ -90,7 +90,10 @@ function signTexture(text: string, sub: string): THREE.CanvasTexture {
   cv.width = 1024; cv.height = 256;
   const g = cv.getContext('2d')!;
   g.fillStyle = '#0e5f73'; g.fillRect(0, 0, 1024, 256);
-  g.fillStyle = '#ffffff'; g.font = 'bold 110px Arial'; g.textAlign = 'center';
+  g.fillStyle = '#ffffff'; g.textAlign = 'center';
+  // Sized to the board: 'WELLNESS CENTER' at a fixed 110 px ran off both ends of it.
+  let px = 110;
+  do { g.font = `bold ${px}px Arial`; px -= 4; } while (g.measureText(text).width > 930 && px > 40);
   g.fillText(text, 512, 140);
   g.font = '44px Arial'; g.fillStyle = '#bff3ff';
   g.fillText(sub, 512, 215);

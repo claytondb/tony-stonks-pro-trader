@@ -3890,7 +3890,7 @@ export function makeGlazedScreen(lengthMetres: number, o?: GlazedScreenOptions):
 // Same footprints, heights and colliders as the plain features levelsim scored.
 // ===========================================================================
 
-let STONKS_SCREEN_MAT: THREE.MeshStandardMaterial | null = null;
+const SCREEN_MATS = new Map<ScreenShow, THREE.MeshStandardMaterial>();
 let WHITEBOARD_DOODLE_MAT: THREE.MeshStandardMaterial | null = null;
 
 function canvasMat(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, emissive = false): THREE.MeshStandardMaterial {
@@ -3906,23 +3906,33 @@ function canvasMat(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   return m;
 }
 
-/** The town-hall screen: a dark projection of a stock chart going to the moon. */
-function stonksScreenMaterial(): THREE.MeshStandardMaterial {
-  if (STONKS_SCREEN_MAT) return STONKS_SCREEN_MAT;
-  STONKS_SCREEN_MAT = canvasMat(1024, 512, (g) => {
-    const W = 1024, H = 512;
-    const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0b1a2e'); grad.addColorStop(1, '#10263f');
-    g.fillStyle = grad; g.fillRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(120,170,220,0.18)'; g.lineWidth = 2;
-    for (let x = 0; x <= W; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-    for (let y = 0; y <= H; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    // Candles, then the line. v runs up the ramp (row 0 = the lip), so "up" is up the wall.
+/**
+ * What a town-hall screen is showing. The three screens along the atrium's south wall used to run
+ * the same chart with the same number, which in one glance made the room's biggest props read as
+ * copy-paste. Each now has its own meeting, and the gap over it is named after what is on it.
+ */
+export type ScreenShow = 'bullRun' | 'earnings' | 'allHands';
+export const SCREEN_SHOWS: readonly ScreenShow[] = ['bullRun', 'earnings', 'allHands'];
+
+function screenGround(g: CanvasRenderingContext2D, W: number, H: number, top: string, bottom: string, grid: string): void {
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  g.strokeStyle = grid; g.lineWidth = 2;
+  for (let x = 0; x <= W; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y <= H; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+}
+
+/** v runs up the ramp (row 0 = the lip), so "up" on the canvas is up the wall. */
+const SCREEN_ART: Record<ScreenShow, (g: CanvasRenderingContext2D, W: number, H: number) => void> = {
+  // The stock, going to the moon: candles and a line.
+  bullRun(g, W, H) {
+    screenGround(g, W, H, '#0b1a2e', '#10263f', 'rgba(120,170,220,0.18)');
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    let y = H * 0.8;
+    let y = H * 0.84;
     const pts: [number, number][] = [];
-    for (let x = 40; x < W - 30; x += 36) {
-      const ny = Math.max(40, y - (rnd() * 40 - 12));
+    for (let x = 40; x < W - 30; x += 34) {
+      const ny = Math.max(46, y - (rnd() * 34 - 12));
       g.fillStyle = ny < y ? '#27d17f' : '#e2504c';
       g.fillRect(x - 8, Math.min(y, ny), 16, Math.max(6, Math.abs(ny - y)));
       g.fillRect(x - 1, Math.min(y, ny) - 12, 2, Math.abs(ny - y) + 24);
@@ -3930,14 +3940,54 @@ function stonksScreenMaterial(): THREE.MeshStandardMaterial {
     }
     g.strokeStyle = '#6dffb0'; g.lineWidth = 6; g.beginPath();
     pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke();
-    g.fillStyle = '#ffffff'; g.font = 'bold 72px Arial';
-    g.fillText('STONKS', 48, 110);
-    g.fillStyle = '#6dffb0'; g.font = 'bold 56px Arial';
-    g.fillText('▲ +420.69%', 48, 180);
-    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = '28px Arial';
-    g.fillText('Q3 TOWN HALL  •  TONY STONKS PRO TRADER', 48, H - 28);
-  }, true);
-  return STONKS_SCREEN_MAT;
+    g.fillStyle = '#ffffff'; g.font = 'bold 84px Arial'; g.fillText('STONKS', 52, 116);
+    g.fillStyle = '#6dffb0'; g.font = 'bold 62px Arial'; g.fillText('▲ +420.69%', 52, 192);
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = '28px Arial'; g.fillText('TSP  •  INTRADAY  •  DELAYED 15 MINUTES', 52, H - 24);
+  },
+  // The quarterly numbers: bars that only go one way, and the guidance line.
+  earnings(g, W, H) {
+    screenGround(g, W, H, '#2a1430', '#3b1a2c', 'rgba(255,190,120,0.12)');
+    const bars = [0.18, 0.24, 0.22, 0.34, 0.41, 0.4, 0.58, 0.82];
+    const x0 = W * 0.42, bw = 70, gap = 34, base = H - 74;
+    bars.forEach((v, i) => {
+      const x = x0 + i * (bw + gap), h = v * (H - 150);
+      g.fillStyle = i === bars.length - 1 ? '#ffd23f' : '#e8743b'; g.fillRect(x, base - h, bw, h);
+      g.fillStyle = 'rgba(255,255,255,0.65)'; g.font = '26px Arial'; g.fillText(`Q${(i % 4) + 1}`, x + 18, base + 36);
+    });
+    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 4; g.beginPath(); g.moveTo(x0 - 20, base); g.lineTo(W - 40, base); g.stroke();
+    g.fillStyle = '#ffffff'; g.font = 'bold 74px Arial'; g.fillText('EARNINGS', 52, 112); g.fillText('CALL', 52, 190);
+    g.fillStyle = '#ffd23f'; g.font = 'bold 46px Arial'; g.fillText('BEAT BY 1¢', 52, 270);
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = '30px Arial'; g.fillText('Guidance: raised', 52, 330); g.fillText('Questions: none', 52, 372);
+  },
+  // The whole company on one call.
+  allHands(g, W, H) {
+    screenGround(g, W, H, '#13343a', '#0d262b', 'rgba(160,230,220,0.08)');
+    const cols = 5, tw = 176, th = 164, gx = 18, x0 = W - cols * (tw + gx) - 26, y0 = 62;
+    const who = [['TS', '#e8743b'], ['HR', '#c0498b'], ['CFO', '#3f7fd0'], ['IT', '#46a06a'], ['LEGAL', '#8a6bd1'], ['OPS', '#d1a23a'], ['CEO', '#d14b45'], ['PR', '#4aa7b8'], ['R&D', '#7f9a3c'], ['+412', '#5c6b73']];
+    who.forEach(([name, color], i) => {
+      const x = x0 + (i % cols) * (tw + gx), y = y0 + Math.floor(i / cols) * (th + 22);
+      g.fillStyle = '#1f4a52'; g.fillRect(x, y, tw, th);
+      g.fillStyle = color; g.beginPath(); g.arc(x + tw / 2, y + th / 2 - 8, 50, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; g.font = `bold ${name.length > 3 ? 26 : 36}px Arial`; g.textAlign = 'center'; g.fillText(name, x + tw / 2, y + th / 2 + 4); g.textAlign = 'left';
+      if (i === 0) { g.strokeStyle = '#6dffb0'; g.lineWidth = 7; g.strokeRect(x, y, tw, th); }
+    });
+    g.fillStyle = '#ffffff'; g.font = 'bold 78px Arial'; g.fillText('ALL', 52, 118); g.fillText('HANDS', 52, 198);
+    g.fillStyle = '#ff5a4c'; g.beginPath(); g.arc(68, 262, 14, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.font = 'bold 36px Arial'; g.fillText('LIVE', 94, 275);
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = '30px Arial'; g.fillText('You are on mute', 52, 332);
+  },
+};
+
+function screenMaterial(show: ScreenShow): THREE.MeshStandardMaterial {
+  const cached = SCREEN_MATS.get(show);
+  if (cached) return cached;
+  // 3:1, the unrolled shape of the ramps they cover, so nothing on them is stretched.
+  const m = canvasMat(1536, 512, (g) => SCREEN_ART[show](g, 1536, 512), true);
+  // A screen lights itself. Shiny and room-lit, it carried a hot white glare the size of a car
+  // right where the coping is; matte, it glows evenly and the picture survives.
+  m.roughness = 0.82; m.color.setHex(0x8c8c8c); m.emissiveIntensity = 0.75;
+  SCREEN_MATS.set(show, m);
+  return m;
 }
 
 /** A whiteboard someone has been very enthusiastic on. */
@@ -3945,7 +3995,7 @@ function whiteboardDoodleMaterial(): THREE.MeshStandardMaterial {
   if (WHITEBOARD_DOODLE_MAT) return WHITEBOARD_DOODLE_MAT;
   WHITEBOARD_DOODLE_MAT = canvasMat(512, 512, (g) => {
     g.fillStyle = '#d9dee2'; g.fillRect(0, 0, 512, 512);   // not paper-white: under 60 fluorescents that blooms to a blank slab
-    g.translate(512, 0); g.scale(-1, 1);   // the board's face UVs run right-to-left seen from the run-up
+    g.translate(512, 512); g.scale(-1, -1);   // the board's face UVs are upside down seen from the run-up
     g.lineCap = 'round'; g.lineJoin = 'round';
     g.strokeStyle = '#2a55a8'; g.lineWidth = 6;
     g.beginPath(); g.moveTo(40, 470); g.lineTo(40, 60); g.moveTo(40, 470); g.lineTo(470, 470); g.stroke();
@@ -4020,7 +4070,7 @@ export function rampMaterials(): { plywood: THREE.MeshStandardMaterial; coping: 
   return { plywood: smooth(mat(MAT.plywood)), coping: smooth(mat(MAT.grindPolish)) };
 }
 
-export function makeScreenQuarterPipe(o?: QuarterPipeOptions): THREE.Group {
+export function makeScreenQuarterPipe(o?: QuarterPipeOptions & { show?: ScreenShow }): THREE.Group {
   const g = makeQuarterPipe(o);
   const w = o?.width ?? 4.2, d = o?.depth ?? 1.9, h = o?.height ?? 1.5;
   // A curved strip following the transition profile, 6 mm proud of it, with its own UVs so
@@ -4044,7 +4094,7 @@ export function makeScreenQuarterPipe(o?: QuarterPipeOptions): THREE.Group {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx); geo.computeVertexNormals();
-  const screen = new THREE.Mesh(geo, stonksScreenMaterial());
+  const screen = new THREE.Mesh(geo, screenMaterial(o?.show ?? 'bullRun'));
   screen.receiveShadow = true;
   g.add(screen);
   return g;
