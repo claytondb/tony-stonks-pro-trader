@@ -177,7 +177,9 @@ const SKINS: Record<CharacterSkin, SkinSpec> = {
     // reason it is safe now is geometric, not chromatic: back then the hair was a stack of
     // chamfered boxes whose facets nearly all met the key at a grazing angle, so a dark colour
     // never caught anything. The crown is now one large plane pointed straight at the ceiling.
-    shirt: 0xfbf8f0, skin: 0xcb8a55, hair: 0x281c12, tie: 0xc4202c,
+    // A white shirt is about 65% reflective, not 95%: at 0xfbf8f0 every ceiling fixture pushed it over
+    // the bloom threshold and the rider's back became a flat glowing patch with no folds in it.
+    shirt: 0xd8d5cc, skin: 0xcb8a55, hair: 0x281c12, tie: 0xc4202c,
     dark: 0x1d2028, rim: 0xdbe6f7,
   },
   // Second skin reads cooler and older: pale blue shirt, gold tie, iron-grey hair.

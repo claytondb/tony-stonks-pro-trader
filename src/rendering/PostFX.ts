@@ -666,6 +666,31 @@ function patchBloomHighPassClamp(pass: UnrealBloomPass, clamp: number): boolean 
   return true;
 }
 
+/**
+ * Keep everything that is not a solid out of the AO prepass.
+ *
+ * GTAOPass redraws the scene with a normals-and-depth material and only skips points and lines, so
+ * every see-through mesh was drawn into it as if it were solid. The additive speed streaks came out
+ * as black splinters hanging in the air, and glass, sparks and light halos wore soot. A mesh that
+ * does not write depth in the real frame has no business occluding anything in this one. It is also
+ * a good few draw calls a frame that were buying artefacts.
+ */
+function excludeNonSolids(pass: GTAOPass, scene: THREE.Scene): void {
+  const hidden: THREE.Object3D[] = [];
+  const target = pass as unknown as { overrideVisibility(): void; restoreVisibility(): void };
+  target.overrideVisibility = () => {
+    hidden.length = 0;
+    scene.traverseVisible((o) => {
+      const any = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+      const mat = any.material as THREE.Material | THREE.Material[] | undefined;
+      if (any.isPoints || any.isLine || any.isSprite) hidden.push(o);
+      else if (any.isMesh && mat && !Array.isArray(mat) && (mat.transparent || !mat.depthWrite)) hidden.push(o);
+    });
+    for (const o of hidden) o.visible = false;
+  };
+  target.restoreVisibility = () => { for (const o of hidden) o.visible = true; hidden.length = 0; };
+}
+
 /** Wrap an addon constructor so a broken/absent pass degrades instead of throwing. */
 function tryMake<T>(label: string, factory: () => T): T | null {
   try {
@@ -742,7 +767,7 @@ export class PostFX {
     // shadow core" the notes ask for, reached only where the geometry really does close up
     // (the carpet line under a desk pedestal, a cubicle skirting, the chair caster cluster).
     // Anything with ao > 0.29 still gets a gradient rather than a hole.
-    aoIntensity: 1.4,
+    aoIntensity: 1.0,
     chromaticBase: GRADE_DEFAULTS.chromaticBase,
     chromaticSpeed: GRADE_DEFAULTS.chromaticSpeed,
     bleach: GRADE_DEFAULTS.bleach,
@@ -847,6 +872,7 @@ export class PostFX {
       const gtao = tryMake('GTAOPass', () => {
         if (!isCtor(GTAOPass)) throw new Error('GTAOPass missing');
         const p = new GTAOPass(this.scene, this.camera, aw, ah);
+        excludeNonSolids(p, this.scene);
         p.output = this.aoDebugOutput();
         p.blendIntensity = this.opts.aoIntensity;
         // THE reason AO was running and invisible: `thickness`.
@@ -882,7 +908,11 @@ export class PostFX {
         p.updateGtaoMaterial({
           radius: 0.62,
           distanceExponent: 1.0,
-          thickness: 1.8,
+          // r9: 1.8 -> 0.6, and the blend back to 1.0. At 1.8 a handrail darkened the wall a metre
+          // and a half BEHIND it, which is not contact, it is a sooty smear in the shape of the rail:
+          // every post in both corridors and every ceiling T-bar wore one. A gate just under the
+          // radius keeps the real contacts (casters, skirtings, ledge feet) and drops the soot.
+          thickness: 0.6,
           distanceFallOff: 1.0,
           scale: 1.7,
           samples: tier.aoSamples,

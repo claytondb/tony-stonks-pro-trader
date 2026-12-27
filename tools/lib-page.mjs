@@ -78,6 +78,7 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
     /** One full frame through the game's own loop body (env rig, HUD, post), without stepping. */
     H.renderFrame = () => {
       const raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0;
+      g.accumulator = DT;   // draw the latest step exactly, not a blend with an older one
       g.isPaused = true; g.isRunning = true; g.lastTime = performance.now() - 16;
       g.renderer.info.autoReset = false; g.renderer.info.reset();
       g.loop(performance.now());

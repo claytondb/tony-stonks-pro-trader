@@ -1356,7 +1356,7 @@ register({
     gapListGoal(OFFICE_GAPS, 2500),
 
     cashGoal('shredded_docs', 'Grab the shredded documents', 1500,
-      OFFICE_CASH.map((c, i) => ({ id: `doc_${i}`, label: c.value >= 500 ? 'Petty Cash' : 'Shredded Document', position: c.pos, value: c.value }))),
+      OFFICE_CASH.map((c, i) => ({ id: `doc_${i}`, label: 'Shredded Document', position: c.pos, value: c.value }))),
 
     escapeReachGoal('Reach the fire exit (upstairs)', {
       id: 'stairwell_exit',
@@ -1940,7 +1940,7 @@ register({
     gapListGoal(OFFICE_GAPS, 1500),
     lettersGoal(letters(OFFICE_LETTERS), 2000),
     cashGoal('office_papers', 'Collect all shredded documents', 2000,
-      OFFICE_CASH.map((c, i) => ({ id: `doc_${i}`, label: c.value >= 500 ? 'Petty Cash' : 'Shredded Document', position: c.pos, value: c.value }))),
+      OFFICE_CASH.map((c, i) => ({ id: `doc_${i}`, label: 'Shredded Document', position: c.pos, value: c.value }))),
     comboGoal(25000, 4000, 'Land a $25,000 combo in one line'),
     scoreTierGoal('pro', 75000, 6000),
     hiddenFileGoal(OFFICE_HIDDEN, 3000, 'ride the longest grind out to its very end'),

@@ -44,6 +44,7 @@ import { CUBICLE_CHAOS_LAYOUT } from '../world/CubicleChaosLayout';
 import { inSkateLane, officeMinimapFootprints } from '../world/SkateLayoutUtil';
 import { RenderInterpolator } from '../rendering/RenderInterpolator';
 import { batchRig, type RigBatch } from '../rendering/RigBatch';
+import { PickupKit } from '../world/Pickups';
 import type { RunDetails } from '../ui/SessionScreens';
 import type { MinimapMarker } from '../ui/HUD';
 
@@ -200,6 +201,7 @@ export class Game {
   private lastDelta = 1 / 60;
   private readonly interpolator = new RenderInterpolator();
   private heroBatches: RigBatch[] = [];
+  private readonly pickupKit = new PickupKit();
   /** running -> (time up / exit reached) ending -> over; 'free' = skating on after the results. */
   private session: 'running' | 'ending' | 'over' | 'free' = 'running';
   private sessionEndsAt = 0;
@@ -316,6 +318,7 @@ export class Game {
     group: THREE.Group;
     position: THREE.Vector3;
     value: number;
+    label: string;
     taken: boolean;
   }[] = [];
   private cumulativeSpinDegrees = 0;  // Track total spin during air time
@@ -2480,40 +2483,27 @@ export class Game {
     this.clearCollectibles();
     if (!this.goals) return;
 
-    const letterMat = new THREE.MeshStandardMaterial({
-      color: 0x00ff88, emissive: 0x00ff88, emissiveIntensity: 1.6,
-      roughness: 0.35, metalness: 0.0,
-    });
-    const itemMat = new THREE.MeshStandardMaterial({
-      color: 0xffd700, emissive: 0xffb000, emissiveIntensity: 1.4,
-      roughness: 0.3, metalness: 0.1,
-    });
-
     const make = (
       id: string, kind: 'letter' | 'hiddenItem' | 'cash',
-      p: [number, number, number], mat: THREE.Material, value: number,
+      p: [number, number, number], mesh: THREE.Mesh, value: number, label: string,
     ) => {
       const group = new THREE.Group();
-      // One mesh, one draw call. A faceted ring reads at gameplay distance far better than a
-      // solid blob, and the pickups are numerous enough that a second mesh each would matter.
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.11, 5, 10), mat);
-      ring.rotation.x = Math.PI / 2;
-      group.add(ring);
+      group.add(mesh);
       group.position.set(p[0], p[1] + 1.1, p[2]);
       this.scene.add(group);
       this.levelObjects.push(group);
       this.collectibles.push({
         id, kind, group,
         position: group.position.clone(),
-        value, taken: false,
+        value, label, taken: false,
       });
     };
 
     for (const l of this.goals.letterPlacements) {
-      make(l.id, 'letter', l.position, letterMat, 250);
+      make(l.id, 'letter', l.position, this.pickupKit.letter(l.letter), 250, `Letter ${l.letter}`);
     }
     for (const pk of this.goals.pickupPlacements) {
-      make(pk.id, 'hiddenItem', pk.position, itemMat, pk.value ?? 1000);
+      make(pk.id, 'hiddenItem', pk.position, this.pickupKit.document(pk.id === HIDDEN_PICKUP), pk.value ?? 1000, pk.label ?? 'Pickup');
     }
   }
 
@@ -2529,14 +2519,16 @@ export class Game {
   }
 
   /** Spin the pickups and test them against the player. */
-  private updateCollectibles(dt: number): void {
+  private updateCollectibles(): void {
     if (this.collectibles.length === 0) return;
     const p = this.chair.position;
 
     for (const c of this.collectibles) {
       if (c.taken) continue;
-      c.group.rotation.y += dt * 2.2;
-      c.group.position.y = c.position.y + Math.sin(performance.now() * 0.003 + c.position.x) * 0.12;
+      // Turned to the camera with a slow sway, never a full spin: a letter seen edge-on is a bar.
+      const cam = this.camera.position;
+      c.group.rotation.y = Math.atan2(cam.x - c.position.x, cam.z - c.position.z) + Math.sin(this.simTime * 1.9 + c.position.x) * 0.45;
+      c.group.position.y = c.position.y + Math.sin(this.simTime * 3 + c.position.x) * 0.1;
 
       const dx = p.x - c.position.x;
       const dy = p.y - c.position.y;
@@ -2547,7 +2539,7 @@ export class Game {
       c.group.visible = false;
       this.goals?.notifyCollect(c.kind, c.id);
       // Pickups pay out through the one score path, exactly like every other award.
-      this.score.addStonks(c.value, c.kind === 'letter' ? 'Letter' : 'Hidden file');
+      this.score.addStonks(c.value, c.label);
       proceduralSounds.playChaChing(c.value);
       this.paperStorm?.burst(c.position.clone(), 10, 4.5);
     }
@@ -4256,7 +4248,7 @@ export class Game {
       }
     }
     this.paperStorm?.update(dt, this.chair.position, currentVel);
-    this.updateCollectibles(dt);
+    this.updateCollectibles();
 
     if (this.police) {
       // Noise: how loud the player is. A grinding office chair is a siren.

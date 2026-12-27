@@ -42,6 +42,7 @@ export const VANTAGES = [
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { page, errors, close } = await openGame({ level: arg('level', 'ch1_office'), width: 1280, height: 720 });
   const report = {};
+  if (arg('eval')) await page.evaluate((c) => { new Function('g', c)(window.__H.g); }, arg('eval'));   // try a look without a rebuild
   for (const v of VANTAGES) {
     if (ONLY && !ONLY.some((o) => v.n.includes(o))) continue;
     const info = await page.evaluate((v) => {
