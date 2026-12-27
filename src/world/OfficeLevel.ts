@@ -1089,6 +1089,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     // a quarter pipe running into them are left alone.
     const CH = 4.4, CN = 7;
     const planterSoilMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 1.0 });
+    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x2f6b35, roughness: 0.9, flatShading: true });
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as [number, number][]) {
       const cx = sx * halfW, cz = sz * halfD;
       const clash = items.some((it) => it.type === 'qp' && Math.abs(it.x - cx) < it.hw + CH + 0.5 && Math.abs(it.z - cz) < CH + 2);
@@ -1129,9 +1130,19 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
         for (let i = 1; i < n - 1; i++) tix.push(...(up ? [0, i, i + 1] : [0, i + 1, i]));
         top.setIndex(tix); top.computeVertexNormals();
         const soil = new THREE.Mesh(top, planterSoilMat); soil.receiveShadow = true; acc.staticProps.push(soil);
-        for (const [f1, f2] of [[0.2, 0.2], [0.42, 0.09], [0.09, 0.42]]) {
-          place(acc, makePottedPlant({ seed: 5200 + Math.round(cx * 3 + cz * 7 + f1 * 10) }),
-            cx - sx * CH * f1, T, cz - sz * CH * f2, 0, { collide: false });
+        // The building's own square corner is still back there. An indoor hedge fills it, solid and cut
+        // across at 45 degrees, so a chair that lands up here is turned back out into the room instead
+        // of nosing into a right angle (the swerve agent sat in this one for half a minute).
+        const HB = 1.9;
+        acc.colliders.push({
+          position: new THREE.Vector3(cx - sx * 0.1, T + 1.2, cz - sz * 0.1),
+          halfExtents: new THREE.Vector3(HB, 1.2, HB / Math.SQRT2 - 0.1), rotationY: Math.atan2(-sx, -sz),
+        });
+        for (const [f1, f2, r, y] of [[0.5, 0.5, 0.95, 0.55], [1.35, 0.42, 0.62, 0.34], [0.42, 1.35, 0.62, 0.34], [0.55, 0.55, 0.7, 1.35], [2.3, 0.22, 0.36, 0.2], [0.22, 2.3, 0.36, 0.2]]) {
+          const bush = new THREE.Mesh(withUV1(new THREE.IcosahedronGeometry(r, 1)), hedgeMat);
+          bush.position.set(cx - sx * f1, T + y, cz - sz * f2);
+          bush.scale.set(1, 0.9, 1); bush.rotation.y = f1 * 7 + f2 * 3 + cx; bush.castShadow = bush.receiveShadow = true;
+          acc.staticProps.push(bush);
         }
       }
     }
