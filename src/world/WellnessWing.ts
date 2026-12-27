@@ -21,7 +21,7 @@
  *   ramp  — a wedge up the corridor
  */
 import * as THREE from 'three';
-import { JAMB_R, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
+import { JAMB_R, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { wedgeShell, mergePropsByMaterial } from './OfficeProps';
 
 /** Named gaps in the wing, for GoalSystem: the drop-in off the corridor deck, and vert at the deep end. */
@@ -313,7 +313,7 @@ export function buildWellnessWing(): WellnessWing {
   for (const [z, sz] of [[DOOR_Z0, -1], [DOOR_Z1, 1]]) {
     const jamb = verticalSheet(jambCurve(ROOM_X0, z, -1, sz, R), 0, DECK_Y + DOOR_H);
     const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; root.add(m);
-    colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(R / 2, 2, R / 2), rotationY: 0, trimesh: jamb.trimesh });
+    colliders.push(...curveColliders(jambCurve(ROOM_X0, z, -1, sz, R, 8), 0, DECK_Y + DOOR_H));
     root.add(new THREE.Mesh(jambPatch(ROOM_X0, z, -1, sz, R, DECK_Y + DOOR_H, true), ceilMat));
     root.add(new THREE.Mesh(jambPatch(ROOM_X0, z, -1, sz, R, DECK_Y), deckTileMat));
     colliders.push({ position: new THREE.Vector3(ROOM_X0 - R / 2, DECK_Y / 2, z + sz * R / 2), halfExtents: new THREE.Vector3(R / 2, DECK_Y / 2, R / 2), rotationY: 0 });

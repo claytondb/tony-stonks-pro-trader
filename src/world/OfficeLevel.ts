@@ -116,7 +116,7 @@
  */
 
 import * as THREE from 'three';
-import { JAMB_R, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
+import { JAMB_R, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { MaterialLibrary, LIGHT_POOL_OFFICE } from '../materials/MaterialLibrary';
 import { makeFloorWear, type DecalPlacement } from './FloorDecals';
 import {
@@ -723,10 +723,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
         const m = new THREE.Mesh(verticalSheet(curve, y0, y1).geometry, mat);
         m.receiveShadow = true; acc.staticProps.push(m);
       }
-      acc.colliders.push({
-        position: new THREE.Vector3(), halfExtents: new THREE.Vector3(JAMB_R / 2, h / 2, JAMB_R / 2), rotationY: 0,
-        trimesh: verticalSheet(curve, 0, h).trimesh,
-      });
+      acc.colliders.push(...curveColliders(jambCurve(x, z, sx, sz, JAMB_R, 8), 0, h));
       acc.staticProps.push(new THREE.Mesh(jambPatch(x, z, sx, sz, JAMB_R, 0.01), patchFloor));
       acc.staticProps.push(new THREE.Mesh(jambPatch(x, z, sx, sz, JAMB_R, h, true), patchCeil));
     }

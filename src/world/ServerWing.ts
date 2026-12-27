@@ -22,7 +22,7 @@
  *      z=-20 ======== cooling duct QP (faces north) ========
  */
 import * as THREE from 'three';
-import { JAMB_R, bullnoseCurve, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
+import { JAMB_R, bullnoseCurve, curveColliders, jambCurve, jambPatch, verticalSheet } from './RoundedCorners';
 import { makeServerRack, mergePropsByMaterial } from './OfficeProps';
 import { buildWrapTransition, pathArc, pathStraight, type CopingPt } from './WrapTransition';
 
@@ -144,7 +144,7 @@ export function buildServerWing(): ServerWing {
   for (const [z, sz] of [[DOOR_Z0, -1], [DOOR_Z1, 1]]) {
     const jamb = verticalSheet(jambCurve(RX1, z, 1, sz, R), 0, DOOR_H);
     const m = new THREE.Mesh(jamb.geometry, corridorWallMat); m.receiveShadow = true; add(m);
-    colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(R / 2, DOOR_H / 2, R / 2), rotationY: 0, trimesh: jamb.trimesh });
+    colliders.push(...curveColliders(jambCurve(RX1, z, 1, sz, R, 8), 0, DOOR_H));
     add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, DOOR_H, true), ceilMat));
     add(new THREE.Mesh(jambPatch(RX1, z, 1, sz, R, 0.01), carpetMat));
   }
@@ -183,7 +183,7 @@ export function buildServerWing(): ServerWing {
         const cap = new THREE.Mesh(nose.geometry, steelMat); cap.castShadow = cap.receiveShadow = true; add(cap);
         const lid = new THREE.CircleGeometry(ROW_HALF_W + 0.02, 24); lid.rotateX(-Math.PI / 2); lid.translate(x, 2.1, zz);
         add(new THREE.Mesh(lid, steelMat));
-        colliders.push({ position: new THREE.Vector3(), halfExtents: new THREE.Vector3(ROW_HALF_W, 1.05, ROW_HALF_W), rotationY: 0, trimesh: nose.trimesh });
+        colliders.push(...curveColliders(bullnoseCurve(x, zz, sz, ROW_HALF_W + 0.02), 0, 2.1, 0.27));
       }
     }
   }

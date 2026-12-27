@@ -60,6 +60,28 @@ export function jambCurve(x: number, z: number, sx: number, sz: number, r: numbe
   });
 }
 
+/**
+ * The collider for a convex curve: a fan of overlapping boxes behind it, one per segment, each flush
+ * with the visible surface. SOLID, not a sheet. A chair at 19 m/s covers 0.3 m a step, so it was
+ * regularly halfway through a sheet by the time the solver saw it, and then met the square end of the
+ * wall behind: a dead stop on a corner that had been rounded precisely to avoid one.
+ */
+export function curveColliders(
+  curve: { x: number; z: number; nx: number; nz: number }[], y0: number, y1: number, depth = 0.42,
+): { position: THREE.Vector3; halfExtents: THREE.Vector3; rotationY: number }[] {
+  const out: { position: THREE.Vector3; halfExtents: THREE.Vector3; rotationY: number }[] = [];
+  for (let i = 0; i < curve.length - 1; i++) {
+    const a = curve[i], b = curve[i + 1];
+    const nl = Math.hypot(a.nx + b.nx, a.nz + b.nz) || 1, nx = (a.nx + b.nx) / nl, nz = (a.nz + b.nz) / nl;
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, half = Math.hypot(b.x - a.x, b.z - a.z) / 2;
+    out.push({
+      position: new THREE.Vector3(mx - nx * depth, (y0 + y1) / 2, mz - nz * depth),
+      halfExtents: new THREE.Vector3(half, (y1 - y0) / 2, depth), rotationY: Math.atan2(nx, nz),
+    });
+  }
+  return out;
+}
+
 /** The r x r square of floor (or ceiling) that rounding a jamb uncovers. Faces up, or down. */
 export function jambPatch(x: number, z: number, sx: number, sz: number, r: number, y: number, down = false): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(r, r);

@@ -15,7 +15,7 @@ export function plan(info) {
     atrium: [
       rail('letter T / grind', [-5.5, 0, -1.3], [-11.2, 0, -2.8], { letter: 'T' }),
       rail('grind long rail + confidential file', [-1, 0, -5.6], [12.3, 0, 2.1], { pickup: 'confidential_file', popEnd: true }),
-      { ...kicker('kicker_air_0', 1.309, 6), letter: 'S1' },
+      { ...kicker('kicker_air_0', 1.309, 11), letter: 'S1' },
       vert('qp_air_0', 15.6, -20.5, PI, 0, 8, { letter: 'N' }),
       vert('qp_air_1', 5.7, -20.5, PI, 0, 8), vert('qp_air_2', -7.6, -20.5, PI, 0, 7),
       rail('letter O + doc 0', [9, 0, 16.9], [13.8, 0, 14.2], { letter: 'O', pickup: 'doc_0', L: 4 }),
