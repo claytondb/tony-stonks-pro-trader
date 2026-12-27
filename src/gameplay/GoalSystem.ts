@@ -612,13 +612,15 @@ export class GoalTracker {
     if (!zoneId) return;
     let reachedFinish = false;
     for (const s of this.states) {
-      if (s.def.kind !== 'escape' || s.complete) continue;
+      if (s.def.kind !== 'escape') continue;
       if ((s.def.escapeMode ?? 'reach') !== 'reach') continue;
       const exit = s.def.exitZone;
       if (exit && normalizeId(exit.id) !== normalizeId(zoneId)) continue;
+      // The exit ends the run every time, including on a replay where the goal is already ticked.
+      reachedFinish = true;
+      if (s.complete) continue;
       s.current = s.def.target;
       this.complete(s);
-      reachedFinish = true;
     }
     if (reachedFinish) this.notifyFinish();
   }
