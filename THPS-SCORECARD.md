@@ -59,6 +59,42 @@ Two independent judges an aspect, averaged. THPS 1+2 / ours. Not blind: the menu
 | HUD, menus | 4 | 8.75 | 6 | 7 | 1.75 |
 | **Weighted** | 100 | **8.8** | **6.4** | **7.0** | **1.8** |
 
+### Round 3
+
+Four new judges, same rules, who saw neither earlier scores nor each other's. Both judges of sound wrote "not shown", so it is left out of the total here.
+
+| Aspect | THPS | Ours, round 2 | Ours, round 3 | Gap now |
+|---|---|---|---|---|
+| Controls | 9.5 | 7.25 | 7.5 | 2 |
+| Handling | 9 | 7.5 | 7.75 | 1.25 |
+| Grinds and balance | 9 | 7.75 | 7.75 | 1.25 |
+| Vert and linking | 8.5 | 7 | 8 | 0.5 |
+| Camera | 8.75 | 7 | 6.5 | 2.25 |
+| Animation | 8.75 | 6.25 | 6.25 | 2.5 |
+| Scoring, special | 9 | 7.5 | 8 | 1 |
+| Goals, session | 9.5 | 7 | 7.25 | 2.25 |
+| Level flow | 8.75 | 6.5 | 7 | 1.75 |
+| Visuals | 9.5 | 6.25 | 6.5 | 3 |
+| HUD, menus | 9 | 7 | 7.5 | 1.5 |
+| **Weighted, sound left out** | **9.0** | **7.0** | **7.3** | **1.7** |
+
+**The target is not met.** Two aspects of eleven are within 1.
+
+Fixed after round 3 and **not judged again**: the camera losing him behind partitions after a fall (out of sight 5.4% of the time and up to
+1.03 s, now 0.8% and 0.23 s, over 48 scripted falls), a manual that tipped forward instead of back, a revert you could not see, weaker
+landings and grabs, spark glare, dots left by dissolving guards, split trick names.
+
+What is left, and what it needs:
+
+| Left | Needs |
+|---|---|
+| "Keep pushing" on by default (both judges of controls) | The owner's word: he asked for coasting to a stop |
+| A rider with rounded shapes, cloth and hair | A modelled character, made or bought |
+| Moves that look performed | Motion capture or an animator |
+| Recorded wheels, grinds, landings, voices | Recordings, made or licensed |
+| Named-place goals, a use for the money in free skate, a second long ramp | Design work, can be done here |
+| Story levels 3 to 9, which are placeholder grids | Level building, can be done here; the biggest job |
+
 ### What round 2 asked for
 
 | Asked by | Fix |

@@ -1648,7 +1648,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   const DOOR_BAND = (z: number) => z > -7 && z < 0;
   return {
     sun: {
-      dir: WINDOW_SUN, color: 0xffd6a0, intensity: 8.5, air: 0.014,
+      dir: WINDOW_SUN, color: 0xffd6a0, intensity: 6.8, air: 0.015,
       // Both wings are inside it: anywhere the map does not cover counts as sunlit.
       bounds: new THREE.Box3(new THREE.Vector3(server.minX - 0.5, -0.2, -halfD - 0.5), new THREE.Vector3(wing.maxX + 0.5, H + 0.5, halfD + 0.5)), blockers: sunBlockers,
     },

@@ -32,7 +32,7 @@ marked UNVERIFIED needs the owner's card with nothing else using it (`tools/quie
 |---|---|---|---|
 | Worst graphics frame, 1440p High | 12 ms | UNVERIFIED (earlier clean reading of a near-identical build: 6.2 to 8.4 ms) | UNVERIFIED |
 | Frame rate | 60 fps | UNVERIFIED | UNVERIFIED |
-| Hitches in play | none over 50 ms | **FAIL**: first frame held the processor 36 ms (atrium), 152 (pool), 1,280 (garage), 1,096 (downtown), sandbox | PASS: worst single frame in any of the five areas 9.8 ms, no stalls, sandbox. The work moved behind the loading screen: 2 to 8 s there in software, UNVERIFIED on the owner's card |
+| Hitches in play | none over 50 ms | **FAIL**: first frame held the processor 36 ms (atrium), 152 (pool), 1,280 (garage), 1,096 (downtown), sandbox | PASS: worst single frame 9.8 ms over the five areas (14.9 ms in the hall after its rebuild), no stalls, sandbox. The work moved behind the loading screen: 2 to 13 s there in software, UNVERIFIED on the owner's card |
 | Video memory, whole process | 6.8 GB | PASS: 1.2 to 1.4 GB on the owner's card (another program was running; this counts only the game) | UNVERIFIED |
 | Textures | 2.5 GB | PASS: 154 to 205 MB, growing with each level | PASS: 227 MB office (47 MB more than before: sharper murals, and all of it loaded up front), 69 garage, 49 downtown |
 | Pictures left behind per lap of the levels | 0 | **FAIL**: 25 more every time the garage loads | PASS: none over three laps (`tools/level-memory.mjs`) |
@@ -45,31 +45,31 @@ Exposure, golden views (share of the picture burned out / crushed to black):
 
 | View | Before | After |
 |---|---|---|
-| atrium-1-ramps | 0.04% / 0.05% | 0.04% / 0.03% |
-| atrium-2-to-sun | 0.07% / 0.03% | 0.07% / 0.02% |
-| atrium-3-table | 0.12% / 0.11% | 0.19% / 0.06% |
-| atrium-4-under-deck | 0.15% / 0.01% | 0.02% / 0.08% |
-| pool-1-deck | 0.95% / 0% | 0.77% / 0% |
-| pool-2-to-glass | 0.25% / 0.02% | 0.17% / 0.02% |
+| atrium-1-ramps | 0.04% / 0.05% | 0.05% / 0.02% |
+| atrium-2-to-sun | 0.07% / 0.03% | 0.12% / 0% |
+| atrium-3-table | 0.12% / 0.11% | 0.11% / 0.04% |
+| atrium-4-under-deck | 0.15% / 0.01% | 0.08% / 0.01% |
+| pool-1-deck | 0.95% / 0% | 0.47% / 0% |
+| pool-2-to-glass | 0.25% / 0.02% | 0.12% / 0.02% |
 | pool-3-corridor | 0.09% / 0.03% | 0.07% / 0.04% |
-| server-1-aisle | 0.2% / 0% | 0.18% / 0% |
+| server-1-aisle | 0.2% / 0% | 0.1% / 0% |
 | server-2-outer | 0.05% / 0% | 0% / 0% |
-| server-3-door | 0.18% / 0% | 0.19% / 0% |
-| garage-1-spawn | 0.33% / 0.7% | 0.23% / 0.05% |
+| server-3-door | 0.18% / 0% | 0.02% / 0% |
+| garage-1-spawn | 0.33% / 0.7% | 0.22% / 0.05% |
 | garage-2-back | 0.03% / 0.47% | 0.04% / 0% |
 | downtown-1-spawn | 1.36% / 0% | 1.01% / 0.01% |
-| downtown-2-back | 0.01% / 0% | 0% / 0.01% |
+| downtown-2-back | 0.01% / 0% | 0% / 0% |
 
 Stability (pixels that swing by 24 of 255 while the lens drifts one pixel):
 
 | View | Before | After |
 |---|---|---|
-| atrium-1 | 10.78% | 11.19% |
-| atrium-2 | 11.92% | 10.43% |
-| pool-1 | 9.78% | 10.36% |
-| server-1 | 5.96% | 5.07% |
-| garage-1 | 7.05% | 2.52% |
-| downtown-1 | 7.26% | 4.95% |
+| atrium-1 | 10.78% | 11.11% |
+| atrium-2 | 11.92% | 9.05% |
+| pool-1 | 9.78% | 9.37% |
+| server-1 | 5.96% | 5.15% |
+| garage-1 | 7.05% | 2.2% |
+| downtown-1 | 7.26% | 4.99% |
 
 ## Issues, ranked
 
@@ -104,16 +104,23 @@ Severity includes the rubric's step up for main routes, starting areas and hero 
 | 3 | Fixed | Smaller flare, the lamp behind the chair and a quarter as bright |
 | 4 | Fixed | New concrete and paving, with wear over metres so it does not repeat; asphalt only where there is a road |
 | 5 | Fixed | Sky light brought down to a believable blue; the open-air levels have their own grade |
-| 6 | Mostly fixed | Nothing painted reflects over 70%; ramp decks are bare ply; the garage's key light halved. The coffee table view got slightly worse (0.12% to 0.19%): lamps, not paint |
+| 6 | Fixed | Nothing painted reflects over 70%; ramp decks are bare ply; pool tiles less glossy; the garage's key light halved. Pool 0.95% to 0.47% burned out, coffee table 0.12% to 0.11%. The view into the sun went from 0.07% to 0.12%: that is the sun |
 | 7 | Fixed | Towers differ in bay, storey, material and colour |
 | 8 | Fixed | Murals at 200 to 240 px/m |
 | 9 | Fixed | Plank ceilings in both wings, tiles under the balcony, limewashed garage slab |
 | 10 | Fixed | `LevelCleaner.ts` frees what the last level painted once the next is standing |
 | 11 | Fixed | Smooth jambs |
-| 12 | Partly | Garage and downtown down by a third to two thirds. The office did not move: its carpet and stone are the cause |
+| 12 | Partly | Garage and downtown down by a third to two thirds. The hall barely moved (10.8% to 11.1% in one view, 11.9% to 9.1% in the other): carpet pile and stone chips |
+
+## Changed since, while working on the THPS comparison
+
+The hall's carpet (a share price in one-metre squares), a lower and stronger sun through its windows, lights in the ceiling under the
+balcony. The numbers above are from the build with all of it.
 
 ## Found while fixing, for the next pass
 
 | # | Sev | Issue |
 |---|---|---|
 | 18 | S1 | **Story levels 3 to 9 are placeholders**: a grid of handrails on a flat floor with plain boxes. Better light does not hide it. Content work, so it waits for the owner's word |
+| 19 | S2 | The rider is flat-shaded blocks and is in every picture. Both judges of visuals in round three put him first |
+| 20 | S3 | Cars in the garage are plain wedges with painted windows |

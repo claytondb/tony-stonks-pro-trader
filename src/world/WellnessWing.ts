@@ -129,7 +129,7 @@ export function buildWellnessWing(): WellnessWing {
   const rails: { start: THREE.Vector3; end: THREE.Vector3 }[] = [];
 
   // UVs: the bowl's run one unit per 2 m (8 tiles, 250 mm each), the deck's one per 2 m, the walls' in metres.
-  const poolTileMat = glazedTile({ tile: 0x3f93c0, grout: 0xa9c0c9, n: 8, gloss: 0.42, crazed: 0.5, seed: 9 });
+  const poolTileMat = glazedTile({ tile: 0x3688b6, grout: 0x8fabb6, n: 8, gloss: 0.6, crazed: 0.5, seed: 9 });
   const floorTileMat = glazedTile({ tile: 0x2f7aa6, grout: 0xa9c0c9, n: 12, stripe: 0x123a6b, gloss: 0.42, crazed: 0.5, seed: 13 });
   const deckTileMat = glazedTile({ tile: 0x8b8578, grout: 0x5f5a50, n: 4, joint: 0.022, gloss: 0.50, vary: 0.07, relief: 0.7, color: 0xa8a49a, seed: 17 });
   makeReflective(deckTileMat, { strength: 1, ripple: 0.04, blur: 4.8, puddles: 1 });
