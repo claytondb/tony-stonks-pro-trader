@@ -20,9 +20,11 @@
  */
 
 import * as THREE from 'three';
+import { RiderBody, type RiderMood } from './RiderBody';
+import { loadSculpture, type Sculpture } from './Sculpture';
 import { loadSettings, PlayerSkin } from '../ui/GameStateManager';
 import {
-  StonksCharacter, STANDING_DROP,
+  StonksCharacter, STANDING_DROP, RIDER_LOOKS,
   type CharacterMotion, type CharacterPose, type CharacterSkin,
 } from './StonksCharacter';
 
@@ -67,6 +69,8 @@ const STANDING_OFFSET = new THREE.Vector3(0, -0.700 - STANDING_DROP, -1.05);
 
 export class PlayerModel {
   private character: StonksCharacter | null = null;
+  /** The sculpted figure over that rig. Null only if its file could not be read; the block figure is drawn then. */
+  private body: RiderBody | null = null; private shape: Sculpture | null = null;
   private currentAnimation: AnimationName | null = null;
   private currentSkin: PlayerSkin = 'tony_stonks';
 
@@ -94,18 +98,20 @@ export class PlayerModel {
 
   async load(): Promise<THREE.Group> {
     const settings = loadSettings();
-    this.currentSkin = settings.playerSkin;
+    this.currentSkin = settings.playerSkin; this.shape = await loadSculpture('rider');
     return this.build(this.currentSkin);
   }
 
   async changeSkin(skin: PlayerSkin): Promise<void> {
     if (skin === this.currentSkin && this.character) return;
+    // The sculpted riders share one skeleton: the joints, and whoever is posing them, carry on, and he changes his clothes.
+    if (this.body && this.shape && this.character) { this.currentSkin = skin; this.body.dispose(); this.dress(); return; }
 
     const parent = this.character?.root.parent ?? null;
     const pose = this.character?.getPose() ?? 'sit';
     if (this.character && parent) parent.remove(this.character.root);
     this.character?.dispose();
-    this.character = null;
+    this.character = null; this.body?.dispose(); this.body = null;
 
     this.currentSkin = skin;
     const root = this.build(skin);
@@ -118,8 +124,17 @@ export class PlayerModel {
     this.character = new StonksCharacter(skin as CharacterSkin);
     this.character.setPose(this.mounted ? 'sit' : 'stand');
     this.applyLocal();
+    if (this.shape) {
+      this.dress();
+      // The blocks stay on the joints, unseen: the animator measures feet and facing from them.
+      this.character.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.visible = false; });
+    }
     return this.character.root;
   }
+  private dress(): void { const look = RIDER_LOOKS[this.currentSkin as CharacterSkin] ?? RIDER_LOOKS.tony_stonks; this.body = new RiderBody(this.shape!, this.character!.root, look.paint, look.rim); }
+  getBody(): RiderBody | null { return this.body; }
+  /** What he is up to, for his hands, face and clothes. Call once a step, after the joints are posed. */
+  feel(dt: number, mood: RiderMood): void { this.body?.update(dt, mood); }
 
   // -------------------------------------------------------------------------
   // Pose control
@@ -280,6 +295,7 @@ export class PlayerModel {
   }
 
   dispose(): void {
+    this.body?.dispose(); this.body = null;
     this.character?.dispose();
     this.character = null;
   }

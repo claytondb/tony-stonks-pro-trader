@@ -14,7 +14,7 @@ for (const skin of ['tony_stonks', 'stonks_guy']) {
       const batch = s.children.filter((o) => /rig|rider|batch/i.test(o.name)); batch.forEach((b) => b.traverse((o) => keep.add(o)));
       s.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && !keep.has(o)) o.visible = false; });
       s.fog = null; s.background = null; const p = g.chair.position; c.fov = 24; c.aspect = 708 / 1116; c.near = 0.1; c.position.set(p.x - 2.0, p.y + 0.75, p.z + 3.4); c.lookAt(p.x, p.y + 0.12, p.z); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
-      g.renderer.setRenderTarget(null); g.renderer.setClearColor(bg, 1); g.renderer.toneMapping = 4; g.renderer.toneMappingExposure = 1.0; g.renderer.clear(); g.renderer.render(s, c); }, bg);
+      g.renderer.setRenderTarget(null); g.renderer.setClearColor(bg, 1); g.renderer.toneMapping = 4; g.renderer.toneMappingExposure = 1.4; g.renderer.clear(); g.renderer.render(s, c); }, bg);
     await page.screenshot({ path: `/tmp/rider-${k}.png` });
   }
   execFileSync('python3', ['-c', `

@@ -63,3 +63,4 @@ desktop/node_modules/
 desktop/out/
 desktop/.stage/
 desktop/game/
+__pycache__/

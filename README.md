@@ -119,6 +119,7 @@ MIT
 ## Light, pictures and checks
 
 - **Changed a level's walls, colours or lamps?** Its bounced light is baked: `npm run build && node tools/bake-light.mjs --only ch1_office`, then build again. Without it the room is lit as it used to be.
+- The rider, his chair and the guards are sculpted in Python as distance fields: `tools/sculpt/tony.py`, `chair.py`, `guard.py` write `public/rig/*.bin` (needs `pip install bpy scikit-image`; Blender only thins the meshes out). Shapes are in `head.py` and `body.py`, joints and weights in `rig.py`; the game does the same sums in `RiderBody.ts` and `GuardBody.ts`. Colours are in the game (`RIDER_LOOKS`, `SCULPTED`, `GuardBody.PAINT`). Look at him with `node tools/rider-shots.mjs --out DIR`; the title picture is `tools/sculpt/hero.py`.
 - Menu and loading pictures: `node tools/level-cards.mjs`, `node tools/rider-cards.mjs`.
 - `npm run check` plays the game ten ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves.
 - How it should look, and what is left to do: `VISUAL_REALISM_RUBRIC.md`, `VISUAL_AUDIT_BACKLOG.md`. Same views every time: `node tools/golden.mjs --out DIR`. Timings on a real card: `tools/visual-audit.mjs`, or `tools/quiet-audit.mjs` on a machine that is busy with other things.

@@ -27,7 +27,7 @@ const CSS = `<style>
   .fe-keys { position:absolute; left:calc(var(--u)*9.4); right:calc(var(--u)*3); bottom:calc(var(--u)*2); display:flex; gap:calc(var(--u)*2.4); align-items:center; color:rgba(255,255,255,.8); font-size:calc(var(--u)*1.4); }
   .fe-keys kbd { font:700 calc(var(--u)*1.2)/1 'Kanit',sans-serif; color:#10151d; background:#fff; border-radius:calc(var(--u)*.3); padding:calc(var(--u)*.32) calc(var(--u)*.65); margin-right:calc(var(--u)*.6); }
   .fe-keys button { all:unset; cursor:pointer; }  .fe-keys i { margin-left:auto; font-style:normal; opacity:.75; text-shadow:0 1px 4px rgba(0,0,0,.9); }
-  .fe-hero { position:absolute; right:3vw; bottom:12vh; height:66vh; max-width:52vw; object-fit:contain; filter:drop-shadow(0 calc(var(--u)*1.2) calc(var(--u)*2) rgba(0,0,0,.5)); animation:feBob 5.5s ease-in-out infinite; }
+  .fe-hero { position:absolute; right:5vw; bottom:9vh; height:80vh; max-width:52vw; object-fit:contain; filter:drop-shadow(0 calc(var(--u)*1.2) calc(var(--u)*2) rgba(0,0,0,.5)); animation:feBob 5.5s ease-in-out infinite; }
   @keyframes feBob { 50% { transform:translateY(-1.4vh) rotate(.8deg); } }
   .fe-logo { width:min(34vw, calc(var(--u)*30)); margin:0 0 calc(var(--u)*3) calc(var(--u)*-1); filter:drop-shadow(0 calc(var(--u)*.4) calc(var(--u)*.8) rgba(0,0,0,.6)); }
   .fe-card { position:absolute; right:4vw; top:calc(var(--u)*5); bottom:calc(var(--u)*6); width:min(44vw, calc(var(--u)*62)); display:flex; flex-direction:column; justify-content:center; gap:calc(var(--u)*1.6); }
@@ -53,7 +53,7 @@ const frame = (body: string, back = 'Back') => `${CSS}<div class="fe"><div class
 
 export function titleMarkup(): string {
   return `${CSS}<div class="fe"><div class="fe-title">
-    <img id="tony-float" src="./ui/tony1.png" alt="Tony riding his office chair" style="max-width:74%;max-height:50vh;object-fit:contain;animation:feBob 5.5s ease-in-out infinite;filter:drop-shadow(0 1.6vh 2.4vh rgba(0,0,0,.45))">
+    <img id="tony-float" src="./ui/tony2.png" alt="Tony riding his office chair" style="max-width:74%;max-height:56vh;object-fit:contain;animation:feBob 5.5s ease-in-out infinite;filter:drop-shadow(0 1.6vh 2.4vh rgba(0,0,0,.45))">
     <div id="logo-container" style="position:relative;margin-top:-9vh;z-index:2">
       <img id="logotype" src="./ui/logotype.png" alt="Tony Stonks Pro Trader" style="max-width:88vw;max-height:31vh;object-fit:contain">
       ${['r', 'b'].map((k) => `<img id="logotype-glitch-${k}" src="./ui/logotype.png" alt="" style="position:absolute;inset:0;max-width:88vw;max-height:31vh;object-fit:contain;opacity:0;pointer-events:none">`).join('')}
@@ -63,7 +63,7 @@ export function titleMarkup(): string {
 
 export interface MenuItem { label: string; action: string; note: string }
 export function menuMarkup(items: MenuItem[]): string {
-  return frame(`<img class="fe-hero" src="./ui/tony1.png" alt="">
+  return frame(`<img class="fe-hero" src="./ui/tony2.png" alt="">
     <div class="fe-main"><img class="fe-logo" src="./ui/logotype.png" alt="Tony Stonks Pro Trader">
       <div class="fe-list">${items.map((m, i) => `<button class="fe-row" data-action="${m.action}" data-note="${esc(m.note)}" ${i === 0 ? 'data-primary' : ''}>${esc(m.label)}</button>`).join('')}</div>
       <div class="fe-note" aria-live="polite">${esc(items[0]?.note ?? '')}</div></div>`, '');
@@ -86,7 +86,7 @@ export function levelsMarkup(levels: LevelCard[]): string {
 export interface StoryRow { id: string; order: number; name: string; about: string; open: boolean; done: boolean; best: number }
 export function storyMarkup(chapters: { name: string; rows: StoryRow[] }[], stonks: number): string {
   const first = chapters.flatMap((c) => c.rows).filter((r) => r.open).pop()?.id;
-  return frame(`<img class="fe-hero" src="./ui/tony1.png" alt=""><div class="fe-main"><h1><small>${stonks.toLocaleString('en-US')} stonks earned</small>Story</h1>
+  return frame(`<img class="fe-hero" src="./ui/tony2.png" alt=""><div class="fe-main"><h1><small>${stonks.toLocaleString('en-US')} stonks earned</small>Story</h1>
     <div class="fe-list">${chapters.map((c) => `<div class="fe-chapter">${esc(c.name)}</div>${c.rows.map((r) => `<button class="fe-row small" data-id="${r.id}" ${r.open ? '' : 'disabled'} ${r.id === first ? 'data-primary' : ''}>${r.order}. ${esc(r.open ? r.name : 'Locked')}<em>${esc(!r.open ? 'Finish the level before it' : r.done ? `Done. Best $${r.best.toLocaleString('en-US')}` : r.about)}</em></button>`).join('')}`).join('')}</div></div>`);
 }
 
@@ -101,7 +101,7 @@ export function loadingMarkup(id: string, name: string): string {
 }
 
 export function creditsMarkup(): string {
-  return frame(`<img class="fe-hero" src="./ui/tony1.png" alt=""><div class="fe-main"><h1><small>Tony Stonks Pro Trader</small>Credits</h1><div class="fe-credits">
+  return frame(`<img class="fe-hero" src="./ui/tony2.png" alt=""><div class="fe-main"><h1><small>Tony Stonks Pro Trader</small>Credits</h1><div class="fe-credits">
     <p><b>Diamond Hands Studios</b><br>Design, art direction and too many hours on an office chair.</p>
     <p><b>Built with</b><br>three.js, Rapier, Howler.js, Vite and Electron.<br>Lettering in Kanit, by Cadson Demak, under the SIL Open Font License.</p>
     <p>No chairs were returned to the supply cupboard.</p></div></div>`);

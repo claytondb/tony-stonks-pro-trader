@@ -145,5 +145,5 @@ balcony. The numbers above are from the build with all of it.
 | # | Sev | Issue |
 |---|---|---|
 | 18 | S1 | **Story levels 3 to 9 are placeholders**: a grid of handrails on a flat floor with plain boxes. Better light does not hide it. Content work, so it waits for the owner's word |
-| 19 | S2 | The rider is flat-shaded blocks and is in every picture. Both judges of visuals in round three put him first |
+| 19 | S2 | ~~The rider is flat-shaded blocks and is in every picture.~~ Fixed 2026-12-28: he, his chair and the guards are sculpted figures (`tools/sculpt`), 46,000 triangles, 25,000 and 31,000, in four, three and three draws. Cloth folds, hands that grip and let go, a face that reacts, tie and shirt tail that swing |
 | 20 | S3 | Cars in the garage are plain wedges with painted windows |

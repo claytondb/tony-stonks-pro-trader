@@ -190,6 +190,13 @@ const SKINS: Record<CharacterSkin, SkinSpec> = {
   },
 };
 
+/** What colour each part of the sculpted figure is (see RiderBody and tools/sculpt/tony.py). */
+const COMMON = { button: 0xb8b2a4, belt: 0x3a2416, metal: 0xc8b070, shoe: 0x241d1c, lace: 0x0c0c0e, sole: 0xc4beb0, strap: 0x1a1a1c, dial: 0xc4cad0, badge: 0xd4d8dc, badgeBlue: 0x1f5fa8, white: 0xcfcac0, pupil: 0x050505, mouth: 0x3a1210, teeth: 0xf0ece0, ink: 0x303030 };
+export const RIDER_LOOKS: Record<CharacterSkin, { rim: number; paint: Record<string, number> }> = {
+  tony_stonks: { rim: 0xdbe6f7, paint: { ...COMMON, skin: 0xb07c54, lip: 0x955242, stubble: 0x7c5e48, blush: 0xaa6242, nail: 0xc09470, shirt: 0xc6c2b8, collar: 0xccc8be, trousers: 0x2a2d36, tie: 0xc4202c, tieDark: 0x7a1018, hair: 0x35231a, hairLight: 0x553a26, brow: 0x281910, iris: 0x5a3a1c } },
+  stonks_guy: { rim: 0xe8dcc4, paint: { ...COMMON, skin: 0xb47c4c, lip: 0x96543c, stubble: 0x767068, blush: 0xb4603c, nail: 0xc89868, shirt: 0xa6bad2, collar: 0xc8ccd2, trousers: 0x2c2a2e, tie: 0xdc9c26, tieDark: 0x8a5a10, hair: 0x6a6c72, hairLight: 0x9a9ca2, brow: 0x54565c, iris: 0x3c5a6c } },
+};
+
 interface Mats {
   shirt: THREE.MeshStandardMaterial;
   skin: THREE.MeshStandardMaterial;

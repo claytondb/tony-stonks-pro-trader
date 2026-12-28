@@ -1301,6 +1301,11 @@ export class TrickAnimator {
   private modelScale = 1;
   private hipHeight = 0.95;
   /** Hips above the model's own origin, metres. */
+  /** For each hand, how much of it is on the backrest's rail, and how much is holding another part of the chair. */
+  get hands(): { rail: [number, number]; held: [number, number] } {
+    const r = this.reach, held = (i: number) => (r && (r.both || r.hand === i) ? Math.min(1, r.k) : 0), a = held(0), b = held(1);
+    return { rail: [Math.max(0, Math.min(1, this.gripK[0])) * (1 - a), Math.max(0, Math.min(1, this.gripK[1])) * (1 - b)], held: [a, b] };
+  }
   get riderHipHeight(): number { return this.hipHeight; }
 
   /**

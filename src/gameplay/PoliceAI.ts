@@ -48,6 +48,8 @@ import { addSubsurface } from '../materials/Subsurface';
 import { addNearFade, addReveal } from '../materials/MaterialPatch';
 import { MaterialLibrary, type MaterialId } from '../materials/MaterialLibrary';
 import { batchRig, type RigBatch } from '../rendering/RigBatch';
+import { loadSculpture, type Sculpture } from '../player/Sculpture';
+import { GuardBody } from './GuardBody';
 import {
   PartBuilder, applyRimLight, chamferBox, shear, taper, type Placement,
 } from '../player/LowPolyKit';
@@ -206,12 +208,13 @@ function approach(dt: number, rate: number): number {
 // Officer proportions (metres, root on the floor, facing +Z)
 // ---------------------------------------------------------------------------
 
-const HIP_Y = 0.86;
-const HIP_X = 0.115;
-const THIGH = 0.44;
-const NECK_Y = 0.50;       // above the waist pivot
-const SHOULDER_Y = 0.42;   // above the waist pivot
-const SHOULDER_X = 0.215;
+// tools/sculpt/guard.py is sculpted to these: change them there and here together.
+const HIP_Y = 0.80;
+const HIP_X = 0.118;
+const THIGH = 0.38;
+const NECK_Y = 0.56;       // above the waist pivot
+const SHOULDER_Y = 0.47;   // above the waist pivot
+const SHOULDER_X = 0.228;
 const UPPER_ARM = 0.26;
 
 // ---------------------------------------------------------------------------
@@ -414,6 +417,10 @@ interface Rig {
   triangles: number;
 }
 
+let GUARD: Sculpture | null = null;
+/** Before the first guard is posted. */
+export async function readyGuards(): Promise<void> { GUARD ??= await loadSculpture('guard'); }
+
 function buildRig(M: OfficerMats): Rig {
   const root = new THREE.Group();
   root.name = 'officerRig';
@@ -489,6 +496,7 @@ interface Officer {
   group: THREE.Group;
   rig: Rig;
   batch: RigBatch;
+  body: GuardBody | null;
 
   state: OfficerState;
   stateTime: number;
@@ -806,7 +814,9 @@ export class PoliceSquad {
     group.name = `police_${id}`;
 
     const rig = buildRig(M);
-    const batch = batchRig(rig.root, { bounds: OFFICER_BOUNDS });
+    // The sculpted man if his file is here (Game fetches it before the first level), otherwise the blocks.
+    const body = GUARD ? new GuardBody(GUARD, rig, OFFICER_BOUNDS) : null; if (body) rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.visible = false; });
+    const batch: RigBatch = body ?? batchRig(rig.root, { bounds: OFFICER_BOUNDS });
     group.add(rig.root, batch.root);
 
     const pos = config.position.clone();
@@ -823,7 +833,7 @@ export class PoliceSquad {
       id, cfg,
       spawnPos: pos.clone(),
       spawnYaw: yaw,
-      group, rig, batch,
+      group, rig, batch, body,
       state: 'patrol',
       stateTime: 0,
       pos,
@@ -1589,7 +1599,7 @@ export class PoliceSquad {
   // -------------------------------------------------------------------------
 
   private pose(o: Officer, dt: number): void {
-    const R = o.rig;
+    const R = o.rig; o.body?.posed();
     const chasing = o.state === 'chasing' || o.state === 'alert';
     const run = clamp(o.speedNow / Math.max(1, o.cfg.runSpeed), 0, 1);
 

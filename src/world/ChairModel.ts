@@ -41,6 +41,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MaterialLibrary, type MaterialId, type MaterialOptions } from '../materials/MaterialLibrary';
 import { applyRimLight } from '../player/LowPolyKit';
+import { sculptureGeometry, type Sculpture } from '../player/Sculpture';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -1039,6 +1040,26 @@ export function buildOfficeChair(opts?: ChairOptions): ChairParts {
     casters: baseBuilt.casters,
     wheelContactPoints: baseBuilt.contacts,
   };
+}
+
+const SCULPTED = { cloth: 0x4a4d57, pipe: 0x1c1e26, plastic: 0x26282e, dark: 0x16171b, chrome: 0xc4c8ce, tyre: 0x1a1a1c, hub: 0x8a8e96, cream: 0xd6d0be, green: 0x23964e, tape: 0x8c929a, pad: 0x202126 };
+/**
+ * Swap the tier 1 chair's blocks for the sculpted one (tools/sculpt/chair.py), joint by joint. Same joints, same measurements:
+ * whatever turns, tilts or is held goes on being turned, tilted and held.
+ */
+export function dressChair(parts: ChairParts, shape: Sculpture): void {
+  const mats: Record<string, THREE.MeshStandardMaterial> = {
+    cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0 }), metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 1 }),
+  };
+  for (const k in mats) { mats[k].name = `chair_${k}`; applyRimLight(mats[k], { color: 0xd6e2f4, power: 3.0, strength: k === 'cloth' ? 0.14 : 0.10 }); }
+  const joints: Record<string, THREE.Object3D[]> = { base: [parts.base], fork: parts.casters, wheel: parts.casters.map((c) => c.userData.wheels as THREE.Object3D), column: [parts.column], seat: [parts.seat], back: [parts.back] };
+  let tris = 0;
+  for (const at of Object.values(joints).flat()) for (const o of [...at.children]) if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).geometry.dispose(); o.removeFromParent(); }
+  for (const g of shape.head.groups) {
+    const geo = sculptureGeometry(shape, g, SCULPTED, 0.5, false);
+    for (const at of joints[g.joint ?? ''] ?? []) { const mesh = new THREE.Mesh(geo, mats[g.surf]); mesh.name = `${at.name}_${g.surf}`; mesh.castShadow = mesh.receiveShadow = true; at.add(mesh); tris += g.ni / 3; }
+  }
+  parts.root.userData.triangles = tris;
 }
 
 // ---------------------------------------------------------------------------

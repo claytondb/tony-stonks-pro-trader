@@ -21,7 +21,7 @@ import { BalanceSystem, type BalanceState } from '../gameplay/BalanceSystem';
 import { GoalTracker, defaultGoalSetFor, matchGap, type GoalProgress } from '../gameplay/GoalSystem';
 import { TrickAnimator } from '../gameplay/TrickAnimator';
 import { DestructibleManager, scatterDestructibles, type DestructibleDef, type SmashEvent } from '../gameplay/Destructibles';
-import { PoliceSquad, type SquadEvent } from '../gameplay/PoliceAI';
+import { readyGuards, PoliceSquad, type SquadEvent } from '../gameplay/PoliceAI';
 import { PaperStorm } from '../vfx/PaperStorm';
 import { HUD, minimapFootprints } from '../ui/HUD';
 import { warmDisplay } from '../ui/WarmDisplay';
@@ -52,7 +52,8 @@ import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
 import { buildOfficeInterior, disposeOfficeInterior, officeMoverY, type OfficeInterior, type OfficeMover } from '../world/OfficeLevel';
 import { batchStaticLevelObjects, makeFilingCabinet, makeGrindRail, makeKickerRamp, makePrinter, makeTrashCan, makeWaterCooler } from '../world/OfficeProps';
-import { buildOfficeChair, spinCasters, type ChairParts } from '../world/ChairModel';
+import { dressChair, buildOfficeChair, spinCasters, type ChairParts } from '../world/ChairModel';
+import { loadSculpture } from '../player/Sculpture';
 import { storyProgress, getStoryLevelById, StoryLevelData, StoryCheckpoint } from '../story';
 import { ChaseMechanic, ChaseState } from '../story/ChaseMechanic';
 import { ChaseHUD } from '../ui/ChaseHUD';
@@ -1555,7 +1556,7 @@ export class Game {
     // faceted low-poly built from MaterialLibrary surfaces and is authored in
     // real-world metres with its caster contact points at y = 0.
     try {
-      const parts = buildOfficeChair({ tier: 1, seed: 4 });
+      const parts = buildOfficeChair({ tier: 1, seed: 4 }), shape = await loadSculpture('chair'); await readyGuards(); if (shape) dressChair(parts, shape);
       // Rapier chair capsule (halfHeight 0.3 + radius 0.4) centres the body 0.7
       // above the contact patch, so drop the chair root by that much.
       this.chairParts = parts;
@@ -1616,6 +1617,7 @@ export class Game {
   private batchHero(): void {
     for (const b of this.heroBatches) b.dispose();
     this.heroBatches = [];
+    const body = this.playerModel?.getBody(); if (body) this.chairTilt.add(body.root);      // beside the rig, like the batches
     for (const src of [this.chairParts?.root, this.playerModel?.getModel()]) {
       if (!src) continue;
       const b = batchRig(src);
@@ -2307,6 +2309,7 @@ export class Game {
     console.log(`Changing player skin to: ${skin}`);
     await this.playerModel.changeSkin(skin);
     this.batchHero();
+    if (this.trickAnimator && this.playerModel.getBody()) return;      // same joints, still being posed
     
     // Reset animation state
     this.animState = 'standing';
@@ -4993,6 +4996,7 @@ export class Game {
         this.stunts.step += (Math.max(0, Math.min(0.7, under ? under.point.y - (p.y - 0.7) : 0)) - this.stunts.step) * (1 - Math.exp(-14 * dt));
       }
       this.stunts?.after(dt, this.playerModel.getModel(), this.trickAnimator.riderHipHeight, this.trickAnimator.weight, this.playerState.isGrounded);
+      this.playerModel.feel(dt, { ...this.trickAnimator.hands, speed, turn: intent.turn, airTime: this.playerState.airTime / 1000, airborne: this.playerState.isAirborne, grinding: this.playerState.isGrinding, bailing: this.bailRecovery > 0, crouch: intent.ollieHeld && this.playerState.isGrounded ? 0.45 + 0.4 * intent.ollieCharge : 0 });
       return;
     }
 
