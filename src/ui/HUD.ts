@@ -1568,6 +1568,7 @@ export class HUD {
     else if (mode === 'wall') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to WALLRIDE`;
     else if (mode === 'out') this.grindPrompt.innerHTML = `Press ${key(glyph)} to ride out over the edge`;
     else if (mode === 'revert') this.grindPrompt.innerHTML = `Press ${key(glyph)} to REVERT and keep the line`;
+    this.grindPrompt.style.bottom = `calc(var(--u,10px)*${mode === 'out' || mode === 'revert' ? 9.5 : 2.2})`;      // these two come up while the line is being written below
     this.grindPrompt.style.opacity = mode === 'none' ? '0' : '1';
   }
 

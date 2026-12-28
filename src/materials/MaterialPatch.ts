@@ -83,7 +83,7 @@ export function addReveal(mat: THREE.Material, radius = 0.85): void {
 		float along = dot( pv, hv ) / max( dot( hv, hv ), 0.01 );
 		if ( along > 0.0 && along < 0.94 ) {
 			float r = ${radius.toFixed(2)} * along, off = length( pv - hv * along );
-			float keep = max( smoothstep( r * 0.8, r * 1.35, off ), max( 0.12, smoothstep( 0.86, 0.94, along ) ) );
+			float keep = max( smoothstep( r * 0.95, r * 1.15, off ), smoothstep( 0.86, 0.94, along ) );      // a clean cut-out: a soft one was a cloud of dots
 			if ( fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) > keep ) discard;
 		}
 	}`);

@@ -23,7 +23,7 @@ const FLIPS: Record<string, Turns> = {
 /** Degrees the pair tip while a grab is held (nose up, lean, twist), and how far he lets the chair hang away, metres. */
 const GRABS: Record<string, [number, number, number, number]> = {
   // Twisted side-on to the camera behind him, or the chair hides the hand that has hold of it.
-  indy: [-10, 24, 40, 0], melon: [-10, -24, -40, 0], nosegrab: [26, 0, 34, 0], tailgrab: [-32, 0, -34, 0],
+  indy: [-14, 38, 42, 0.1], melon: [-14, -38, -42, 0.1], nosegrab: [34, 10, 36, 0.06], tailgrab: [-40, -10, -36, 0.06],
   coffee_mug: [-14, -18, 24, 0], madonna: [-8, 34, -28, 0.10], benihana: [-26, -30, 0, 0.30], airwalk: [16, 22, 34, 0.26],
   keyboard_clutch: [-24, -34, -20, 0], monitor_hug: [-20, 38, 22, 0], golden_parachute: [-40, 0, 0, 0.34], pink_slip: [20, -40, 30, 0.2],
 };
@@ -101,7 +101,7 @@ export class ChairStunts {
     if (rider) rider.position.y += apart * 0.62;
 
     if (grounded && !this.down && !this.flip && weight > 0) {
-      const sink = 0.24 * Math.min(1.1, weight);
+      const sink = 0.30 * Math.min(1.1, weight);
       this.pivot.scale.y = 1 - sink; this.pivot.position.y -= FOOT * sink;   // the casters stay where they are
       if (rider) rider.position.y -= SEAT * sink;
     }

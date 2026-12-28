@@ -427,7 +427,7 @@ export class Game {
   private wallTime = 0;
   private wallCooldown = 0;
   private manualTurn = 0;
-  private revertsTold = 0;
+  private revertsTold = 0; private revertDone = false;
   private wallRoll = 0;                          // visual lean off the wall (rad, on chairTilt.z)
   private wallRollTarget = 0;
   private wallPromptShown = false;
@@ -1093,7 +1093,7 @@ export class Game {
     // Paper explodes out of the rider on a wipeout — cheap, readable, and it is the game's
     // own visual language for losing money.
     const pos = this.chair?.position;
-    if (pos && this.paperStorm) this.paperStorm.burst(pos.clone().setY(pos.y + 0.6), 26, 6.5);
+    if (pos && this.paperStorm) this.paperStorm.burst(pos.clone().setY(pos.y + 0.6), 15, 6.5);      // enough to say money lost, not so many that nobody sees him fall
     // Red, downward, floor-slapping: the visual grammar of losing the position.
     if (pos) this.landingParticles?.bailFlash(pos);
 
@@ -4295,14 +4295,16 @@ export class Game {
 
       this.wallRoll += (this.wallRollTarget - this.wallRoll) * (1 - Math.exp(-14 * dt));
       const tilt = this.stunts?.tilt;
-      this.chairTilt.rotation.x = pitchRad + this.ridePitch + (tilt?.x ?? 0);
+      this.chairTilt.rotation.x = -pitchRad + this.ridePitch + (tilt?.x ?? 0);      // BalanceSystem counts nose up as positive; +X tips the nose down. A manual leaned forward until this minus went in.
       this.landSwivel *= Math.exp(-9 * dt); if (Math.abs(this.landSwivel) < 0.004) this.landSwivel = 0;
       // A manual is turned a little side-on: from straight behind, a chair tipped back looks like a chair.
       this.manualTurn += ((this.playerState.isManualing ? 0.42 : 0) - this.manualTurn) * (1 - Math.exp(-9 * dt));
       this.chairTilt.rotation.y = (tilt?.y ?? 0) + this.landSwivel + this.manualTurn;
       this.chairTilt.rotation.z = rollRad + this.wallRoll + (tilt?.z ?? 0);
       // Tipping on a rail happens about the rail, not about his middle, or the casters swing off it.
-      this.chairTilt.position.set(0.5 * Math.sin(rollRad), 0.5 * (Math.cos(rollRad) - 1), 0);
+      // The same end to end: a manual rolls on its back casters, a nose manual on its front ones.
+      const axle = pitchRad > 0 ? -0.28 : 0.28, sp = Math.sin(-pitchRad), cp = Math.cos(pitchRad), flat = this.lipping ? 0 : 1;
+      this.chairTilt.position.set(0.5 * Math.sin(rollRad), 0.5 * (Math.cos(rollRad) - 1) + flat * (-0.5 - (-0.5 * cp - axle * sp)), flat * (axle - (-0.5 * sp + axle * cp)));
     }
 
     // ---- 9. SCORE TICK ----------------------------------------------------------------
@@ -4386,7 +4388,7 @@ export class Game {
     // Taught where it is needed: over a lip with a deck behind it, until he has done it three times.
     if (this.breakOutTold < 3 && this.vertAir && this.playerState.isAirborne && !this.lipping && this.deckBehind()) { this.hud?.setGrindPrompt('out', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('breakOut') : this.keyFor('breakOut')); this.outPrompt = true; }
     // And down the other side: this is how a ramp becomes part of a line, and nothing on screen ever said so.
-    else if (this.revertsTold < 3 && this.playerState.isGrounded && this.landedFromTransition && this.balance.revertWindowRemaining > 0.05 && this.score.isOpen && this.bailRecovery <= 0) { this.hud?.setGrindPrompt('revert', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('revert') : this.keyFor('revert')); this.outPrompt = true; }
+    else if (this.revertsTold < 3 && !this.revertDone && !this.playerState.isManualing && this.playerState.isGrounded && this.landedFromTransition && this.balance.revertWindowRemaining > 0.05 && this.score.isOpen && this.bailRecovery <= 0) { this.hud?.setGrindPrompt('revert', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('revert') : this.keyFor('revert')); this.outPrompt = true; }
     else if (this.outPrompt) { this.outPrompt = false; this.hud?.setGrindPrompt('none'); }
     this.cameraController.setVertAir(this.vertAir && this.playerState.isAirborne && !this.lipping, this.vertCoping, this.vertNormal);
     this.cameraController.setWallride(this.wallriding, this.wallN);
@@ -4517,7 +4519,7 @@ export class Game {
       const tooHigh = !!probe && probe.heightDiff <= -this.GRIND_LOCK_BELOW;
       if (this.grindCoachLeft() > 0) {
         // Riding up a ramp at its coping is not a rail to hop on.
-        const climbing = this.playerState.isGrounded && this.lastSurfaceAngle > 12;
+        const climbing = this.playerState.isGrounded && (this.lastSurfaceAngle > 6 || (!!probe && probe.heightDiff < -1.1));
         if (!this.outPrompt) this.hud?.setGrindPrompt(!probe || climbing ? 'none'
           : probe.capturable || !this.playerState.isGrounded ? 'grind'
           : tooHigh ? 'ollie' : 'grind', this.grindGlyph);
@@ -4914,7 +4916,8 @@ export class Game {
     if (intent.revertEdge) this.revertWantedAt = this.simTime;
     if (this.simTime - this.revertWantedAt < 0.2 && this.playerState.isGrounded && this.bailRecovery <= 0) {
       if (this.balance.tryRevert(this.landedFromTransition)) {
-        this.revertsTold++;
+        this.revertsTold++; this.revertDone = true;
+        this.landSwivel += Math.PI * (this.revertsTold % 2 ? 1 : -1);      // the slide itself: he comes off the ramp backwards and swings round
         this.revertWantedAt = -Infinity;
         this.score.revert();
         const def = TrickRegistry.get('manual');
@@ -5400,6 +5403,8 @@ export class Game {
       this.airAlignDegrees = 0;
       this.lastAirYaw = currentRotation;
       
+      if (this.balance.isManualing && this.simTime - this.lastGroundedTime > 0.2) this.balance.end();
+
       // Update HUD with spin counter (only show if >= 90 degrees)
       const roundedSpin = Math.floor(this.cumulativeSpinDegrees / 180) * 180;
       this.hud?.setSpinCounter(roundedSpin >= 180 ? roundedSpin : 0);
@@ -5413,8 +5418,9 @@ export class Game {
       this.lastYaw = this.lastAirYaw;
       this.takeoffPos.copy(pos);
       this.cumulativeSpinDegrees = 0;
-      // A manual cannot survive the wheels leaving the floor.
-      if (this.balance.isManualing) this.balance.end();
+      // A manual ends when he jumps or rides off something, not when the wheels skip: coming down a ramp they leave the
+      // curve for a frame or two, and every revert into a manual used to die there. See the airborne branch above.
+      if (this.balance.isManualing && vel.y > 1.5) this.balance.end();
       // Remember whether the take-off was a transition, for the revert window on landing.
       // `surfaceAngle` has already been reset to 0 by the branch above — the frame you
       // leave a lip is by definition the frame there is no surface — so the take-off has to
@@ -5576,6 +5582,7 @@ export class Game {
 
       // Tell BalanceSystem we touched down BEFORE deciding the outcome — the revert window
       // is measured from here even when the landing turns out to be a bail.
+      this.revertDone = false;
       this.balance.notifyLanded(this.landedFromTransition, Math.hypot(vel.x, vel.z));
 
       // A grab still held at touchdown is a bail. That is the whole point of holding it. So is a flip that has not come

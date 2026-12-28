@@ -2215,7 +2215,7 @@ export class TrickAnimator {
     else this.pushPhase = this.pushSm > 0.02 ? (this.pushPhase + dt / this.config.pushCycle) % 1 : 0;
 
     // Landing compression: a short squash the frame the wheels come back down.
-    if (p.grounded && !this.wasGrounded) { this.landPop = 1; this.squashVel += 20 + 14 * Math.min(1, this.flight / 0.9); }
+    if (p.grounded && !this.wasGrounded) { this.landPop = 1; this.squashVel += 25 + 16 * Math.min(1, this.flight / 0.9); }
     if (!p.grounded && this.wasGrounded) this.squashVel -= 9;
     this.wasGrounded = p.grounded;
     if (!p.grounded) this.flight = p.airTime;

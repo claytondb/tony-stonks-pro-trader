@@ -753,6 +753,21 @@ export class CameraController {
       posFollow = Math.max(posFollow, 8);
     }
 
+    // ---- 7e. never lose him: over whatever stands in the way -------------------
+    // The boom is measured from above his head, so a waist-high partition with him lying behind it counted as clear.
+    // Look for his middle instead, and go up until it can be seen: straight up, because sideways may be another wall.
+    if (this.occlusionProbe) {
+      const low = this.bailBlend > 0.3 ? -0.25 : 0.1; let up = 0;
+      for (; up < 3.2; up += 0.8) {
+        this._probeTo.copy(this.target.position); this._probeTo.y += low;
+        this._probeDir.copy(this._desiredPos).sub(this._probeTo); this._probeDir.y += up; const d = this._probeDir.length(); this._probeDir.divideScalar(Math.max(d, 1e-3));
+        const hit = this.occlusionProbe(this._probeTo, this._probeDir, d - 0.2); if (hit === null || hit < 0.2) break;
+      }
+      this.hidden = up > 0 ? this.hidden + dt : 0;
+      this.over += ((this.hidden > 0.08 ? up : 0) - this.over) * damp(this.hidden > 0 ? 9 : 1.8, dt);
+      if (this.over > 0.01) this._desiredPos.y += this.over;
+    }
+
     // ---- 8. chase ------------------------------------------------------------
     this.camera.position.lerp(this._desiredPos, damp(posFollow, dt));
     this.currentLookAt.lerp(this._desiredLookAt, damp(posFollow, dt));
@@ -869,6 +884,8 @@ export class CameraController {
    * where the lens is going and step away from whatever is within arm's reach, up to 1.1 m, gently.
    */
   private aside = 0;
+  /** Seconds he has been out of sight, and how far the lens has climbed to see him again. */
+  private hidden = 0; private over = 0;
   private stepClear(dt: number): void {
     let want = 0;
     if (this.occlusionProbe) {

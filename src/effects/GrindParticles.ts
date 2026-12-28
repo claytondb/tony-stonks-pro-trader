@@ -432,7 +432,7 @@ export class GrindParticles {
     // The light is the part bloom cannot do: it puts orange on the ledge and the carpet.
     // From a little behind and beside the caster: right under it, a third of a metre from the chair, it turned rider,
     // chair and rail into one orange shape for as long as the grind lasted.
-    this.light.intensity = e * 1.1;
+    this.light.intensity = e * 0.5;
     if (this.light.intensity > 0.001) this.light.position.copy(this.flarePos).addScaledVector(_dir, -0.55).setY(this.flarePos.y + 0.12);
   }
 

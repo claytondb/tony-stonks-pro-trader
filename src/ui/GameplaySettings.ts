@@ -51,7 +51,7 @@ const ON_OFF: [boolean, string][] = [[true, 'On'], [false, 'Off']];
 export const CONTROL_ROWS: Row[] = [
   { key: 'keys', label: 'Trick keys', note: 'Letters: Q flip, R grab, E grind, Z and C spin. Arrows: left flip, right grab, up grind, Q and E spin.', choices: [['letters', 'Letters'], ['arrows', 'Arrows']] },
   { key: 'camera', label: 'Camera distance', choices: [['near', 'Near'], ['medium', 'Medium'], ['far', 'Far']] },
-  { key: 'autoPush', label: 'Keep pushing', note: 'On: he pushes by himself, as in THPS. Off: let go of W and he rolls to a stop.', choices: ON_OFF },
+  { key: 'autoPush', label: 'Keep pushing', note: 'On: he pushes by himself. Off: let go of W and he rolls to a stop.', choices: ON_OFF },
   { key: 'invertLook', label: 'Invert camera up and down', choices: ON_OFF },
 ];
 export const ASSIST_ROWS: Row[] = [

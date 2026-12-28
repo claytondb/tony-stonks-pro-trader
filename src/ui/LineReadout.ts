@@ -12,6 +12,7 @@ const CSS = `
 .trick-line.on { opacity: 1; }
 .trick-line b { display: block; font-size: calc(var(--u) * 2.15); line-height: 1.05; font-weight: 800; color: #FFC233; font-variant-numeric: tabular-nums; }
 .trick-line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 1.4); line-height: 1.2; font-weight: 700; color: #fff; padding: calc(var(--u) * .12) calc(var(--u) * .5); }
+.trick-line em { font-style: normal; white-space: nowrap; } .trick-line span.long { font-size: calc(var(--u) * 1.15); }
 .trick-line i { font-style: normal; opacity: .6; padding: 0 .3em; }
 .trick-line.banked b { color: #45B6FF; font-size: calc(var(--u) * 2.6); }
 .trick-line.lost { transition: opacity .5s; } .trick-line.lost b, .trick-line.lost span { color: #FF4B3A; }
@@ -61,7 +62,8 @@ export class LineReadout {
     this.sig = sig; this.names.replaceChildren();
     // The last dozen: enough to read a long line back, two rows at most.
     const show = tricks.slice(-12); if (tricks.length > show.length) show.unshift('…');
-    show.forEach((t, i) => { if (i) { const dot = document.createElement('i'); dot.textContent = '•'; this.names.append(dot); } this.names.append(t); });
+    show.forEach((t, i) => { if (i) { const dot = document.createElement('i'); dot.textContent = '•'; this.names.append(dot); } const w = document.createElement('em'); w.textContent = t; this.names.append(w); });
+    this.names.classList.toggle('long', show.length > 5);
     if (this.state === 'live') { this.el.classList.remove('new'); void this.el.offsetWidth; this.el.classList.add('new'); }
   }
 }
