@@ -2,13 +2,15 @@
  * What the controls screen lists. Read out of the live tables (THPSControls, MoveList), so the screen
  * cannot say one thing while the game does another.
  */
-import { THPSControls } from '../input/THPSControls';
+import { THPSControls, type BindingProfile } from '../input/THPSControls';
 import { FLIPS, GRABS, GRINDS } from '../tricks/MoveList';
 import { TrickRegistry } from '../tricks/TrickRegistry';
 
-export function controlRows(): { action: string; keyboard: string; gamepad: string }[] {
-  const c = new THPSControls(), rows = c.getBindingHelp(), kb = (a: string) => rows.find((r) => r.action.startsWith(a))?.keyboard ?? '', gp = (a: string) => rows.find((r) => r.action.startsWith(a))?.gamepad ?? '';
-  const ollie = { k: kb('Ollie'), g: gp('Ollie') }, grind = { k: 'E', g: c.padLabel('grind') };
+export function controlRows(profile: BindingProfile = 'thps-keyboard'): { action: string; keyboard: string; gamepad: string }[] {
+  const c = new THPSControls();
+  c.setProfile(profile);
+  const rows = c.getBindingHelp(), kb = (a: string) => rows.find((r) => r.action.startsWith(a))?.keyboard ?? '', gp = (a: string) => rows.find((r) => r.action.startsWith(a))?.gamepad ?? '';
+  const ollie = { k: kb('Ollie'), g: gp('Ollie') }, grind = { k: profile === 'arrows' ? '↑' : 'E', g: c.padLabel('grind') };
   c.dispose();
   const at = rows.findIndex((r) => r.action.startsWith('Pause'));
   rows.splice(at < 0 ? rows.length : at, 0,

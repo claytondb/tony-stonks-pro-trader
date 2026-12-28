@@ -4,7 +4,9 @@
  */
 
 import { DEFAULT_GRAPHICS, type GraphicsSettings } from '../rendering/Graphics';
-import { bindGraphics, desktop, graphicsMarkup } from './GraphicsPanel';
+import { desktop } from './GraphicsPanel';
+import { DEFAULT_GAMEPLAY, type GameplaySettings } from './GameplaySettings';
+import { bindOptions, optionsMarkup } from './OptionsScreen';
 import { controlRows, trickRows } from './ControlsHelp';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
@@ -33,6 +35,7 @@ export interface GameSettings {
   musicVolume: number;
   sfxVolume: number;
   graphics: GraphicsSettings;
+  gameplay: GameplaySettings;
 }
 
 // Load settings from localStorage
@@ -62,7 +65,8 @@ function getDefaultSettings(): GameSettings {
     playerSkin: 'tony_stonks',
     musicVolume: 0.7,
     sfxVolume: 1.0,
-    graphics: { ...DEFAULT_GRAPHICS }
+    graphics: { ...DEFAULT_GRAPHICS },
+    gameplay: { ...DEFAULT_GAMEPLAY }
   };
 }
 
@@ -140,17 +144,17 @@ class PlayerPreview {
   constructor(container: HTMLElement) {
     // Create scene
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1a1a2e);
     
-    // Create camera
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-    this.camera.position.set(0, 1, 3);
-    this.camera.lookAt(0, 0.8, 0);
+    // Framed on a rider about one unit tall, head to wheels, filling the box.
+    const w = container.clientWidth || 220, h = container.clientHeight || 330;
+    this.camera = new THREE.PerspectiveCamera(30, w / h, 0.1, 100);
+    this.camera.position.set(0, 0.85, 2.7);
+    this.camera.lookAt(0, 0.5, 0);
     
     // Create renderer
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setSize(200, 250);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(w, h);
     container.appendChild(this.renderer.domElement);
     
     // Add lights
@@ -162,7 +166,7 @@ class PlayerPreview {
     this.scene.add(directional);
     
     // Add ground plane
-    const groundGeo = new THREE.CircleGeometry(1, 32);
+    const groundGeo = new THREE.CircleGeometry(0.42, 48);
     const groundMat = new THREE.MeshStandardMaterial({ color: 0x333344 });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
@@ -318,6 +322,8 @@ export class GameStateManager {
   private lastDetails: RunDetails | null = null;
   private titleGlitchTimeout: number | null = null;
   private playerPreview: PlayerPreview | null = null;
+  /** Where Back on the Options screen goes: the main menu, or the paused game. */
+  private optionsFrom: 'menu' | 'paused' = 'menu';
   private isPlayTesting: boolean = false;  // Track if playing from editor
   
   // Persistent background element (stays across menu transitions)
@@ -411,6 +417,10 @@ export class GameStateManager {
         case 'paused':
           if (e.code === 'Escape') this.resumeGame();
           break;
+
+        case 'options':
+          if (e.code === 'Escape') this.contentContainer?.querySelector<HTMLElement>('#back-btn')?.click();
+          break;
       }
     });
   }
@@ -470,7 +480,7 @@ export class GameStateManager {
     
     // Check for high score
     const previousHighScore = getHighScore(this.currentLevelId);
-    const isNewHighScore = updateHighScore(this.currentLevelId, score, rank);
+    const isNewHighScore = !details?.assisted && updateHighScore(this.currentLevelId, score, rank);
     
     this.lastResult = {
       levelId: this.currentLevelId,
@@ -497,7 +507,7 @@ export class GameStateManager {
     
     // Show persistent background for menu states, hide for gameplay/editor
     const menuStates: GameState[] = ['title', 'menu', 'level_select', 'story_select', 'options'];
-    const showBg = menuStates.includes(this.state);
+    const showBg = menuStates.includes(this.state) && !(this.state === 'options' && this.optionsFrom === 'paused');
     
     if (this.backgroundContainer) {
       this.backgroundContainer.style.display = showBg ? 'block' : 'none';
@@ -928,6 +938,7 @@ export class GameStateManager {
           this.setState('editor');
           this.callbacks.onOpenEditor?.();
         } else if (action === 'options') {
+          this.optionsFrom = 'menu';
           this.setState('options');
         } else if (action === 'quit') {
           void desktop?.quit();
@@ -1295,241 +1306,34 @@ export class GameStateManager {
   }
   
   private renderOptions(): void {
-    // Clean up any existing preview
-    if (this.playerPreview) {
-      this.playerPreview.dispose();
-      this.playerPreview = null;
-    }
-    
-    const settings = loadSettings();
-    
-    const playerSkins: { id: PlayerSkin; name: string }[] = [
-      { id: 'tony_stonks', name: 'Tony Stonks' },
-      { id: 'stonks_guy', name: 'Stonks Guy' }
-    ];
-    
-    this.contentContainer!.innerHTML = `
-      <div style="
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        background: rgba(0, 0, 0, 0.7);
-        pointer-events: auto;
-      ">
-        <div id="options-fit" style="display: flex; flex-direction: column; align-items: center;">
-        <div style="
-          font-size: 48px;
-          font-weight: bold;
-          color: #00FF88;
-          margin-bottom: 40px;
-          font-family: 'Kanit', sans-serif;
-          text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
-        ">OPTIONS</div>
-        
-        <div style="
-          display: flex;
-          gap: 40px;
-          align-items: flex-start;
-        ">
-          <!-- Player Preview -->
-          <div style="
-            background: rgba(0,0,0,0.4);
-            padding: 15px;
-            border-radius: 10px;
-            border: 2px solid #333;
-          ">
-            <div style="
-              font-size: 14px;
-              color: #888;
-              margin-bottom: 10px;
-              font-family: 'Kanit', sans-serif;
-              text-align: center;
-            ">PREVIEW</div>
-            <div id="player-preview" style="
-              width: 200px;
-              height: 250px;
-              border-radius: 8px;
-              overflow: hidden;
-            "></div>
-          </div>
-          
-          <!-- Settings Panel -->
-          <div style="
-            background: rgba(0,0,0,0.3);
-            padding: 30px 50px;
-            border-radius: 10px;
-            border: 2px solid #333;
-          ">
-            <!-- Player Selection -->
-            <div style="margin-bottom: 30px;">
-              <div style="
-                font-size: 16px;
-                color: #888;
-                margin-bottom: 10px;
-                font-family: 'Kanit', sans-serif;
-              ">PLAYER CHARACTER</div>
-              <div id="player-options" style="display: flex; gap: 15px;">
-                ${playerSkins.map(skin => `
-                  <button class="skin-btn" data-skin="${skin.id}" style="
-                    width: 160px;
-                    padding: 15px 20px;
-                    font-size: 16px;
-                    font-weight: bold;
-                    font-family: 'Kanit', sans-serif;
-                    color: #fff;
-                    background: ${settings.playerSkin === skin.id ? '#00AA66' : '#333'};
-                    border: 3px solid ${settings.playerSkin === skin.id ? '#00FF88' : '#555'};
-                    cursor: pointer;
-                    transition: all 0.15s;
-                  ">
-                    ${skin.name}
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-            
-            <!-- Music Volume -->
-            <div style="margin-bottom: 20px;">
-              <div style="
-                font-size: 16px;
-                color: #888;
-                margin-bottom: 10px;
-                font-family: 'Kanit', sans-serif;
-              ">MUSIC VOLUME</div>
-              <input type="range" id="music-volume" min="0" max="100" value="${settings.musicVolume * 100}" style="
-                width: 100%;
-                height: 8px;
-                cursor: pointer;
-              ">
-            </div>
-            
-            <!-- SFX Volume -->
-            <div style="margin-bottom: 30px;">
-              <div style="
-                font-size: 16px;
-                color: #888;
-                margin-bottom: 10px;
-                font-family: 'Kanit', sans-serif;
-              ">SFX VOLUME</div>
-              <input type="range" id="sfx-volume" min="0" max="100" value="${settings.sfxVolume * 100}" style="
-                width: 100%;
-                height: 8px;
-                cursor: pointer;
-              ">
-            </div>
-          </div>
-          ${graphicsMarkup(settings.graphics)}
-        </div>
-        
-        <button id="back-btn" style="
-          margin-top: 30px;
-          width: 200px;
-          padding: 15px 30px;
-          font-size: 18px;
-          font-weight: bold;
-          font-family: 'Kanit', sans-serif;
-          color: #fff;
-          background: #333;
-          border: 3px solid #555;
-          cursor: pointer;
-          transition: all 0.15s;
-        ">BACK</button>
-        </div>
-      </div>
-    `;
-    // Laid out for 1240 x 720; anything smaller gets the whole screen scaled down to fit.
-    const fit = () => {
-      const el = document.getElementById('options-fit');
-      if (!el) { window.removeEventListener('resize', fit); return; }
-      el.style.zoom = String(Math.min(1, window.innerWidth / 1240, window.innerHeight / (desktop ? 760 : 720)));
-    };
-    fit(); window.addEventListener('resize', fit);
+    this.playerPreview?.dispose();
+    this.playerPreview = null;
+    const settings = loadSettings(), root = this.contentContainer!;
+    root.innerHTML = optionsMarkup(settings);
 
-    
-    // Initialize preview
-    const previewContainer = this.contentContainer!.querySelector('#player-preview') as HTMLElement;
+    const previewContainer = root.querySelector('#player-preview') as HTMLElement | null;
     if (previewContainer) {
       this.playerPreview = new PlayerPreview(previewContainer);
       this.playerPreview.loadSkin(settings.playerSkin);
     }
-    
-    // Skin button handlers
-    this.contentContainer!.querySelectorAll('.skin-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const skinId = btn.getAttribute('data-skin') as PlayerSkin;
-        const newSettings = loadSettings();
-        newSettings.playerSkin = skinId;
-        saveSettings(newSettings);
-        
-        // Update button styles
-        this.contentContainer!.querySelectorAll('.skin-btn').forEach(b => {
-          const isSelected = b.getAttribute('data-skin') === skinId;
-          (b as HTMLElement).style.background = isSelected ? '#00AA66' : '#333';
-          (b as HTMLElement).style.borderColor = isSelected ? '#00FF88' : '#555';
-        });
-        
-        // Update preview
-        this.playerPreview?.loadSkin(skinId);
-        
-        // Notify game of skin change for hot-swap
-        this.callbacks.onSkinChange?.(skinId);
-      });
-      
-      btn.addEventListener('mouseenter', () => {
-        (btn as HTMLElement).style.background = '#00AA66';
-        (btn as HTMLElement).style.borderColor = '#00FF88';
-      });
-      
-      btn.addEventListener('mouseleave', () => {
-        const skinId = btn.getAttribute('data-skin') as PlayerSkin;
-        const currentSettings = loadSettings();
-        const isSelected = currentSettings.playerSkin === skinId;
-        (btn as HTMLElement).style.background = isSelected ? '#00AA66' : '#333';
-        (btn as HTMLElement).style.borderColor = isSelected ? '#00FF88' : '#555';
-      });
-    });
-    
-    bindGraphics(this.contentContainer!, settings.graphics, (graphics) => {
-      const newSettings = { ...loadSettings(), graphics };
-      saveSettings(newSettings);
-      this.callbacks.onSettingsChange?.(newSettings);
+
+    bindOptions(root, settings, (patch) => {
+      const next = { ...loadSettings(), ...patch };
+      saveSettings(next);
+      this.callbacks.onSettingsChange?.(next);
+    }, (playerSkin) => {
+      saveSettings({ ...loadSettings(), playerSkin });
+      this.playerPreview?.loadSkin(playerSkin);
+      this.callbacks.onSkinChange?.(playerSkin);
     });
 
-    // Volume handlers
-    const musicSlider = this.contentContainer!.querySelector('#music-volume') as HTMLInputElement;
-    const sfxSlider = this.contentContainer!.querySelector('#sfx-volume') as HTMLInputElement;
-    
-    musicSlider?.addEventListener('input', () => {
-      const newSettings = loadSettings();
-      newSettings.musicVolume = parseInt(musicSlider.value) / 100;
-      saveSettings(newSettings);
-      this.callbacks.onSettingsChange?.(newSettings);
-    });
-    
-    sfxSlider?.addEventListener('input', () => {
-      const newSettings = loadSettings();
-      newSettings.sfxVolume = parseInt(sfxSlider.value) / 100;
-      saveSettings(newSettings);
-      this.callbacks.onSettingsChange?.(newSettings);
-    });
-    
-    // Back button
-    this.contentContainer!.querySelector('#back-btn')?.addEventListener('click', () => {
-      // Clean up preview
-      if (this.playerPreview) {
-        this.playerPreview.dispose();
-        this.playerPreview = null;
-      }
-      this.setState('menu');
+    root.querySelector('#back-btn')?.addEventListener('click', () => {
+      this.playerPreview?.dispose();
+      this.playerPreview = null;
+      this.setState(this.optionsFrom);
     });
   }
-  
+
   private renderPauseMenu(): void {
     this.contentContainer!.innerHTML = pauseMarkup(this.callbacks.getRunDetails?.() ?? null, this.isPlayTesting);
 
@@ -1547,6 +1351,10 @@ export class GameStateManager {
             break;
           case 'controls':
             this.showControlsOverlay();
+            break;
+          case 'options':
+            this.optionsFrom = 'paused';
+            this.setState('options');
             break;
           case 'backToEditor':
             this.isPlayTesting = false;
@@ -1594,7 +1402,7 @@ export class GameStateManager {
       
       <div class="ctl-grid">
         <b>&nbsp;</b><b>KEYBOARD</b><b>CONTROLLER</b>
-        ${controlRows().map((r) => `<span>${r.action}</span><span>${r.keyboard}</span><span>${r.gamepad}</span>`).join('')}
+        ${controlRows(loadSettings().gameplay.keys === 'arrows' ? 'arrows' : 'thps-keyboard').map((r) => `<span>${r.action}</span><span>${r.keyboard}</span><span>${r.gamepad}</span>`).join('')}
       </div>
       <h3 class="ctl-h">TRICKS</h3>
       <div class="ctl-grid tricks">

@@ -11,6 +11,7 @@ import { THPSControls, type ControlIntent } from '../input/THPSControls';
 import { PhysicsWorld, CHAIR_FOOT_OFFSET, CHAIR_RADIUS } from '../physics/PhysicsWorld';
 import { GrindSystem } from '../physics/GrindSystem';
 import { CameraController } from '../rendering/CameraController';
+import { assistsOn, CAMERA_ZOOM, DEFAULT_GAMEPLAY, type GameplaySettings } from '../ui/GameplaySettings';
 import type { PlayerTrickState } from '../tricks/PlayerTrickState';
 import { TrickRegistry, TrickDefinition } from '../tricks/TrickRegistry';
 import { ScoreSystem, yawDeltaDegrees, type BailReason, type ScoreEvent, type TrickKind } from '../gameplay/ScoreSystem';
@@ -396,6 +397,8 @@ export class Game {
    * points away from the wall, into the room.
    */
   private vertAir = false;
+  /** Left the wall on purpose this air: still turning round to face the room. */
+  private breakingOut = false;
   private vertTurnDir = 0;
   // WALLRIDE state (see updateWallride).
   private wallriding = false;
@@ -420,6 +423,8 @@ export class Game {
   /** Lateral air-drift for transfers: acceleration m/s^2 and cap m/s along the coping. */
   private readonly TRANSFER_ACCEL = 16;
   private readonly TRANSFER_MAX = 6.5;
+  /** Speed away from the wall when you break out of a vert air, m/s. */
+  private readonly BREAK_OUT_SPEED = 8;
   /** sin(slope along travel) while grounded: + climbing, - descending. Visual pitch source. */
   private surfaceClimb = 0;
   /** Smoothed visual pitch of the chair on a transition and in the air, radians. */
@@ -695,6 +700,21 @@ export class Game {
   /** Options > Graphics. */
   setGraphics(s: GraphicsSettings): void { this.graphics?.set(s); }
 
+  private gameplay: GameplaySettings = { ...DEFAULT_GAMEPLAY };
+  /** Options > Controls and Assists. Applies at once, mid-run included. */
+  setGameplay(s: GameplaySettings): void {
+    this.gameplay = { ...DEFAULT_GAMEPLAY, ...s };
+    this.cameraController.setZoom(CAMERA_ZOOM[this.gameplay.camera] ?? 1);
+    this.cameraController.invertLook = this.gameplay.invertLook;
+    const profile = this.gameplay.keys === 'arrows' ? 'arrows' : 'thps-keyboard';
+    if (this.controls.getProfile() !== profile) this.controls.setProfile(profile);
+    this.hud?.setTrickKeys(this.gameplay.keys);
+    this.balance.perfect = this.gameplay.perfectBalance;
+    if (assistsOn(this.gameplay)) this.assisted = true;
+  }
+  /** An assist has been on at some point in this run, so its score is not a record. */
+  assisted = false;
+
   /** Hand a freshly built level to the renderer: its lamps, its windows, its polished floors. */
   private dressLevel(): void {
     this.lamps.scan();
@@ -930,12 +950,31 @@ export class Game {
     this.hud?.setScore(this.score.balance);
   }
 
+  /** Assist "No bails": whatever would have thrown the rider ends the trick instead, and the line stays open to bank. */
+  private saveLanding(): void {
+    this.balance.end();
+    this.playerState.isManualing = false;
+    this.heldGrabId = null;
+    this.activeTrick = null;
+    this.trickAnimator?.releaseTrick();
+    if (this.grindSystem.isGrinding()) {
+      this.grindSystem.forceEndGrind();
+      this.playerState.isGrinding = false;
+      this.grindTrick = null;
+      proceduralSounds.stopGrindLoop();
+      proceduralSounds.stopBalanceWarning();
+      this.cameraController.setGrindCamera(false);
+    }
+    if (this.score.isOpen && this.playerState.isGrounded) this.pendingBankAt = this.simTime + this.LANDING_GRACE;
+  }
+
   /**
    * Forfeit the open position and take the loss. This is the ONLY bail entry point, so
    * every source — blown balance, bad landing, high-speed collision, being caught — is
    * scored identically and can never double-charge in the same instant.
    */
   private bail(reason: BailReason): void {
+    if (this.gameplay.noBails && reason !== 'police') { this.saveLanding(); return; }
     if (this.simTime - this.lastBailTime < 0.4) return;
     this.lastBailTime = this.simTime;
 
@@ -1334,6 +1373,7 @@ export class Game {
       gaps: this.goals.gapStatus,
       newGoals: this.goals.summary.completedIds,
       timedOut: this.goals.sessionSeconds > 0,
+      assisted: this.assisted,
     };
   }
 
@@ -2263,6 +2303,7 @@ export class Game {
     this.grindTrick = null;
     this.bailRecovery = 0;
     this.lastBailTime = -Infinity;
+    this.assisted = assistsOn(this.gameplay);
     this.prevSpeed = 0;
     this.carriedSpeed = 0;
     this.pinnedFor = 0;
@@ -2557,7 +2598,7 @@ export class Game {
 
   /** The button to show in a prompt: the key, or the pad's own face button when one is in hand. */
   private get grindGlyph(): string {
-    return this.controls?.getActiveDevice() === 'gamepad' ? this.controls.padLabel('grind') : 'E';
+    return this.controls?.getActiveDevice() === 'gamepad' ? this.controls.padLabel('grind') : this.gameplay.keys === 'arrows' ? '↑' : 'E';
   }
 
   /** A goal just completed: pay it, announce it, refresh the checklist. */
@@ -5337,6 +5378,7 @@ export class Game {
       }
       this.transitionLaunch = 0;
       this.vertAir = false;
+      this.breakingOut = false;
 
       const landingIntensity = Math.min(1, this.playerState.airTime / 1500);
       proceduralSounds.playLand(landingIntensity);
@@ -5400,6 +5442,7 @@ export class Game {
     // The meter used to drain the instant it filled, which meant `specialMeter >= 1` was true
     // for exactly one frame and the four special tricks were unreachable in practice. It now
     // holds once full and is spent — either by firing a special, or by bailing.
+    if (this.gameplay.alwaysSpecial && this.specialMeter < Game.SPECIAL_COST) { this.specialMeter = Game.SPECIAL_COST; this.hud?.setSpecial(1); }
     this.playerState.hasSpecial = this.specialMeter >= Game.SPECIAL_COST;
     this.controls?.setSpecialReady(this.playerState.hasSpecial);
 
@@ -6227,7 +6270,16 @@ export class Game {
     // VERT TRANSFER: in a vert air, A/D drift you along the wall (screen left/right from the
     // camera that is now looking back from over the coping), so you can come down in the
     // NEXT ramp. The rider still spins with the input; only the line is moved.
-    if (this.playerState.isAirborne && this.vertAir && Math.abs(intent.turn) > 0.05) {
+    // BREAK OUT: leave the wall. The rider turns to the room and comes down out on the floor, past the
+    // foot of the ramp, instead of back into the transition: the way a vert air joins a line somewhere else.
+    if (this.playerState.isAirborne && this.vertAir && intent.breakOutEdge && !this.lipping) {
+      const av = this.physics.getVelocity(this.chairBody), out = this.BREAK_OUT_SPEED, n = this.vertNormal;
+      const along = av.x * -n.z + av.z * n.x;
+      this.physics.setVelocity(this.chairBody, new THREE.Vector3(n.x * out - n.z * along, Math.max(av.y, 1.5), n.z * out + n.x * along));
+      this.carriedSpeed = Math.max(this.carriedSpeed, out);
+      this.vertAir = false; this.breakingOut = true; this.transitionLaunch = 0;
+      proceduralSounds.playOllie();
+    } else if (this.playerState.isAirborne && this.vertAir && Math.abs(intent.turn) > 0.05) {
       const av = this.physics.getVelocity(this.chairBody);
       const tx = -this.vertNormal.z, tz = this.vertNormal.x;        // screen-right from over the coping
       const cur = av.x * tx + av.z * tz;
@@ -6400,7 +6452,7 @@ export class Game {
     // the ramp during the air, the way the along-wall line is already carrying him, finishing
     // well before the coping. A/D keep drifting the line (transfer) but no longer twist the
     // rider against it. Not scored: it is the game's turn, not the player's.
-    if (this.playerState.isAirborne && this.vertAir && !this.grindSystem.isGrinding()
+    if (this.playerState.isAirborne && (this.vertAir || this.breakingOut) && !this.grindSystem.isGrinding()
         && Math.abs(intent.spin) < 0.05 && this.cumulativeSpinDegrees < 45) {
       const face = Math.atan2(fwdFlat.x, fwdFlat.z);
       const target = Math.atan2(this.vertNormal.x, this.vertNormal.z);
@@ -6414,7 +6466,7 @@ export class Game {
         if (Math.sign(err) !== dir) err = err + dir * 2 * Math.PI;
       }
       if (Math.abs(err) > 0.02) {
-        const swing = Math.sign(err) * Math.min(Math.abs(err), this.VERT_TURN_RATE * dt);
+        const swing = Math.sign(err) * Math.min(Math.abs(err), this.VERT_TURN_RATE * (this.breakingOut ? 1.35 : 1) * dt);
         this.physics.setRotationY(this.chairBody, face + swing);
         this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
         this.turnRate = 0; this.turnCommand = 0;
@@ -6424,7 +6476,7 @@ export class Game {
       this.vertTurnDir = 0;
     }
 
-    if (this.playerState.isAirborne && !this.grindSystem.isGrinding() && !this.vertAir
+    if (this.playerState.isAirborne && !this.grindSystem.isGrinding() && !this.vertAir && !this.breakingOut
         && Math.abs(intent.turn) < 0.05 && Math.abs(intent.spin) < 0.05
         && this.cumulativeSpinDegrees < 45) {
       const av = this.physics.getVelocity(this.chairBody);

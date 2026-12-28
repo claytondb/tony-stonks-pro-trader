@@ -64,6 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     applySettings(loadSettings());
     game.setGraphics(loadSettings().graphics);
+    game.setGameplay(loadSettings().gameplay);
 
     // Create game state manager
     gameStateManager = new GameStateManager(uiOverlay, {
@@ -170,7 +171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       
       onFreeSkate: () => game?.continueFreeSkate(),
       getRunDetails: () => game?.getRunDetails() ?? null,
-      onSettingsChange: (s) => { applySettings(s); game?.setGraphics(s.graphics); },
+      onSettingsChange: (s) => { applySettings(s); game?.setGraphics(s.graphics); game?.setGameplay(s.gameplay); },
 
       onSkinChange: async (skin) => {
         await game?.changePlayerSkin(skin);

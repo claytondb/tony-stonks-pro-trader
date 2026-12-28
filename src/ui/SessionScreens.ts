@@ -17,6 +17,8 @@ export interface RunDetails {
   newGoals: string[];
   /** True when the clock ended it, false when the level was finished by reaching its exit. */
   timedOut: boolean;
+  /** An assist was on, so the score is not a record. */
+  assisted: boolean;
 }
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -85,7 +87,7 @@ export function pauseMarkup(d: RunDetails | null, playTest: boolean): string {
     <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>${playTest ? 'PLAY TEST' : 'PAUSED'}</h1></div>
     ${d ? `<div class="ss-cols"><div class="ss-panel"><div class="ss-label">This session</div><div class="ss-score">${money(d.summary.sessionScore)}</div>
       ${d.goals.filter((g) => g.kind === 'scoreTier').map(tier).join('')}</div>${checklist(d)}</div>` : ''}
-    <div class="ss-actions">${btn('resume', 'Resume', true)}${btn('retry', 'Retry')}${btn('controls', 'Controls')}
+    <div class="ss-actions">${btn('resume', 'Resume', true)}${btn('retry', 'Retry')}${btn('controls', 'Controls')}${btn('options', 'Options')}
       ${playTest ? btn('backToEditor', 'Back to editor') : ''}${btn('quit', 'Quit')}</div>
   </div></div>`;
 }
@@ -93,7 +95,7 @@ export function pauseMarkup(d: RunDetails | null, playTest: boolean): string {
 export function resultsMarkup(d: RunDetails | null, r: {
   score: number; isNewHighScore: boolean; previousHighScore: number | null; goalsCompleted: number; totalGoals: number;
 }): string {
-  const best = r.isNewHighScore ? `<div class="ss-best new">NEW HIGH SCORE${r.previousHighScore !== null ? ` (was ${money(r.previousHighScore)})` : ''}</div>`
+  const best = d?.assisted ? '<div class="ss-best">Assists were on, so this does not count as a high score</div>' : r.isNewHighScore ? `<div class="ss-best new">NEW HIGH SCORE${r.previousHighScore !== null ? ` (was ${money(r.previousHighScore)})` : ''}</div>`
     : r.previousHighScore !== null ? `<div class="ss-best">Best ${money(r.previousHighScore)}</div>` : '';
   const s = d?.summary;
   return `${CSS}<div class="ss"><div class="ss-wrap">

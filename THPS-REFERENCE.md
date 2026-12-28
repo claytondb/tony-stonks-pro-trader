@@ -29,21 +29,21 @@ Sources: [Activision, controls](https://support.activision.com/tony-hawks-pro-sk
 | Y beside a wall in the air; then A | Wallride; wallie | [D] | Same |
 | A flying into a wall | Wallplant | [D] | Same |
 | LB / RB | Fast spin; left stick also spins | [D] | Same |
-| LT in vert air | Break out of vert | [D] | **Missing.** We transfer along the ramp with A/D only |
+| LT in vert air | Break out of vert | [D] | Same (new; X on the keyboard): lands past the foot of the ramp, facing the room |
 | RT | Revert on landing; switch stance on the flat | [D]/[R] | Revert yes. **No stance to switch** |
 | Two directions + X/B/Y, meter full | Special (remappable) | [D] that they are directions + button | Same (was two buttons at once) |
 | Right stick | Camera | [D] | Same (new on pad; mouse drag on PC) |
-| Camera distance near / low / far, invert | Options | [D] | **Missing** |
-| Assists: perfect rail / manual / lip balance, no bails, always special | Options | [D] | **Missing** |
+| Camera distance near / low / far, invert | Options | [D] | Near / medium / far and invert (new). No low view |
+| Assists: perfect rail / manual / lip balance, no bails, always special | Options | [D] | Same (new); one switch covers all three balances |
 
 PC keys there: WASD, Space, **arrows for flip (left), grab (right), grind (up)**, Q/E spin, Ctrl revert. Ours keep the owner's
-layout (Q flip, R grab, E grind, Z/C spin, F revert, all by WASD), decided 2026-09-24. The arrow layout exists as the
-`legacy` profile and only needs a switch in Options.
+layout by default (Q flip, R grab, E grind, Z/C spin, F revert, X break out, all by WASD), decided 2026-09-24. The arrow layout is a
+switch in Options > Controls, with the whole move set.
 
 ### Our move list (same inputs, our names)
 
 `src/tricks/MoveList.ts` is the table; the in-game controls screen is generated from it. `tools/moves.mjs` presses all of them on
-keyboard and pad: 118/118.
+both keyboard layouts and on a pad: 177/177.
 
 | Direction | Flip | Again | Grab | Grind |
 |---|---|---|---|---|
@@ -69,7 +69,7 @@ keyboard and pad: 118/118.
 | Bail | The line is lost and the special meter empties | [R] | Same, plus a loss from the bank (our own idea, keep) |
 | Special meter | Filled by tricks, drains slowly, also raises top speed | [R] | Filled by tricks, spent by a special. **No drain, no speed** |
 | Skater stats | Ten or so, raised by finding stat points | [R] | Story upgrades only |
-| Assist options | Turn off records | [R] | None yet |
+| Assist options | Turn off records | [R] | Same: a run with an assist on never becomes the high score |
 
 ## What the reviews say makes it good
 

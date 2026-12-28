@@ -938,6 +938,9 @@ export class BalanceSystem {
     this.syncState();
   }
 
+  /** Assist: the needle never leaves the middle. */
+  perfect = false;
+
   /** One integration pass, sub-stepped so a long frame can't teleport the pendulum. */
   private integrate(
     dt: number,
@@ -946,6 +949,7 @@ export class BalanceSystem {
     difficulty: number,
     t: BalanceModeTuning
   ): void {
+    if (this.perfect) { this.value = 0; this.vel = 0; this.timeInMode += dt; this.heldTime += dt; return; }
     const push = stick * pushSignFor(this.mode);
 
     // Difficulty: 0 -> 0.35x (training wheels but still unstable), 1 -> 1x, 4 -> 2.95x.

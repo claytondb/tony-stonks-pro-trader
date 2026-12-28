@@ -23,7 +23,8 @@
  *   Triangle / Y         grind — held; direction at the moment of contact picks the type
  *   L1 / R1              rotate left / right
  *   Up→Down (≤250ms)     manual        Down→Up  nose manual
- *   L2 / R2              revert
+ *   R2                   revert
+ *   L2                   break out of a vert air
  *   Hold Up + ollie      nollie
  *   Two directions then a trick button, with a full special meter → special trick
  *   In a manual or on a rail: two trick buttons in a row → another balance trick or grind
@@ -118,6 +119,8 @@ export interface ControlIntent {
 
   /** Edge: exactly one update per revert press. */
   revertEdge: boolean;
+  /** Edge: leave the wall you are in the air above, and come down in the room instead. */
+  breakOutEdge: boolean;
   /**
    * True if UP was held during the ollie charge (nollie). Latched at the pop and
    * held until the next ollie press, so it can be read after the pop frame.
@@ -134,7 +137,7 @@ export interface ControlIntent {
   pause: boolean;
 }
 
-export type BindingProfile = 'thps-keyboard' | 'thps-gamepad' | 'legacy';
+export type BindingProfile = 'thps-keyboard' | 'thps-gamepad' | 'arrows';
 
 /** Every logical action the layer knows about. Binding tables are keyed by this. */
 export type ControlAction =
@@ -149,6 +152,7 @@ export type ControlAction =
   | 'spinLeft'
   | 'spinRight'
   | 'revert'
+  | 'breakOut'
   | 'dirUp'
   | 'dirDown'
   | 'dirLeft'
@@ -158,7 +162,7 @@ export type ControlAction =
 export const CONTROL_ACTIONS: ControlAction[] = [
   'push', 'brake', 'turnLeft', 'turnRight',
   'ollie', 'flip', 'grab', 'grind',
-  'spinLeft', 'spinRight', 'revert',
+  'spinLeft', 'spinRight', 'revert', 'breakOut',
   'dirUp', 'dirDown', 'dirLeft', 'dirRight',
   'pause',
 ];
@@ -389,7 +393,8 @@ function thpsPadTable(): Record<ControlAction, PadBinding> {
   t.grind = { buttons: ['north'] };
   t.spinLeft = { buttons: ['l1'] };
   t.spinRight = { buttons: ['r1'] };
-  t.revert = { buttons: ['l2', 'r2'] };
+  t.revert = { buttons: ['r2'] };
+  t.breakOut = { buttons: ['l2'] };
   t.dirUp = { buttons: ['dup'] };
   t.dirDown = { buttons: ['ddown'] };
   t.dirLeft = { buttons: ['dleft'] };
@@ -423,6 +428,7 @@ const THPS_KEYBOARD: Record<ControlAction, string[]> = {
   spinLeft: ['KeyZ'],
   spinRight: ['KeyC'],
   revert: ['KeyF'],
+  breakOut: ['KeyX'],
   dirUp: ['KeyW'],
   dirDown: ['KeyS'],
   dirLeft: ['KeyA'],
@@ -430,8 +436,8 @@ const THPS_KEYBOARD: Record<ControlAction, string[]> = {
   pause: ['Escape'],
 };
 
-/** The pre-existing scheme, kept so nobody's muscle memory for the old build breaks. */
-const LEGACY_KEYBOARD: Record<ControlAction, string[]> = {
+/** Tricks on the arrow keys, spin on Q and E: the layout THPS 1+2 ships with on PC. */
+const ARROW_KEYBOARD: Record<ControlAction, string[]> = {
   push: ['KeyW'],
   brake: ['KeyS'],
   turnLeft: ['KeyA'],
@@ -443,6 +449,7 @@ const LEGACY_KEYBOARD: Record<ControlAction, string[]> = {
   spinLeft: ['KeyQ'],
   spinRight: ['KeyE'],
   revert: ['ControlLeft', 'ControlRight'],
+  breakOut: ['ShiftLeft', 'ShiftRight'],
   dirUp: ['KeyW'],
   dirDown: ['KeyS'],
   dirLeft: ['KeyA'],
@@ -494,17 +501,14 @@ export const PROFILES: Record<BindingProfile, ProfileDef> = {
       gamepadEnabled: true,
     },
   },
-  'legacy': {
-    label: 'Legacy (pre-1.0 build)',
-    keyboard: LEGACY_KEYBOARD,
-    // The old pad mapping was already Xbox face-button order, so it matches the
-    // THPS table; only the keyboard half and the options differ.
+  'arrows': {
+    label: 'Arrow keys',
+    keyboard: ARROW_KEYBOARD,
     pad: thpsPadTable(),
     options: {
-      // Legacy jump was a fixed impulse and had no manual, so charging/manual are off.
-      chargeOllie: false,
-      manualEnabled: false,
-      specialEnabled: false,
+      chargeOllie: true,
+      manualEnabled: true,
+      specialEnabled: true,
       keyboardEnabled: true,
       gamepadEnabled: true,
     },
@@ -770,6 +774,7 @@ export class THPSControls {
       trickDir: { x: dirX, y: trickY },
       manualEdge,
       revertEdge: sig('revert').pressed,
+      breakOutEdge: sig('breakOut').pressed,
       nollie: this.nollieLatched,
       special,
       buttonPair,
@@ -886,9 +891,10 @@ export class THPSControls {
       },
       { action: 'Flip trick (+ direction)', keyboard: `${kb('flip')} + ${dirKb}`, gamepad: `${gp('flip')} + D-Pad` },
       { action: 'Grab trick (hold, release to land)', keyboard: `${kb('grab')} + ${dirKb}`, gamepad: `${gp('grab')} + D-Pad` },
-      { action: 'Grind (hold, direction = type)', keyboard: `${kb('grind')} + ${dirKb}`, gamepad: `${gp('grind')} + D-Pad` },
+      { action: 'Grind (+ direction)', keyboard: `${kb('grind')} + ${dirKb}`, gamepad: `${gp('grind')} + D-Pad` },
       { action: 'Spin left / right', keyboard: `${kb('spinLeft')} / ${kb('spinRight')}`, gamepad: `${gp('spinLeft')} / ${gp('spinRight')}` },
       { action: 'Revert', keyboard: kb('revert'), gamepad: gp('revert') },
+      { action: 'Break out of a quarter pipe (in the air)', keyboard: kb('breakOut'), gamepad: gp('breakOut') },
       { action: 'Trick direction', keyboard: dirKb, gamepad: 'D-Pad / L-Stick' },
     ];
     if (this.options.manualEnabled) {
@@ -1287,6 +1293,7 @@ function makeEmptyIntent(): ControlIntent {
     trickDir: { x: 0, y: 0 },
     manualEdge: 'none',
     revertEdge: false,
+    breakOutEdge: false,
     nollie: false,
     special: null,
     buttonPair: null,

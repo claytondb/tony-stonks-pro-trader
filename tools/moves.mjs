@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * MOVES — every button combo in the move list, pressed for real on the keyboard and on a pretend
- * controller, checked against what the scoring system says came out.   node tools/moves.mjs
+ * MOVES — every button combo in the move list, pressed for real on both keyboard layouts and on a
+ * pretend controller, checked against what the scoring system says came out.   node tools/moves.mjs
  */
 import { openGame } from './lib-page.mjs';
 const { page, errors, close } = await openGame();
@@ -11,6 +11,7 @@ const out = await page.evaluate(async () => {
   const pad = { id: 'Xbox Wireless Controller', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
   let padOn = false; navigator.getGamepads = () => (padOn ? [pad] : []);
   const B = { flip: 2, grab: 1, grind: 3, ollie: 0, u: 12, d: 13, l: 14, r: 15 }, K = { flip: 'KeyQ', grab: 'KeyR', grind: 'KeyE', ollie: 'Space', u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD' };
+  let mode = 'letters';
   const press = (k) => { if (padOn) { pad.buttons[B[k]].pressed = true; pad.buttons[B[k]].value = 1; } else H.down(K[k]); };
   const lift = (k) => { if (padOn) { pad.buttons[B[k]].pressed = false; pad.buttons[B[k]].value = 0; } else H.up(K[k]); };
   const seen = []; g.score.on?.((e) => { if (e.type === 'trick') seen.push(e.trick.id); });
@@ -19,10 +20,13 @@ const out = await page.evaluate(async () => {
   const airborne = () => { H.clear(); g.controls.resetTransientState(); g.score.resetCombo?.(); g.score.bail?.('landing'); g.bailRecovery = 0; g.lastBailTime = -9; H.place(2, 2.4, 2, 0, 5); g.physics.setVelocity(g.chairBody, { x: 0, y: 7, z: 5 }); g.playerState.isGrounded = false; g.playerState.isAirborne = true; H.step(3); seen.length = 0; };
   const last = () => seen[seen.length - 1] ?? '-';
   const grindId = () => g.grindTrick?.id ?? '-';
-  const row = (name, want, got) => res.push([want === got ? 'PASS' : 'FAIL', padOn ? 'pad' : 'kbd', name, want, got]);
+  const row = (name, want, got) => res.push([want === got ? 'PASS' : 'FAIL', mode, name, want, got]);
   const M = window.__MOVES;
   g.police?.clear?.();
-  for (padOn of [false, true]) {
+  for (mode of ['letters', 'arrows', 'pad']) {
+    padOn = mode === 'pad';
+    g.setGameplay({ ...g.gameplay, keys: mode === 'arrows' ? 'arrows' : 'letters' });
+    Object.assign(K, mode === 'arrows' ? { flip: 'ArrowLeft', grab: 'ArrowRight', grind: 'ArrowUp' } : { flip: 'KeyQ', grab: 'KeyR', grind: 'KeyE' });
     H.step(4);
     for (const [button, table] of [['flip', M.FLIPS], ['grab', M.GRABS]]) for (const key of Object.keys(DIR)) {
       airborne(); for (const d of DIR[key]) press(d); press(button); H.step(3); lift(button); for (const d of DIR[key]) lift(d);

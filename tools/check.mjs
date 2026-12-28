@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+/** CHECK — everything that must pass before a commit is pushed. Build first, then each test on that build.   npm run check */
+import { spawnSync } from 'node:child_process';
+const STEPS = [
+  ['build', 'npm', ['run', 'build']], ['unit tests', 'npx', ['vitest', 'run']],
+  ['button combos', 'node', ['tools/moves.mjs']], ['options', 'node', ['tools/options.mjs']],
+  ['session and saves', 'node', ['tools/session-end.mjs'], /FAIL/], ['every level loads', 'node', ['tools/smoke-levels.mjs'], /FAIL/],
+  ['feel', 'node', ['tools/feel.mjs'], null, /FEEL VERDICTS: none/], ['getting stuck', 'node', ['tools/stucktest.mjs'], null, /"trappedCount": 0/],
+];
+let bad = 0;
+for (const [name, cmd, args, mustNot, must] of STEPS) {
+  const t = Date.now(), r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 900000 }), out = `${r.stdout}${r.stderr}`;
+  const ok = (must ? must.test(out) : r.status === 0) && !(mustNot && mustNot.test(out));
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  (${Math.round((Date.now() - t) / 1000)} s)`);
+  if (!ok) { bad++; console.log(out.split('\n').slice(-25).join('\n')); }
+}
+process.exit(bad ? 1 : 0);

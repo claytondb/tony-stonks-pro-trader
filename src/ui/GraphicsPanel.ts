@@ -16,25 +16,12 @@ export const desktop = (window as unknown as { tspDesktop?: DesktopApi }).tspDes
 const PRESETS: [GraphicsSettings['preset'], string][] = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
 const SWITCHES: [keyof Omit<GraphicsSettings, 'preset'>, string][] = [['motionBlur', 'Motion blur'], ['reflections', 'Floor reflections'], ['lightShafts', 'Light shafts']];
 
-const CSS = `
-.gfx { background: rgba(0,0,0,0.3); padding: 30px 40px; border-radius: 10px; border: 2px solid #333; font-family: 'Kanit', sans-serif; width: 450px; box-sizing: border-box; }
-.gfx h3 { font-size: 16px; font-weight: 400; color: #a9b3bd; margin: 0 0 10px; letter-spacing: 0; }
-.gfx .row { display: flex; gap: 8px; margin-bottom: 22px; }
-.gfx .line { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; color: #fff; font-size: 17px; }
-.gfx .line .row { margin: 0; }
-.gfx button { flex: 1; min-width: 64px; padding: 9px 5px; font: 600 15px 'Kanit', sans-serif; color: #fff; background: #333; border: 3px solid #555; cursor: pointer; transition: border-color .15s, background .15s; }
-.gfx button:hover { border-color: #00FF88; }
-.gfx button.on { background: #00AA66; border-color: #00FF88; }
-`;
-
 export function graphicsMarkup(s: GraphicsSettings = DEFAULT_GRAPHICS): string {
   const pick = (attr: string, on: boolean, label: string) => `<button ${attr} class="${on ? 'on' : ''}" aria-pressed="${on}">${label}</button>`;
-  return `<style>${CSS}</style><div class="gfx">
-    <h3>GRAPHICS QUALITY</h3>
+  return `<h3>Quality</h3>
     <div class="row">${PRESETS.map(([id, name]) => pick(`data-preset="${id}"`, s.preset === id, name)).join('')}</div>
     ${SWITCHES.map(([id, name]) => `<div class="line"><span>${name}</span><div class="row">${pick(`data-gfx="${id}" data-v="1"`, s[id], 'On')}${pick(`data-gfx="${id}" data-v="0"`, !s[id], 'Off')}</div></div>`).join('')}
-    ${desktop ? `<div class="line" style="margin-top:24px"><span>Display</span><div class="row">${pick('data-full="1"', true, 'Full screen')}${pick('data-full="0"', false, 'Window')}</div></div>` : ''}
-  </div>`;
+    ${desktop ? `<div class="line" style="margin-top:24px"><span>Display</span><div class="row">${pick('data-full="1"', true, 'Full screen')}${pick('data-full="0"', false, 'Window')}</div></div>` : ''}`;
 }
 
 export function bindGraphics(root: HTMLElement, current: GraphicsSettings, onChange: (s: GraphicsSettings) => void): void {

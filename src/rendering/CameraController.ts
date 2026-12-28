@@ -322,6 +322,8 @@ export class CameraController {
   // Mouse orbit state
   private isDragging = false;
   private looking = false;
+  /** Right stick up looks down. */
+  invertLook = false;
   private orbitAngleX = 0;  // Horizontal orbit (yaw)
   private orbitAngleY = 0;  // Vertical orbit (pitch)
   private targetOrbitX = 0;
@@ -400,6 +402,7 @@ export class CameraController {
     if (!on && !this.looking) return;
     this.looking = on;
     if (!on) return;
+    if (this.invertLook) y = -y;
     this.targetOrbitX = -x * 2.2;
     this.targetOrbitY = Math.max(-this.maxOrbitY, Math.min(this.maxOrbitY, -y * this.maxOrbitY));
   }

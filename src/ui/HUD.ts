@@ -261,7 +261,7 @@ export class HUD {
         -webkit-font-smoothing: antialiased;
       }
 
-      body[data-game-state="paused"] .hud-container, body[data-game-state="results"] .hud-container { visibility: hidden; }
+      body[data-game-state="paused"] .hud-container, body[data-game-state="options"] .hud-container, body[data-game-state="results"] .hud-container { visibility: hidden; }
 
       /* ---- shared chunky panel ------------------------------------------ */
       .hud-panel {
@@ -1257,14 +1257,7 @@ export class HUD {
     // ---- Controls hint ---------------------------------------------------
     this.controlsHint = document.createElement('div');
     this.controlsHint.className = 'hud-controls hud-panel';
-    this.controlsHint.innerHTML = `
-      W - Push &nbsp; S - Brake &nbsp; A/D - Turn &nbsp; (let go of W to coast to a stop)<br>
-      SPACE - Ollie (hold to charge) &nbsp; E - Grind a rail, or Wallride (in the air beside a wall)<br>
-      Q - Flip &nbsp; R - Grab (hold) &nbsp; + W/A/S/D for different tricks<br>
-      Z/C - Spin &nbsp; F - Revert &nbsp; W then S - Manual &nbsp; (two buttons in a manual: balance tricks)<br>
-      Balance: A/D on a grind, W/S in a manual<br>
-      A, D then Q - Special (meter full) &nbsp; ESC - Pause and the full list
-    `;
+    this.setTrickKeys('letters');
     const hasPlayed = localStorage.getItem(STORAGE_KEY_HAS_PLAYED) === 'true';
     if (hasPlayed) {
       this.controlsHint.style.display = 'none';
@@ -2210,6 +2203,20 @@ export class HUD {
    * few grinds. 'ollie' = rail in reach but too high to lock onto from where you are;
    * 'grind' = press/hold E now and you lock on.
    */
+  /** The first-run hint names whichever keys Options has picked. */
+  setTrickKeys(keys: 'letters' | 'arrows'): void {
+    if (!this.controlsHint) return;
+    const k = keys === 'arrows' ? { flip: '←', grab: '→', grind: '↑', spin: 'Q/E', revert: 'Ctrl' } : { flip: 'Q', grab: 'R', grind: 'E', spin: 'Z/C', revert: 'F' };
+    this.controlsHint.innerHTML = `
+      W - Push &nbsp; S - Brake &nbsp; A/D - Turn &nbsp; (let go of W to coast to a stop)<br>
+      SPACE - Ollie (hold to go higher) &nbsp; ${k.grind} - Grind a rail, or Wallride (in the air beside a wall)<br>
+      ${k.flip} - Flip &nbsp; ${k.grab} - Grab (hold) &nbsp; + W/A/S/D for different tricks<br>
+      ${k.spin} - Spin &nbsp; ${k.revert} - Revert &nbsp; W then S - Manual &nbsp; (two trick buttons in a manual: balance tricks)<br>
+      Balance: A/D on a grind, W/S in a manual<br>
+      A, D then ${k.flip} - Special (meter full) &nbsp; ESC - Pause and the full list
+    `;
+  }
+
   setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall', glyph = 'E'): void {
     if (mode === this.grindPromptMode && glyph === this.grindPromptGlyph) return;
     this.grindPromptMode = mode;
