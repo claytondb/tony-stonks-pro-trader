@@ -95,5 +95,6 @@ export async function run({ page, close, errors, info, AREAS, SECONDS, OUT, SHOT
   }
   if (OUT) writeFileSync(`${OUT}/session-${AREAS.join('_')}.json`, JSON.stringify({ all, errors }, null, 1));
   if (errors.length) console.log('PAGE ERRORS', errors);
+  await globalThis.__saveFilm?.();
   await close();
 }

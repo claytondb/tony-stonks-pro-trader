@@ -7,16 +7,16 @@
 export interface LineState { points: number; multiplier: number; tricks: string[] }
 
 const CSS = `
-.line { position: absolute; left: 50%; bottom: 13.5%; transform: translateX(-50%); width: min(70vw, calc(var(--u) * 56)); text-align: center; opacity: 0; transition: opacity .18s; pointer-events: none;
+.trick-line { position: absolute; left: 50%; bottom: 13.5%; transform: translateX(-50%); width: min(70vw, calc(var(--u) * 56)); text-align: center; opacity: 0; transition: opacity .18s; pointer-events: none;
   text-shadow: 0 0 calc(var(--u) * .35) rgba(0,0,0,.85), 0 calc(var(--u) * .12) calc(var(--u) * .16) rgba(0,0,0,.95); }
-.line.on { opacity: 1; }
-.line b { display: block; font-size: calc(var(--u) * 1.75); line-height: 1.05; font-weight: 800; color: #FFC233; font-variant-numeric: tabular-nums; }
-.line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 1.2); line-height: 1.2; font-weight: 700; color: #fff; padding: calc(var(--u) * .12) calc(var(--u) * .5); }
-.line i { font-style: normal; opacity: .6; padding: 0 .3em; }
-.line.banked b { color: #45B6FF; font-size: calc(var(--u) * 2.1); }
-.line.lost { transition: opacity .5s; } .line.lost b, .line.lost span { color: #FF4B3A; }
-.line.new span { animation: lineNew .16s ease-out; } @keyframes lineNew { from { transform: scale(1.14); } }
-.line.hit b { animation: lineHit .28s ease-out; } @keyframes lineHit { 0% { transform: scale(1.6); } 60% { transform: scale(.95); } 100% { transform: scale(1); } }
+.trick-line.on { opacity: 1; }
+.trick-line b { display: block; font-size: calc(var(--u) * 1.75); line-height: 1.05; font-weight: 800; color: #FFC233; font-variant-numeric: tabular-nums; }
+.trick-line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 1.2); line-height: 1.2; font-weight: 700; color: #fff; padding: calc(var(--u) * .12) calc(var(--u) * .5); }
+.trick-line i { font-style: normal; opacity: .6; padding: 0 .3em; }
+.trick-line.banked b { color: #45B6FF; font-size: calc(var(--u) * 2.1); }
+.trick-line.lost { transition: opacity .5s; } .trick-line.lost b, .trick-line.lost span { color: #FF4B3A; }
+.trick-line.new span { animation: lineNew .16s ease-out; } @keyframes lineNew { from { transform: scale(1.14); } }
+.trick-line.hit b { animation: lineHit .28s ease-out; } @keyframes lineHit { 0% { transform: scale(1.6); } 60% { transform: scale(.95); } 100% { transform: scale(1); } }
 `;
 
 export class LineReadout {
@@ -29,7 +29,7 @@ export class LineReadout {
 
   constructor(parent: HTMLElement) {
     const style = document.createElement('style'); style.textContent = CSS;
-    this.el.className = 'line'; this.el.append(this.top, this.names); parent.append(style, this.el);
+    this.el.className = 'trick-line'; this.el.append(this.top, this.names); parent.append(style, this.el);
   }
 
   /** Every frame. Null when nothing is open. */
@@ -50,7 +50,7 @@ export class LineReadout {
     this.el.classList.remove('hit'); void this.el.offsetWidth; this.el.classList.add('hit');
   }
   private set(state: 'off' | 'live' | 'banked' | 'lost'): void {
-    this.state = state; this.el.className = `line${state === 'off' ? '' : ' on'}${state === 'banked' || state === 'lost' ? ` ${state}` : ''}`;
+    this.state = state; this.el.className = `trick-line${state === 'off' ? '' : ' on'}${state === 'banked' || state === 'lost' ? ` ${state}` : ''}`;
     if (state === 'live') this.sig = '';
   }
   private write(top: string, tricks: string[]): void {

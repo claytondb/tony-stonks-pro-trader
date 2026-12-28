@@ -45,9 +45,9 @@ const o = await page.evaluate(() => {
   lane(10); H.down('KeyW'); H.step(3); H.up('KeyW'); H.step(2); H.down('KeyS'); H.step(3); H.up('KeyS'); H.step(10); o.manualOn = g.playerState.isManualing; o.manualRate = rate(0.8);
   g.balance.perfect = false;
   // --- balance left alone
-  const tip = (enter, on) => { const r = []; for (let k = 0; k < 5; k++) { enter(); let n = 0; while (on() && n < 600) { H.step(1); n++; } r.push(n * DT); } r.sort((x, y) => x - y); return +r[2].toFixed(2); };
+  const tip = (enter, on) => { const r = []; for (let k = 0; k < 15 && r.length < 7; k++) { enter(); let n = 0; while (on() && n < 600) { H.step(1); n++; } if (g.bailRecovery > 0) r.push(n * DT); } r.sort((x, y) => x - y); return r.length ? +r[r.length >> 1].toFixed(2) : 99; };
   const setRail = g.grindSystem; void setRail;
-  o.manualTip = tip(() => { lane(10); H.down('KeyW'); H.step(3); H.up('KeyW'); H.step(2); H.down('KeyS'); H.step(3); H.up('KeyS'); H.step(4); }, () => { g.physics.setVelocity(g.chairBody, new H.V(H.vel().x, H.vel().y, H.vel().z)); return g.playerState.isManualing; });
+  o.manualTip = tip(() => { lane(10); H.down('KeyW'); H.step(3); H.up('KeyW'); H.step(2); H.down('KeyS'); H.step(3); H.up('KeyS'); H.step(4); }, () => { const p = H.pos(); if (Math.hypot(p.x - LANE.x, p.z - LANE.z) > LANE.m * 0.7) g.physics.setPosition(g.chairBody, new H.V(LANE.x, p.y, LANE.z)); return g.playerState.isManualing; });
   const len = rail.length; rail.length *= 6; rail.end = rail.start.clone().addScaledVector(rail.direction, rail.length); o.grindTip = tip(() => { onRail(); }, () => g.playerState.isGrinding); rail.length = len; rail.end = rail.start.clone().addScaledVector(rail.direction, len);
   // --- a bail
   lane(10); g.score.addTrick?.({ id: 'x', name: 'x', basePoints: 10, kind: 'flip' }); g.bail('landing'); let n = 0; while (g.bailRecovery > 0 && n < 400) { H.step(1); n++; } o.bail = +(n * DT).toFixed(2);

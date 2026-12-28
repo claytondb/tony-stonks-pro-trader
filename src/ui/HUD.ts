@@ -164,6 +164,8 @@ export class HUD {
   private speed = 0;
   /** 0 = parked and reading the HUD, 1 = committed to a line. */
   private calm = 0;
+  /** Seconds he has been slow for. The panels come back when he has stopped, not at the top of every ramp. */
+  private slowFor = 9;
   /** Last calm actually written to the DOM, so a settled frame writes nothing. */
   private appliedCalm = -1;
   /** Redraw budget for the minimap: it is the only canvas the HUD repaints. */
@@ -839,7 +841,8 @@ export class HUD {
    */
   setSpeed(speed: number): void {
     this.speed = Number.isFinite(speed) ? speed : 0;
-    this.calm = Math.max(0, Math.min(1, (this.speed - CALM_START) / (CALM_FULL - CALM_START)));
+    const want = Math.max(0, Math.min(1, (this.speed - CALM_START) / (CALM_FULL - CALM_START)));
+    if (want >= this.calm) { this.calm = want; if (want > 0) this.slowFor = 0; } else if (this.slowFor > 1.6) this.calm = want;
     this.applyCalm();
   }
 
@@ -887,6 +890,7 @@ export class HUD {
    * actually sees the money leave.
    */
   update(dt: number): void {
+    this.slowFor = this.speed > CALM_START ? 0 : this.slowFor + dt;
     if (this.displayedScore !== this.currentScore) {
       const diff = this.currentScore - this.displayedScore;
       const mag = Math.abs(diff);
@@ -1433,6 +1437,7 @@ export class HUD {
 
     this.speed = 0;
     this.calm = 0;
+    this.slowFor = 9;
     this.appliedCalm = -1;
     this.skipNextDelta = false;
     this.spinWanted = false;

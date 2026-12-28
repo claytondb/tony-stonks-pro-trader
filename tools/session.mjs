@@ -118,7 +118,11 @@ const info = await page.evaluate(() => { const g = window.__H.g; return { goals:
 if (OUT) writeFileSync(`${OUT}/goals.json`, JSON.stringify(info, null, 1));
 if (process.argv.includes('--comp')) { console.log(JSON.stringify(await page.evaluate(() => window.__H.comp())).replace(/\],/g, '],\n')); await close(); process.exit(0); }
 if (process.argv.includes('--info')) { console.log(JSON.stringify(info.goals, null, 1)); console.log(JSON.stringify(info.gaps)); console.log(JSON.stringify(info.letters)); console.log(JSON.stringify(info.pickups)); console.log(info.rails.map((r) => JSON.stringify(r)).join('\n')); }
+// --film DIR [--film-to 14]: the first seconds of the run as pictures, seven a second, taken as it is played.
+const FILM = arg('film', null);
+if (FILM) await page.evaluate((to) => { const H = window.__H, S = H.S, step = H.step; window.__film = []; let n = 0; H.step = (k = 1) => { step(k); if (S.t < to && n++ % 8 === 0) { H.renderFrame(); window.__film.push(document.querySelector('#game-canvas').toDataURL('image/jpeg', 0.85)); } }; }, +arg('film-to', 14));
 if (errors.length) console.log('PAGE ERRORS', errors);
 export { page, close, errors, info, AREAS, SECONDS, OUT, SHOTS };
+if (FILM) { const c0 = close; void c0; const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync(FILM, { recursive: true }); const save = async () => { const f = await page.evaluate(() => window.__film); f.forEach((d, i) => writeFileSync(`${FILM}/f${String(i).padStart(3, '0')}.jpg`, Buffer.from(d.split(',')[1], 'base64'))); console.log('film', f.length); }; globalThis.__saveFilm = save; }
 if (process.argv.includes('--info')) await close();
 else await (await import('./session-plan.mjs')).run({ page, close, errors, info, AREAS, SECONDS, OUT, SHOTS });

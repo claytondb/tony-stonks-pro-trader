@@ -255,7 +255,7 @@ export interface BalanceTuning {
 export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
   // A manual: chair up on its rear casters. Forgiving at speed, spicy when you bleed off.
   manual: {
-    instability: 4.3,
+    instability: 7.6,     // THPS 1+2 tips an untouched manual in 1.45 s; 4.3 took over 2
     damping: 3.0,
     torque: 6.5,
     correctionRate: 1.35,
@@ -275,7 +275,7 @@ export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
   },
   // Nose manual: balanced over the front casters. Harder, tighter, worth more.
   noseManual: {
-    instability: 5.2,
+    instability: 7.6,
     damping: 3.0,
     torque: 6.8,
     correctionRate: 1.4,
@@ -317,7 +317,7 @@ export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
     // A single rail ridden on its own is still free (median episode 0.50 s, and the first balance
     // of a line keeps its 0.35 s grace); a CHAIN of them is not, because the carry slot makes a
     // chain one balance problem rather than one per rail.
-    instability: 8.4,     // was 4.0: THPS 1+2 tips an untouched grind in 1.6 s, ours took 2.6
+    instability: 9.5,     // was 4.0: THPS 1+2 tips an untouched grind in 1.6 s, ours took 2.6
     damping: 4.0,
     torque: 5.6,
     correctionRate: 1.1,
@@ -338,7 +338,7 @@ export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
   // Lip trick: stalled on the coping with no speed at all to help you. The hardest hold.
   // comfortSpeed 0 => speed scaling is disabled, a lip is equally hard however you got there.
   lip: {
-    instability: 6.0,
+    instability: 11,      // THPS 1+2: about 1.25 s
     damping: 3.2,
     torque: 7.6,
     correctionRate: 1.6,
@@ -751,7 +751,9 @@ export class BalanceSystem {
 
     const spd = Number.isFinite(speed) ? Math.abs(speed) : 0;
     this.lastSpeed = spd;
-    const stick = sanitizeAxis(input);
+    let stick = sanitizeAxis(input);
+    // The press that STARTED it is not a correction: it steadied one lean and tipped the other, by luck.
+    if (this.entryPress) { if (Math.abs(stick) < 0.1 || this.timeInMode > 0.3) this.entryPress = false; else stick = 0; }
     const diff = Number.isFinite(difficulty) ? clamp(difficulty, 0, 4) : 1;
     this.lastDifficulty = diff;
 
@@ -891,16 +893,20 @@ export class BalanceSystem {
     const t = this.tuningFor(mode);
 
     this.mode = mode;
+    this.entryPress = true;
     this.timeInMode = 0;
     this.heldTime = inherits ? carry!.heldTime : shuffling ? carriedHeldTime : 0;
     this.entryGrace = inherits ? 0 : t.grace;
 
     // Re-seed the disturbance so no two manuals drift the same way.
-    this.phaseA = Math.random() * TAU;
+    // It always pulls WITH the first lean: a wobble that happened to start against it held the needle
+    // near the middle by luck, and one manual in ten lasted half as long again as the rest.
+    const lean = Math.random() < 0.5 ? -1 : 1;
+    this.phaseA = (lean > 0 ? 0 : Math.PI) + Math.random() * 0.9;
     this.phaseB = Math.random() * TAU;
-    this.freqA = 0.55 + Math.random() * 0.35;
+    this.freqA = 0.35 + Math.random() * 0.2;
     this.freqB = 1.6 + Math.random() * 0.9;
-    this.driftBias = (Math.random() * 2 - 1) * 0.45;
+    this.driftBias = lean * (0.25 + Math.random() * 0.2);
 
     // Never start dead centre. A perfectly balanced pendulum with a symmetric disturbance
     // would sit there for a beat before departing, which reads as "the manual is free for the
@@ -937,6 +943,8 @@ export class BalanceSystem {
 
     this.syncState();
   }
+
+  private entryPress = false;
 
   /** Assist: the needle never leaves the middle. */
   perfect = false;

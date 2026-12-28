@@ -49,6 +49,9 @@ const ui = await page.evaluate(async () => {
   q('[data-play="keys"][data-v="letters"]').click(); return o;
 });
 row('Options opens from pause and applies at once', ui.open === 'options' && ui.keys === 'arrows' && ui.saved === 'arrows' && ui.bg === 'none', JSON.stringify(ui));
+// Seen and clickable, not merely present: a style elsewhere once hid every row while the clicks above still worked.
+const blind = await page.evaluate(async () => { const bad = []; for (const t of ['player', 'controls', 'assists', 'graphics']) { document.querySelector(`[data-tab="${t}"]`).click(); await new Promise((q) => setTimeout(q, 350)); const all = [...document.querySelectorAll(`[data-panel="${t}"] button, [data-panel="${t}"] input`)]; if (!all.length) bad.push(`${t}: nothing`); for (const e of all) { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); let o = 1; for (let n = e; n; n = n.parentElement) o *= +getComputedStyle(n).opacity; if (o < 0.9 || !(hit === e || e.contains(hit))) bad.push(`${t}: ${e.textContent || e.id}`); } } return bad; });
+row('every option can be seen and clicked', !blind.length, blind.slice(0, 6).join(' | '));
 if (S) for (const t of ['player', 'controls', 'assists', 'graphics']) { await page.evaluate((t) => document.querySelector(`[data-tab="${t}"]`).click(), t); await page.waitForTimeout(400); await page.screenshot({ path: `${S}/opt-${t}.png` }); }
 await page.keyboard.press('Escape'); row('Escape goes back to the paused game', (await page.evaluate(() => window.gameState.getState())) === 'paused');
 if (S) await page.screenshot({ path: `${S}/pause.png` });
