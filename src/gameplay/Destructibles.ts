@@ -729,7 +729,7 @@ class DebrisField {
 
   constructor(private readonly parent: THREE.Object3D) {}
 
-  private ensure(kind: DebrisKind): THREE.InstancedMesh {
+  ensure(kind: DebrisKind): THREE.InstancedMesh {
     const existing = this.meshes.get(kind);
     if (existing) return existing;
 
@@ -1939,6 +1939,11 @@ export class DestructibleManager {
   // -------------------------------------------------------------------------
   // Events + queries
   // -------------------------------------------------------------------------
+
+  /** Make the pieces of everything here that can break, so the loading screen pays for their shaders and not the first smash. */
+  readyDebris(): void {
+    if (this.tuning.debris) for (const inst of this.instances) if (inst.profile.debrisCount > 0) this.debrisField.ensure(inst.profile.debris);
+  }
 
   onSmash(cb: (e: SmashEvent) => void): () => void {
     this.listeners.add(cb);

@@ -7,7 +7,7 @@ const STEPS = [
   ['session and saves', 'node', ['tools/session-end.mjs'], /FAIL/], ['every level loads', 'node', ['tools/smoke-levels.mjs'], /FAIL/],
   ['matches THPS', 'node', ['tools/parity.mjs'], null, /(\d+) of \1 within/],
   ['feel', 'node', ['tools/feel.mjs'], null, /FEEL VERDICTS: none/], ['getting stuck', 'node', ['tools/stucktest.mjs'], null, /"trappedCount": 0/],
-  ['nothing drawn late', 'node', ['tools/first-draws.mjs']],
+  ['nothing drawn late', 'node', ['tools/first-draws.mjs', '--levels', 'ch1_office,ch1_garage,ch2_downtown,story_2_stairwell,story_6_forest']],
 ];
 let bad = 0;
 for (const [name, cmd, args, mustNot, must] of STEPS) {

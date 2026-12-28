@@ -15,8 +15,10 @@ await page.evaluate(() => {
   const rb = R.renderBufferDirect.bind(R);
   R.renderBufferDirect = (cam, scene, geo, mat, obj, group) => {
     const b = W.drew; rb(cam, scene, geo, mat, obj, group); if (W.drew === b) return; const rt = R.getRenderTarget();
-    const key = [R.properties.get(mat)?.currentProgram?.id, rt ? `${rt.width}x${rt.height} ${rt.samples} ${rt.texture?.type}` : 'canvas', Object.keys(geo.attributes).sort(), !!obj.isInstancedMesh, mat.blending, mat.side].join('|');
-    if (!W.known.has(key)) { W.known.set(key, 1); if (W.when) W.out.push(`${W.when}: ${obj.name || obj.parent?.name || obj.type} (${mat.name || mat.type})`); }
+    // What the card's shader is built from: the program, the kind of picture it draws into, and the attributes it reads (not the ones it ignores).
+    const prog = R.properties.get(mat)?.currentProgram, reads = Object.keys(prog?.getAttributes() ?? {}).sort().map((n) => { const a = geo.attributes[n] ?? obj[n]; return `${n}:${a?.array?.constructor.name ?? '-'}${a?.itemSize ?? ''}${a?.normalized ? 'n' : ''}`; });
+    const key = [prog?.id, rt ? `${rt.samples} ${rt.texture?.type} ${rt.texture?.format}` : 'canvas', reads].join('|');
+    if (!W.known.has(key)) { W.known.set(key, 1); if (W.when) W.out.push(`${W.when}: ${obj.name || obj.parent?.name || obj.type} (${mat.name || mat.type}) [${key}]`); }
   };
 });
 for (const level of LEVELS) {
@@ -28,11 +30,13 @@ for (const level of LEVELS) {
     if (r) { const d = r.direction, y = Math.atan2(d.x, d.z); H.place(r.start.x + d.x, r.start.y + 0.5, r.start.z + d.z, y, 9); g.playerState.isGrounded = false; g.playerState.isAirborne = true; H.step(1); H.down('KeyE'); go('grind', 40, 4); }
     H.place(...at, 6); H.step(10); g.lastBailTime = -9; g.bail('landing'); go('fall', 50, 5);
     H.place(at[0], at[1] + 4, at[2], at[3], 3); g.vertAir = true; go('ramp air', 20, 4); g.vertAir = false;
-    for (const p of (g.destructibles?.props ?? []).slice(0, 6)) { const q = p.mesh?.position ?? p.position ?? p.pos; if (q) { H.place(q.x - 1.5, 0.8, q.z, Math.PI / 2, 11); go('smash', 16, 4); } }
+    // One of every kind of thing that breaks, really broken: this step once looked for them by the wrong name and passed on nothing.
+    const kinds = new Map(); for (const t of g.destructibles?.smashTargets() ?? []) { const k = t.label; if (!kinds.has(k)) kinds.set(k, t); }
+    let broke = 0; for (const [k, t] of kinds) { H.place(t.position[0] - 2.5, Math.max(0.8, t.position[1]), t.position[2], Math.PI / 2, 0); g.destructibles.smashById(t.id); if (g.destructibles.isSmashed(t.id)) broke++; go(`smash ${k}`, 24, 3); }
     H.place(...at, 0); const o = g.police?.officers?.[0]; if (o) { o.pos?.set?.(at[0] + 3, o.pos.y, at[2] + 3); go('chased', 60, 6); }
     W.when = 'special'; g.landingParticles?.trickPop?.(g.chair.position, 1); g.landingParticles?.bailFlash?.(g.chair.position); g.speedLines?.setIntensity?.(1); go('special', 12, 2);
-    const made = W.known.size, late = [...W.out]; W.when = ''; return { made, late };
+    const made = W.known.size, late = [...W.out]; W.when = ''; return { made, late, kinds: kinds.size, broke };
   }, level);
-  console.log(`${level.padEnd(14)} ${out.made} made ready, ${out.late.length} late`); for (const l of out.late) console.log('   ' + l); bad += out.late.length;
+  console.log(`${level.padEnd(14)} ${out.made} made ready, ${out.broke} of ${out.kinds} kinds of thing broken, ${out.late.length} late`); for (const l of out.late) console.log('   ' + l); bad += out.late.length + (out.broke < out.kinds ? 1 : 0);
 }
 if (errors.length) console.log(errors.slice(0, 3)); await close(); console.log(bad ? 'FAIL: these would hitch in play' : 'PASS'); process.exit(bad ? 1 : 0);

@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   /** Load a level, get it ready to draw, and only then let the clock run. A first visit shows its picture meanwhile. */
   const enterLevel = async (id: string, first: boolean): Promise<void> => {
     if (!game) return;
-    const mine = ++entries, cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:900;pointer-events:none';
+    const mine = ++entries, cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:900;pointer-events:none;opacity:.995';      // a hair short of solid, or the browser skips painting what is under it
     game.hold();
     if (first) { cover.innerHTML = loadingMarkup(id, (getLevelById(id) ?? getStoryLevelById(id))?.name ?? ''); document.body.appendChild(cover); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
     try { game.loadLevel(id); await game.prepare(); } catch (e) { console.error('Level preparation failed; playing on without it', e); }

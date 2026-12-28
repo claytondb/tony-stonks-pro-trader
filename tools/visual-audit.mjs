@@ -3,7 +3,7 @@
  * VISUAL AUDIT — the measurements VISUAL_REALISM_RUBRIC.md asks for, taken on a real graphics card.
  *
  *   node tools/visual-audit.mjs --dist dist [--public public] [--w 2560 --h 1440 --dpr 1] [--quality high] [--only atrium,pool]
- *        [--frames 300] [--out audit.json] [--shots DIR] [--label before] [--eval "js using g"]
+ *        [--paced 20 [--why] [--trace]] [--wake-test] [--frames 300] [--out audit.json] [--shots DIR] [--label before] [--eval "js using g"]
  *
  * Per golden area: a ride at full speed with every frame timed on the GPU and the CPU (so stalls show), the heaviest view
  * of twelve headings, and what the area adds to video memory. For the whole run: every texture, mesh buffer and render
@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
 const DIST = resolve(arg('dist', 'dist')), PUBLIC = arg('public') ? resolve(arg('public')) : null;
 const W = +arg('w', 2560), HH = +arg('h', 1440), DPR = +arg('dpr', 1), Q = arg('quality', 'high'), LABEL = arg('label', 'run');
-const ONLY = arg('only') ? arg('only').split(',') : null, SHOTS = arg('shots'), FRAMES = +arg('frames', 300);
+const ONLY = arg('only') ? arg('only').split(',') : null, SHOTS = arg('shots'), FRAMES = +arg('frames', 300), PACED = +arg('paced', 0);
 const BROWSERS = [process.env.CHROMIUM_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/opt/pw-browsers/chromium'].filter(Boolean);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary' };
@@ -51,15 +51,16 @@ const profile = mkdtempSync(join(tmpdir(), 'tsp-audit-'));
 const linux = process.platform === 'linux';
 const chrome = spawn(BROWSERS.find((b) => existsSync(b)), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   `--window-size=${W},${HH}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-extensions',
-  '--disable-gpu-vsync', '--disable-frame-rate-limit', '--force_high_performance_gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+  ...(PACED ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), '--force_high_performance_gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
   ...(linux ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const cleanup = async () => { chrome.kill(); server.close(); await new Promise((r) => setTimeout(r, 800)); try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch {} };
 process.on('uncaughtException', async (e) => { console.error(e); await cleanup(); process.exit(1); });
 const wsUrl = await new Promise((r, j) => { let b = ''; const t = setTimeout(() => j(new Error('browser did not start: ' + b.slice(0, 400))), 20000); chrome.stderr.on('data', (d) => { b += d; const m = b.match(/ws:\/\/\S+/); if (m) { clearTimeout(t); r(m[0]); } }); });
 const ws = new WebSocket(wsUrl); await new Promise((r) => { ws.onopen = r; });
 let id = 0; const pend = new Map(); const errors = [];
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) { const p = pend.get(d.id); pend.delete(d.id); d.error ? p.j(new Error(JSON.stringify(d.error))) : p.r(d.result); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description?.slice(0, 200)); else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 700)); };
-let sid; const cmd = (method, params = {}) => new Promise((r, j) => { const i = ++id; pend.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params, ...(sid ? { sessionId: sid } : {}) })); });
+const traced = []; let traceDone = () => {};
+ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Tracing.dataCollected') { for (const e of d.params.value) if (e.ph === 'M' || (e.dur ?? 0) > 8000 || /pipeline|shader|compile/i.test(e.name)) traced.push(e); return; } if (d.method === 'Tracing.tracingComplete') { traceDone(); return; } if (d.id) { const p = pend.get(d.id); pend.delete(d.id); d.error ? p.j(new Error(JSON.stringify(d.error))) : p.r(d.result); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description?.slice(0, 200)); else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 700)); };
+let sid; const cmd = (method, params = {}, whole = false) => new Promise((r, j) => { const i = ++id; pend.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params, ...(sid && !whole ? { sessionId: sid } : {}) })); });
 const { targetId } = await cmd('Target.createTarget', { url: 'about:blank' });
 sid = (await cmd('Target.attachToTarget', { targetId, flatten: true })).sessionId;
 await cmd('Runtime.enable'); await cmd('Page.enable');
@@ -102,11 +103,21 @@ await ev(`(${async function setup(Q, extra) {
   const draw = () => { const raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; g.accumulator = 1 / 60; g.isPaused = true; g.isRunning = true; g.lastTime = performance.now() - 16; g.renderer.info.autoReset = false; g.renderer.info.reset(); g.loop(performance.now()); g.isRunning = false; g.isPaused = false; window.requestAnimationFrame = raf; return g.renderer.info.render; };
   const put = (p, v) => { const [x, y, z, yaw] = p; for (let k = 0; k < 2; k++) { g.physics.setPosition(g.chairBody, { x, y, z }); g.physics.setRotationY(g.chairBody, yaw); g.physics.setVelocity(g.chairBody, { x: Math.sin(yaw) * v, y: 0, z: Math.cos(yaw) * v }); g.physics.setAngularVelocity(g.chairBody, { x: 0, y: 0, z: 0 }); g.carriedSpeed = v; g.prevSpeed = v; g.fixedUpdate(1 / 60); } g.cameraController.snap?.(); };
   const stat = (a) => { const s = [...a].sort((x, y) => x - y), q = (p) => +(s[Math.min(s.length - 1, Math.floor(p * s.length))] ?? 0).toFixed(2); return { p50: q(0.5), p95: q(0.95), worst: +(s[s.length - 1] ?? 0).toFixed(2) }; };
-  window.__area = async (s, frames) => {
+  // Left alone for a few seconds the card drops to a tenth of its speed, and takes a quarter of a second to come back: the
+  // first frames after any pause time the card waking, not the game. This wakes it on a canvas of its own, so nothing of the
+  // level has been drawn before the ride starts and a late shader still shows.
+  window.__wake = async (ms) => {
+    const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 }), w = c.getContext('webgl2', { powerPreference: 'high-performance' }), sh = (t, src) => { const o = w.createShader(t); w.shaderSource(o, src); w.compileShader(o); return o; }, p = w.createProgram();
+    w.attachShader(p, sh(w.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 v=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(v,0,1);}')); w.attachShader(p, sh(w.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 o;void main(){float a=gl_FragCoord.x;for(int i=0;i<400;i++)a=sin(a*1.7+gl_FragCoord.y);o=vec4(a);}')); w.linkProgram(p); w.useProgram(p);
+    const b = new Uint8Array(4), t = performance.now(); while (performance.now() - t < ms) { for (let i = 0; i < 4; i++) w.drawArrays(w.TRIANGLES, 0, 3); w.readPixels(0, 0, 1, 1, w.RGBA, w.UNSIGNED_BYTE, b); await new Promise((r) => setTimeout(r, 0)); }
+    w.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+  window.__area = async (s, frames, wake = 1500) => {
     if (g.currentLevelId !== s.level) { const t = performance.now(); g.loadLevel(s.level); window.__load[s.level] = performance.now() - t; g.isRunning = false; if (g.prepare) { const t1 = performance.now(); await g.prepare(); window.__load[s.level + '_prepare'] = performance.now() - t1; } g.graphics.apply(); }
     g.police?.clear?.(); if (s.p) put(s.p, s.v); else { g.respawn?.(); for (let i = 0; i < 40; i++) g.fixedUpdate(1 / 60); }
     const start = g.physics.getPosition(g.chairBody), at = [start.x, start.y, start.z];
     // The ride: full speed, weaving, one timed frame per tick of the game. The first pass is cold, so a shader or a texture that arrives late shows as a stall.
+    if (wake) await window.__wake(wake);
     const cpu = [], tick = [], qs = [], calls = [], tris = []; key('keydown', 'KeyW');
     for (let i = 0; i < frames; i++) {
       if (i % 90 === 40) key('keydown', i % 180 < 90 ? 'KeyD' : 'KeyA'); if (i % 90 === 75) { key('keyup', 'KeyD'); key('keyup', 'KeyA'); }
@@ -122,6 +133,29 @@ await ev(`(${async function setup(Q, extra) {
     let worst = { tris: 0, calls: 0 }; const y = Math.max(at[1], 0.72);
     for (let k = 0; k < 12; k++) { put([at[0], y, at[2], k * Math.PI / 6], 0); for (let i = 0; i < 3; i++) g.fixedUpdate(1 / 60); for (let i = 0; i < 3; i++) draw(); const r = draw(); worst = { tris: Math.max(worst.tris, r.triangles), calls: Math.max(worst.calls, r.calls), heading: r.triangles >= worst.tris ? k * 30 : worst.heading }; }
     return { gpu: gpu.length ? stat(gpu) : null, gpuAll: gpu.map((x) => +x.toFixed(2)), cpuAll: cpu.map((x) => +x.toFixed(1)), disjoint, cpu: stat(cpu), tick: stat(tick), stalls: cpu.map((c, i) => [i, +c.toFixed(1)]).filter(([, c]) => c > 25).slice(0, 8), callsWorst: Math.max(worst.calls, ...calls), trisWorst: Math.max(worst.tris, ...tris) };
+  };
+  // What the player gets: the game's own loop at the screen's own pace, so the card may slow itself down between frames as it does at home.
+  window.__paced = async (s, seconds, why) => {
+    if (g.currentLevelId !== s.level) { g.loadLevel(s.level); g.isRunning = false; if (g.prepare) await g.prepare(); g.graphics.apply(); }
+    g.police?.clear?.(); if (s.p) put(s.p, s.v); else { g.respawn?.(); for (let i = 0; i < 40; i++) g.fixedUpdate(1 / 60); }
+    // Anything that takes 6 ms by itself is written down with the frame it fell in: graphics calls, and the parts of the game's own loop.
+    const slow = [], undo = []; let now = '';
+    const time = (o, n, label) => { const f = o?.[n]; if (!why || typeof f !== 'function') return; const mine = Object.hasOwn(o, n); o[n] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { const d = performance.now() - t; if (d > 6) slow.push([at.length - 1, label ?? n, +d.toFixed(0), now, (new Error().stack ?? '').split('\n').slice(2, 7).map((l) => l.trim().replace(/^at /, '').replace(/https?:\S*\/(\S+?)-[\w-]+\.js/, '$1')).join(' < ')]); } }; undo.push(() => { if (mine) o[n] = f; else delete o[n]; }); };
+    for (const n in gl) if (typeof gl[n] === 'function' && !/Query/.test(n)) time(gl, n, `gl.${n}`);
+    const sent = []; for (const n of !why ? [] : ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'texSubImage3D', 'compileShader', 'linkProgram', 'generateMipmap', 'bufferData', 'renderbufferStorage', 'renderbufferStorageMultisample', 'readPixels', 'deleteTexture', 'deleteBuffer', 'deleteProgram']) { const f = gl[n], mine = Object.hasOwn(gl, n); gl[n] = function (...a) { const f0 = at.length - 1; if (n !== 'bufferData' || (a[1]?.byteLength ?? a[1]) > 65536) sent.push([f0, n, n === 'texStorage2D' ? `${a[3]}x${a[4]}` : /Image2D/.test(n) ? a.slice(2, 6).join(',') : n === 'bufferData' ? (a[1]?.byteLength ?? a[1]) : '']); return f.apply(this, a); }; undo.push(() => { if (mine) gl[n] = f; else delete gl[n]; }); }
+    const first = new Set(), fresh = [], dom = [], tag = (n) => (n?.nodeType === 1 ? `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${typeof n.className === 'string' && n.className ? '.' + n.className.trim().replace(/\s+/g, '.') : ''}` : `"${(n?.textContent ?? '').slice(0, 20)}" in ${n?.parentElement ? tag(n.parentElement) : '-'}`);
+    const watch = why ? new MutationObserver((l) => { for (const m of l) dom.push([at.length - 1, m.type === 'attributes' ? `${tag(m.target)} ${m.attributeName}=${(m.target.getAttribute(m.attributeName) ?? '').slice(0, 90)}` : m.type === 'childList' ? `${tag(m.target)} +[${[...m.addedNodes].map(tag).join(' ').slice(0, 90)}]` : `text ${tag(m.target)}`]); }) : null; watch?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); undo.push(() => watch?.disconnect());
+    if (why) { const rb = g.renderer.renderBufferDirect; g.renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, group) { now = `${obj.name || obj.parent?.name || obj.type}/${mat.name || mat.type}`; const seenKey = `${obj.id}|${g.renderer.getRenderTarget()?.width}|${obj.isInstancedMesh && obj.count > 0}`; if (!first.has(seenKey)) { first.add(seenKey); if (at.length > 1) fresh.push([at.length - 1, now, g.renderer.getRenderTarget()?.width ?? 0]); } return rb.call(this, cam, sc, geo, mat, obj, group); }; undo.push(() => { g.renderer.renderBufferDirect = rb; }); }
+    for (const n of Object.getOwnPropertyNames(Object.getPrototypeOf(g))) if (!['constructor', 'loop', 'nextFrame'].includes(n) && !Object.getOwnPropertyDescriptor(Object.getPrototypeOf(g), n).get) time(g, n, `game.${n}`);
+    for (const k of Object.keys(g)) { const o = g[k]; if (o && typeof o === 'object') for (const n of ['update', 'render', 'step', 'play']) time(o, n, `${k}.${n}`); }
+    const at = [], qs = [], cpu = [], own = Object.getPrototypeOf(g).loop; g.loop = function (t) { at.push(t); const q = gl.createQuery(), a = performance.now(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); own.call(this, t); gl.endQuery(ext.TIME_ELAPSED_EXT); qs.push(q); cpu.push(performance.now() - a); };
+    // And what the browser itself says held a frame up, inside the loop or out of it.
+    const long = [], seen = PerformanceObserver.supportedEntryTypes.includes('long-animation-frame') ? new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push([at.findIndex((t) => t >= e.startTime), Math.round(e.duration), Math.round(e.blockingDuration), (e.scripts ?? []).map((c) => `${c.invoker}|${c.sourceFunctionName}@${c.sourceCharPosition} ${Math.round(c.duration)} ms`).join(' + ') || 'no script: the browser or the card']); }) : null; seen?.observe({ type: 'long-animation-frame' });
+    g.accumulator = 0; g.isPaused = false; g.isRunning = true; g.lastTime = performance.now(); key('keydown', 'KeyW'); g.nextFrame ? g.nextFrame() : requestAnimationFrame((t) => g.loop(t));
+    const end = performance.now() + seconds * 1000; for (let k = 0; performance.now() < end; k++) { const c = ['KeyA', 'KeyD'][k % 2]; await new Promise((r) => setTimeout(r, 700)); key('keydown', c); await new Promise((r) => setTimeout(r, 500)); key('keyup', c); if (k % 3 === 2) { key('keydown', 'Space'); await new Promise((r) => setTimeout(r, 250)); key('keyup', 'Space'); } if (k % 8 === 7) { g.bailRecovery = 0; if (s.p) put(s.p, s.v); else g.respawn?.(); } }
+    g.isRunning = false; delete g.loop; for (const u of undo.reverse()) u(); key('keyup', 'KeyW'); await new Promise((r) => setTimeout(r, 200));
+    const gpu = []; for (const q of qs) { for (let i = 0; i < 100 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((r) => setTimeout(r, 3)); gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(q); }
+    const gap = at.slice(1).map((t, i) => t - at[i]); return { frames: gap.length, fps: +(1000 * gap.length / (at[at.length - 1] - at[0])).toFixed(1), gap: stat(gap), missed: gap.map((x, i) => [i, +x.toFixed(0), +(gpu[i] ?? 0).toFixed(1), +cpu[i].toFixed(1)]).filter(([, x]) => x > 25), over12: gpu.map((x, i) => [i, +x.toFixed(1)]).filter(([, x]) => x > 12), gpu: stat(gpu), cpu: stat(cpu), slow: slow.slice(0, 80), long: (seen?.disconnect(), long.slice(0, 40)), near: gap.map((x, i) => [i, x]).filter(([, x]) => x > 25).slice(0, 6).map(([i]) => [i, sent.filter((e) => e[0] >= i - 3 && e[0] <= i + 1).slice(0, 12), fresh.filter((e) => e[0] >= i - 3 && e[0] <= i + 1).slice(0, 20), dom.filter((e) => e[0] >= i - 2 && e[0] <= i).map((e) => e.join(' ')).slice(0, 30)]) };
   };
   window.__pose = (s) => { if (s.p) put(s.p, s.v); key('keydown', 'KeyW'); for (let i = 0; i < 20; i++) g.fixedUpdate(1 / 60); key('keyup', 'KeyW'); for (let i = 0; i < 12; i++) draw(); };
   window.__memory = () => {
@@ -153,6 +187,37 @@ const card = () => { try { return execFileSync('nvidia-smi', ['--query-gpu=utili
 const res = { label: LABEL, size: `${W}x${HH}@${DPR}`, quality: Q, card: await ev('window.__R'), before: card(), areas: {} };
 res.drawn = await ev(`(()=>{const v=game.renderer.getDrawingBufferSize(new (game.camera.position.constructor)());return v.x+'x'+v.y})()`).catch(() => null);
 console.log(`# ${LABEL} ${res.size} ${Q} drawn ${res.drawn} on ${res.card}; card before: ${res.before}`);
+if (PACED) {
+  // Played at the screen's pace, with the card's own clock read four times a second. --why times every graphics call and every
+  // part of the game to name what held a frame up; it doubles the processor's work, so leave it off for the numbers.
+  for (const s of AREAS.filter((a) => !ONLY || ONLY.includes(a.n))) {
+    let t = ''; const smi = process.platform === 'win32' ? spawn('nvidia-smi', ['--query-gpu=clocks.gr,pstate,utilization.gpu', '--format=csv,noheader,nounits', '-lms', '250'], { stdio: ['ignore', 'pipe', 'ignore'] }) : null; smi?.stdout.on('data', (d) => { t += d; });
+    const TRACE = process.argv.includes('--trace'); if (TRACE) await cmd('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously', includedCategories: ['gpu', 'viz', 'cc', 'skia', 'skia.gpu', 'gpu.angle', 'toplevel', 'blink', 'ipc', 'drdc', 'disabled-by-default-gpu.service', 'disabled-by-default-skia', 'disabled-by-default-skia.gpu', 'disabled-by-default-skia.shaders', 'disabled-by-default-cc.debug', 'disabled-by-default-viz.debug'] } }, true);
+    const r = (res.areas[s.n] = await ev(`window.__paced(${JSON.stringify(s)},${PACED},${process.argv.includes('--why')})`)); smi?.kill();
+    if (TRACE) {
+      const over = new Promise((ok) => { traceDone = ok; }); await cmd('Tracing.end', {}, true); await over; const who = {}; for (const e of traced) if (e.ph === 'M' && /_name$/.test(e.name)) who[e.name === 'process_name' ? e.pid : `${e.pid}:${e.tid}`] = e.args.name;
+      const big = traced.filter((e) => e.dur > 25000 && !/MessagePump|ThreadPool_RunTask|WaitableEvent::Wait|SyncWait/.test(e.name)).sort((a, b) => a.ts - b.ts), t0 = Math.min(...traced.filter((e) => e.ts).map((e) => e.ts));
+      for (const e of big.slice(0, 60)) console.log(`     trace ${((e.ts - t0) / 1000).toFixed(0)} ms +${(e.dur / 1000).toFixed(0)}  ${who[e.pid] ?? e.pid}/${who[`${e.pid}:${e.tid}`] ?? e.tid}  ${e.name}  ${JSON.stringify(e.args ?? {}).slice(0, 220)}`);
+      // Every shader the browser itself built, by name: these are the page's own text and boxes, not the game's picture.
+      const named = new Map(); for (const e of traced) if (/pipeline|shader|compile/i.test(e.name) && (e.dur ?? 0) > 3000) { const k = `${e.name} ${JSON.stringify(e.args ?? {}).slice(0, 260)}`; if (!named.has(k)) named.set(k, [(e.ts - t0) / 1000, e.dur / 1000]); }
+      for (const [k, [at, ms]] of [...named].sort((a, b) => b[1][1] - a[1][1]).slice(0, 24)) console.log(`     built ${at.toFixed(0)} ms +${ms.toFixed(0)}  ${k}`);
+      traced.length = 0;
+    }
+    r.clocks = t.trim().split(/\r?\n/).filter(Boolean);
+    const mhz = r.clocks.map((x) => parseInt(x)).filter(Boolean).sort((a, b) => a - b);
+    console.log(`${s.n.padEnd(9)} ${r.fps} fps over ${r.frames} frames  gap p50/p95/worst ${r.gap.p50}/${r.gap.p95}/${r.gap.worst}  gpu ${r.gpu.p50}/${r.gpu.p95}/${r.gpu.worst}  cpu ${r.cpu.p50}/${r.cpu.p95}/${r.cpu.worst}  card ${mhz[0]}..${mhz[mhz.length >> 1]}..${mhz[mhz.length - 1]} MHz  over 12 ms ${r.over12.length}${r.over12.length ? ` (${r.over12.slice(0, 8).map((m) => m.join(':')).join(' ')})` : ''}  missed ${r.missed.length}: ${r.missed.slice(0, 12).map((m) => `${m[0]}(${m[1]} ms, gpu ${m[2]}, cpu ${m[3]})`).join(' ')}`);
+    if (process.argv.includes('--why')) for (const [f, up, dr, ui] of r.near) console.log(`     around frame ${f}: page ${ui.join(' ; ') || 'unchanged'}; sent ${up.filter((u) => !/,8,8$/.test(u[2])).map((u) => u.join(' ')).join('; ') || 'nothing big'}; seen first time: ${dr.map((u) => u.join(' ')).join('; ') || 'nothing'}`);
+    for (const x of r.long) console.log(`     held up near frame ${x[0]}: ${x[1]} ms (${x[2]} blocked)  ${x[3]}`);
+    for (const x of r.slow.filter((x) => x[2] > 12)) console.log(`     frame ${x[0]}: ${x[1]} ${x[2]} ms  drawing ${x[3]}  ${x[4]}`);
+  }
+  res.load = await ev('window.__load'); console.log('first level ready in', Math.round(res.load.ch1_office + (res.load.ch1_office_prepare ?? 0)), 'ms');
+  res.others = others.stop(); console.log('others on the card:', JSON.stringify(res.others?.samples.map((x) => `${x.others}% ${x.who}`))); if (arg('out')) writeFileSync(arg('out'), JSON.stringify(res, null, 1)); await cleanup(); process.exit(0);
+}
+if (process.argv.includes('--wake-test')) {
+  // The same ride four times, each after five idle seconds; the card is woken first on every second one.
+  for (const s of AREAS.filter((a) => !ONLY || ONLY.includes(a.n))) { await ev(`window.__area(${JSON.stringify(s)},${FRAMES})`); for (const wake of [0, 1500, 0, 1500]) { await new Promise((r) => setTimeout(r, 5000)); const clk = execFileSync('nvidia-smi', ['--query-gpu=clocks.gr,pstate', '--format=csv,noheader'], { encoding: 'utf8' }).trim(); const r = await ev(`window.__area(${JSON.stringify(s)},${FRAMES},${wake})`); console.log(`${s.n.padEnd(9)} ${wake ? 'woken ' : 'asleep'} (${clk})  p50/p95/worst ${r.gpu.p50}/${r.gpu.p95}/${r.gpu.worst}  first 24: ${r.gpuAll.slice(0, 24).map((x) => x.toFixed(1)).join(' ')}  later over 12: ${r.gpuAll.map((x, i) => [i, x]).filter(([i, x]) => i > 23 && x > 12).map(([i, x]) => `${i}:${x}`).join(' ') || 'none'}`); } }
+  others.stop(); await cleanup(); process.exit(0);
+}
 for (const s of AREAS) {
   if (ONLY && !ONLY.includes(s.n)) continue;
   const r = (res.areas[s.n] = await ev(`window.__area(${JSON.stringify(s)},${FRAMES})`)); r.memory = await ev('window.__memory()'); r.lights = await ev('window.__lights()'); r.vram = processVram();

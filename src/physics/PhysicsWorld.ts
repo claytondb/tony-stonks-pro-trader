@@ -654,6 +654,8 @@ export class PhysicsWorld {
   castRayNormal(origin: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number },
     maxDist: number, exclude?: RAPIER.RigidBody, onlyFixed = false): { toi: number; normal: THREE.Vector3 } | null {
     if (!this.initialized) return null;
+    // Rapier does not answer a ray with no direction (or one that is not a number): it dies, and the whole world with it.
+    if (!(Math.hypot(dir.x, dir.y, dir.z) > 1e-6) || !Number.isFinite(origin.x + origin.y + origin.z)) return null;
     const ray = new RAPIER.Ray(origin, dir);
     const hit = this.world.castRayAndGetNormal(ray, maxDist, true,
       onlyFixed ? RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC : undefined, undefined, undefined, exclude);
