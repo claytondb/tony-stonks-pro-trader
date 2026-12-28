@@ -37,11 +37,17 @@ vec4 towers( vec3 d, float count, float lo, float hi, float seed, vec3 body, flo
   float el = d.y / max( length( d.xz ), 1e-3 ), px = fwidth( el ) + 1e-5, pa = fwidth( f );
   if ( pa > 0.5 ) pa = 0.02;
   float in_ = smoothstep( gap - pa, gap + pa, f ) * ( 1.0 - smoothstep( 1.0 - gap - pa, 1.0 - gap + pa, f ) ) * ( 1.0 - smoothstep( top + crown - px, top + crown + px, el ) );
-  vec2 g = vec2( ( f - gap ) / ( 1.0 - 2.0 * gap ) * 7.0, el * 190.0 );
+  // No two alike: its own number of bays, its own storey height, and one of four kinds of front.
+  float k1 = skyHash( vec2( id, seed + 17.0 ) ), k2 = skyHash( vec2( id, seed + 23.0 ) ), kind = floor( skyHash( vec2( id, seed + 29.0 ) ) * 4.0 );
+  vec2 g = vec2( ( f - gap ) / ( 1.0 - 2.0 * gap ) * floor( 4.0 + 7.0 * k1 ), el * mix( 120.0, 235.0, k2 ) );
   vec2 c = fract( g ), w = fwidth( g );
-  float pane = smoothstep( 0.18, 0.3, c.x ) * smoothstep( 0.82, 0.7, c.x ) * smoothstep( 0.22, 0.36, c.y ) * smoothstep( 0.86, 0.72, c.y );
+  float px0 = smoothstep( 0.18, 0.3, c.x ) * smoothstep( 0.82, 0.7, c.x ), py0 = smoothstep( 0.22, 0.36, c.y ) * smoothstep( 0.86, 0.72, c.y );
+  // Punched windows; ribbon glazing; piers with glass between; curtain wall with thin lines.
+  float pane = kind < 1.0 ? px0 * py0 : kind < 2.0 ? py0 : kind < 3.0 ? px0 * 0.8 : smoothstep( 0.04, 0.1, c.x ) * smoothstep( 0.96, 0.9, c.x ) * smoothstep( 0.05, 0.12, c.y ) * 0.75;
   pane *= 1.0 - smoothstep( 0.35, 0.9, max( w.x, w.y ) );
-  float on = step( 0.62, skyHash( floor( g ) + id * 13.0 + seed ) );
+  float on = step( 0.62 + 0.25 * k2, skyHash( floor( g ) + id * 13.0 + seed ) );
+  // Brick, stone, or glass.
+  body *= mix( vec3( 1.0 ), k1 < 0.33 ? vec3( 1.55, 1.05, 0.80 ) : k1 < 0.66 ? vec3( 1.35, 1.30, 1.20 ) : vec3( 0.80, 0.98, 1.18 ), 0.75 );
   // The face toward the sun is warm, the rest takes the sky.
   float face = 0.5 + 0.5 * dot( normalize( vec3( d.x, 0.0, d.z ) ), -normalize( vec3( uToSun.x, 0.0, uToSun.z ) ) );
   // A building is as bright as the sky it stands under, and takes its colour: black against the night,

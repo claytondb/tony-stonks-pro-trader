@@ -177,7 +177,8 @@ const SPECS: Record<MaterialId, MaterialSpec> = {
     // an office. normalScale up so it actually catches the troffer grazing light.
     surface: 'ceilingTile', repeat: [8, 8], repeatScale: 2.0,
     color: 0xc2ccd6, roughness: 0.96, metalness: 0.0,
-    emissive: 0xb0bece, emissiveIntensity: 0.13, emissiveClamp: 0.3,
+    // Almost none now: the tiles are lit by the floor below them (LightVolume.ts), not by themselves.
+    emissive: 0xb0bece, emissiveIntensity: 0.03, emissiveClamp: 0.3,
     env: 0.50, normalScale: 0.72, aoIntensity: 1.0,
   },
   ceilingGrid: {
@@ -619,8 +620,24 @@ function injectLightPool(shader: {
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LP_FRAG_BODY}`);
 }
 
+const averages = new WeakMap<THREE.Texture, number>();
+/** Average reflectance of a painted texture, linear, 0..1. */
+function averageOf(t: THREE.Texture | null): number {
+  const d = (t?.image as { data?: ArrayLike<number> } | undefined)?.data;
+  if (!t || !d) return 1;
+  let v = averages.get(t);
+  if (v === undefined) {
+    const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4), step = Math.max(1, Math.floor(d.length / 4 / 4000)) * 4; let s = 0, n = 0;
+    for (let i = 0; i < d.length; i += step) { s += lin(d[i] / 255) * 0.2126 + lin(d[i + 1] / 255) * 0.7152 + lin(d[i + 2] / 255) * 0.0722; n++; }
+    averages.set(t, (v = s / Math.max(1, n)));
+  }
+  return v;
+}
+
 export class MaterialLibrary {
   private static cache = new Map<string, CacheEntry>();
+  /** One of ours, shared between levels: nobody else may dispose of it. */
+  static owns(m: THREE.Material): boolean { for (const e of this.cache.values()) if (e.material === m) return true; return false; }
   private static env: THREE.Texture | null = null;
   private static envIntensity = 1.0;
 
@@ -683,11 +700,24 @@ export class MaterialLibrary {
       }
     }
 
+    // PLAUSIBLE PAINT. `color` multiplies the picture, and the dark plastic's picture is nearly black already, so every tint
+    // of it came out some fifty times darker than the swatch in the code: steelwork and window frames at a tenth of a per
+    // cent. A tint of it means the tint. At the other end, nothing painted reflects more than about 70% of what lands on
+    // it; whiteboards at 88% were the first thing in any room to burn out.
+    if ((params.metalness ?? 0) < 0.5) {
+      const c = new THREE.Color(params.color as THREE.ColorRepresentation), mean = averageOf(tex?.map ?? null);
+      if (id === 'darkPlastic' && opts?.color !== undefined) c.multiplyScalar(1 / Math.max(mean, 0.01));
+      const y = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * mean;
+      if (y > 0.7 && emissive === undefined) c.multiplyScalar(0.7 / y);
+      params.color = c;
+    }
+
     let material: THREE.MeshStandardMaterial;
     if (spec.physical) {
       const p = spec.physical;
       const phys = new THREE.MeshPhysicalMaterial(params);
-      if (p.clearcoat !== undefined) phys.clearcoat = p.clearcoat;
+      // Asking for a rough one means it is not lacquered.
+      if (p.clearcoat !== undefined) phys.clearcoat = (opts?.roughness ?? 0) > 0.55 ? 0 : p.clearcoat;
       if (p.clearcoatRoughness !== undefined) phys.clearcoatRoughness = p.clearcoatRoughness;
       if (p.ior !== undefined) phys.ior = p.ior;
       if (p.specularIntensity !== undefined) phys.specularIntensity = p.specularIntensity;

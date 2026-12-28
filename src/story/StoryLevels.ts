@@ -410,7 +410,7 @@ const LEVEL_1_OFFICE: StoryLevelData = {
   timeLimit: 120,
   
   introDialogue: [
-    '📰 BREAKING NEWS: SEC RAIDS STONKS CAPITAL!',
+    'BREAKING NEWS: SEC RAIDS STONKS CAPITAL!',
     'SEC AGENT: Freeze! Tony Stonks, you\'re under arrest for market manipulation!',
     'TONY: Not today! *jumps on office chair* YOLO! 🚀',
     '🎯 OBJECTIVE: Escape the office!'
@@ -1136,7 +1136,7 @@ const LEVEL_8_ROOFTOPS: StoryLevelData = {
   introDialogue: [
     'TONY: The city skyline! The helicopter is on that far building!',
     'TONY: Time for some rooftop acrobatics!',
-    '🚁 PILOT: *radio* Mr. Stonks, hurry! They\'re closing in!'
+    'PILOT: *radio* Mr. Stonks, hurry! They\'re closing in!'
   ]
 };
 
@@ -1187,11 +1187,11 @@ const LEVEL_9_FINALE: StoryLevelData = {
       rotation: 90,
       name: 'FREEDOM!',
       dialogue: [
-        '🎉 TONY: I DID IT! STONKS TO THE MOON!',
+        'TONY: I DID IT! STONKS TO THE MOON!',
         'SEC AGENT: He got away... again.',
-        '🚁 PILOT: Where to, Mr. Stonks?',
+        'PILOT: Where to, Mr. Stonks?',
         'TONY: Somewhere with no extradition treaty... and beaches!',
-        '📰 EPILOGUE: Tony Stonks was never seen again...',
+        'EPILOGUE: Tony Stonks was never seen again...',
         '📈 ...but his legendary escape became a viral video,',
         '💰 ...and STONKS coin went up 10,000%.',
         '🏝️ THE END... ?'
@@ -1245,7 +1245,7 @@ const LEVEL_9_FINALE: StoryLevelData = {
   timeLimit: 120,
   
   introDialogue: [
-    '🚁 PILOT: Mr. Stonks! They\'re right behind you!',
+    'PILOT: Mr. Stonks! They\'re right behind you!',
     'SEC AGENT: This is your last chance, Stonks! Give up!',
     'TONY: NEVER! DIAMOND HANDS FOREVER! 💎🙌',
     'TONY: ONE LAST RIDE!'

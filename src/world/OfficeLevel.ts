@@ -759,6 +759,9 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   // DOOR JAMBS, rounded (see RoundedCorners.ts): the wall's navy dado and cream plaster carry on
   // round the curve into the corridor, so nothing sticks out into the room for a line to meet.
   {
+    // Smooth copies: the library's facets are for boxes, and on a curve each one showed as a stripe.
+    const smooth = (m: THREE.MeshStandardMaterial) => { const c = m.clone(); c.flatShading = false; return c; };
+    const jambWall = smooth(wallMat), jambDado = smooth(dadoMat);
     const patchFloor = concourseMat;
     const patchCeil = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95 });
     const jambs: [number, number, number, number, number][] = [
@@ -766,7 +769,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     ];
     for (const [x, z, sx, sz, h] of jambs) {
       const curve = jambCurve(x, z, sx, sz, JAMB_R);
-      for (const [y0, y1, mat] of [[0, DADO_H + RAIL_H, dadoMat], [DADO_H + RAIL_H, h, wallMat]] as [number, number, THREE.Material][]) {
+      for (const [y0, y1, mat] of [[0, DADO_H + RAIL_H, jambDado], [DADO_H + RAIL_H, h, jambWall]] as [number, number, THREE.Material][]) {
         const m = new THREE.Mesh(verticalSheet(curve, y0, y1).geometry, mat);
         m.receiveShadow = true; acc.staticProps.push(m);
       }

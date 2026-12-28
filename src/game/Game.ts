@@ -33,16 +33,19 @@ import { SpeedLines } from '../effects/SpeedLines';
 import { LevelData, LevelObject, getLevelById } from '../levels/LevelData';
 import { EnvironmentRig, type EnvPreset } from '../rendering/Environment';
 import { PostFX } from '../rendering/PostFX';
-import { AREA_MOODS } from '../rendering/AreaGrade';
+import { AREA_MOODS, DAYLIGHT } from '../rendering/AreaGrade';
 import { DOUBLES, FLATLAND, FLIPS, GRABS, GRINDS, GRIND_COMBOS } from '../tricks/MoveList';
 import { Graphics, type GraphicsSettings } from '../rendering/Graphics';
 import { SKY_TIME } from '../rendering/HDRSky';
 import { LampPool } from '../rendering/LampPool';
+import { LightVolume } from '../rendering/LightVolume';
+import { LevelCleaner } from '../rendering/LevelCleaner';
 import { NO_REFLECT_LAYER, PlanarReflections } from '../rendering/PlanarReflections';
 import { installSoftShadows } from '../rendering/SoftShadows';
 import { Sunbeam } from '../rendering/Sunbeam';
 import { DustMotes } from '../vfx/DustMotes';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
+import { addWear } from '../materials/MaterialPatch';
 import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
 import { buildOfficeInterior, disposeOfficeInterior, officeMoverY, type OfficeInterior, type OfficeMover } from '../world/OfficeLevel';
@@ -101,6 +104,8 @@ function hashString(s: string): number {
   }
   return (h >>> 0) % 65536 || 1;
 }
+
+const DAYLIT = new Set(['ch2_downtown', 'story_5_home', 'story_6_forest', 'story_7_trainyard']);
 
 export class Game {
   // Core
@@ -749,9 +754,47 @@ export class Game {
   /** An assist has been on at some point in this run, so its score is not a record. */
   assisted = false;
 
+  /** The level's baked bounce light, if it has any. Local and small, so it is there within a frame or two of the level itself. */
+  private readonly lightVolume = new LightVolume();
+  private lightReady: Promise<void> = Promise.resolve();
+  private lightLevel(id: string): void {
+    this.lightVolume.clear(); this.envRig.setBaked(false);
+    // The story's first level is the same building as the free-skate office.
+    this.lightReady = LightVolume.fetch(id === 'story_1_office' ? 'ch1_office' : id).then((file) => { if (this.currentLevelId === id && this.lightVolume.load(file)) this.envRig.setBaked(true); });
+  }
+
+  /**
+   * Everything a level needs from the graphics card, got before the player can see or steer: shaders built (on the
+   * driver's own threads, so the loading screen keeps moving), then one frame of the whole level at once, which uploads
+   * every picture and shape. Without it each room stopped the game for up to a second the first time it came into view.
+   * What the last level used and this one does not is freed at the end, so a replay of the same level frees nothing.
+   */
+  async prepare(): Promise<void> {
+    await this.lightReady;
+    LightVolume.adopt(this.scene);
+    // The camera is behind the rider from the first frame, not still flying in from the last level.
+    if (this.chairBody) { this.chair.quaternion.copy(this.physics.getRotation(this.chairBody)); this.chair.updateMatrixWorld(true); for (let i = 0; i < 120; i++) this.cameraController.update(1 / 60); }
+    this.envRig.update(0, this.chair.position, this.camera);
+    this.renderer.setRenderTarget(this.warmTarget); const built = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null); await built;
+    this.lamps.update(this.chair.position);
+    this.sunbeam.bake(this.renderer, [this.officeInterior?.root, this.levelBatch].filter((o): o is THREE.Object3D => !!o), [this.envRig.sun]);
+    const shown: THREE.Object3D[] = [], culled: THREE.Object3D[] = [];
+    this.scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { o.visible = true; shown.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    try { this.postFX.render(1 / 60); } finally { for (const o of shown) o.visible = false; for (const o of culled) o.frustumCulled = true; }
+    // The card is still working through all that: wait for it here, not on the first frame of play.
+    const gl = this.renderer.getContext() as WebGL2RenderingContext, done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    for (let i = 0; done && i < 1200 && gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise((r) => setTimeout(r, 8));
+    gl.deleteSync(done);
+    this.cleaner.release(this.scene);
+  }
+  private readonly warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  private readonly cleaner = new LevelCleaner();
+
   /** Hand a freshly built level to the renderer: its lamps, its windows, its polished floors. */
   private dressLevel(): void {
     this.lamps.scan();
+    LightVolume.adopt(this.scene);
+    this.lightLevel(this.currentLevelId);
     // A mesh that does not take shadows would take the window sun straight through the wall.
     if (this.officeInterior?.sun) this.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.receiveShadow = true; });
     this.sunbeam.set(this.officeInterior?.sun ?? null);
@@ -761,7 +804,7 @@ export class Game {
 
   private moodHere() {
     const area = this.officeInterior?.areaAt?.(this.chair.position);
-    return area ? AREA_MOODS[area] : null;
+    return area ? AREA_MOODS[area] : DAYLIT.has(this.currentLevelId) ? DAYLIGHT : null;
   }
 
   /** Level id -> environment preset. Anything unmapped falls back to cityDay. */
@@ -2213,7 +2256,7 @@ export class Game {
     // Start wheel roll sound (will be silent until moving)
     proceduralSounds.startWheelRoll();
     soundManager.startMusic();
-    requestAnimationFrame(this.loop.bind(this));
+    this.nextFrame();
   }
   
   pause(): void {
@@ -2656,10 +2699,12 @@ export class Game {
   private clearLevelObjects(): void {
     // Remove all tracked level objects from scene
     for (const obj of this.levelObjects) {
+      this.cleaner.retire(obj);
       this.scene.remove(obj);
     }
     this.levelObjects = [];
     if (this.levelBatch) {
+      this.cleaner.retire(this.levelBatch);
       this.scene.remove(this.levelBatch);
       this.levelBatch.traverse((o) => {
         const m = o as THREE.Mesh;
@@ -2674,6 +2719,7 @@ export class Game {
     this.officeMovers = [];
     this.officeMoverTime = 0;
     if (this.officeInterior) {
+      this.cleaner.retire(this.officeInterior.root);
       this.scene.remove(this.officeInterior.root);
       disposeOfficeInterior(this.officeInterior);
       this.officeInterior = null;
@@ -3001,10 +3047,12 @@ export class Game {
     const tint = new THREE.Color(groundColor);
     const level = Math.max(0.06, (tint.r + tint.g + tint.b) / 3);
     tint.multiplyScalar(Math.min(1 / Math.max(tint.r, tint.g, tint.b, 0.001), 0.78 / level));
-    const groundMaterial = MaterialLibrary.get('concreteFloor', {
-      repeat: [size / 5, size / 5],
-      color: tint.getHex(),
-    });
+    // The plaza is paved; the interchange is tarmac; everything else is a poured slab. Each takes broad patches of wear in
+    // world space on top, so a hundred and fifty metres of it never shows its tile.
+    const paved = this.currentLevelId === 'ch2_downtown', road = this.currentLevelId === 'story_4_highway';
+    const groundMaterial = MaterialLibrary.get(paved ? 'sidewalk' : road ? 'asphalt' : 'concreteFloor', paved ? { repeat: [size / 2.4, size / 2.4], color: 0x9c9a94 }
+      : road ? { repeat: [size / 3, size / 3], color: 0xffffff } : { repeat: [size / 5, size / 5], color: tint.getHex() });
+    addWear(groundMaterial, { albedo: 0.26, rough: 0.14, scale: 0.041 });
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -4029,6 +4077,12 @@ export class Game {
     return group;
   }
 
+  /** Exactly one frame is ever waiting: starting twice must not run the game at double speed. */
+  private nextFrame(): void { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame((t) => this.loop(t)); }
+  private frame = 0;
+  /** Freeze while a level is got ready; the music plays on. start() lets go. */
+  hold(): void { this.isRunning = false; proceduralSounds.updateWheelRoll(0, false); }
+
   stop(): void {
     this.isRunning = false;
     // Stop wheel roll sound
@@ -4102,7 +4156,7 @@ export class Game {
     this.render();
     this.interpolator.restore();
 
-    requestAnimationFrame(this.loop.bind(this));
+    this.nextFrame();
   }
   
   private fixedUpdate(dt: number): void {

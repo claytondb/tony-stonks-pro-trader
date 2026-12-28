@@ -422,16 +422,18 @@ export class GrindParticles {
     if (on) {
       this.flare.position.copy(this.flarePos);
       this.core.position.copy(this.flarePos);
-      const s = 0.26 + e * 0.40;
+      const s = 0.15 + e * 0.20;
       this.flare.scale.set(s, s, s);
       this.core.scale.set(s * 0.30, s * 0.30, s * 0.30);
-      (this.flare.material as THREE.SpriteMaterial).opacity = Math.min(1, e * 1.3);
+      (this.flare.material as THREE.SpriteMaterial).opacity = Math.min(1, e * 0.75);
       (this.core.material as THREE.SpriteMaterial).opacity = Math.min(1, e * 1.5);
     }
 
     // The light is the part bloom cannot do: it puts orange on the ledge and the carpet.
-    this.light.intensity = e * 4.5;
-    if (this.light.intensity > 0.001) this.light.position.copy(this.flarePos);
+    // From a little behind and beside the caster: right under it, a third of a metre from the chair, it turned rider,
+    // chair and rail into one orange shape for as long as the grind lasted.
+    this.light.intensity = e * 1.1;
+    if (this.light.intensity > 0.001) this.light.position.copy(this.flarePos).addScaledVector(_dir, -0.55).setY(this.flarePos.y + 0.12);
   }
 
   private integrate(dt: number): void {

@@ -227,7 +227,7 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
   const W = G.X1 - G.X0, D = G.Z1 - G.Z0;
   const floorMat = MaterialLibrary.get('concreteFloor', { repeat: [W / 4, D / 4], color: 0x9a978f });
   const wallMat = MaterialLibrary.get('concreteFloor', { repeat: [6, 1.5], color: 0xa8a59c });
-  const ceilMat = MaterialLibrary.get('concreteFloor', { repeat: [W / 6, D / 6], color: 0x6f6d68 });
+  const ceilMat = MaterialLibrary.get('concreteFloor', { repeat: [W / 6, D / 6], color: 0xcfccc2 });     // limewashed, as car parks are, to throw the lamps back down
   const colMat = MaterialLibrary.get('concreteFloor', { repeat: [0.4, 1.4], color: 0xb4b1a8 });
   const jerseyMat = MaterialLibrary.get('concreteFloor', { repeat: [2, 0.4], color: 0xc4c0b5 });
   const hazMat = new THREE.MeshStandardMaterial({ map: hazardTex(), roughness: 0.7 });
@@ -399,6 +399,8 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
   // ---- speed bumps across the aisles (visual only: 8 cm) ---------------------------------
   for (const [ax, z] of [[AISLE_W_X, -21], [AISLE_W_X, 18], [AISLE_E_X, 21], [AISLE_E_X, -18]]) {
     const bump = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, G.AISLE_W - 0.6, 14, 1, false, -Math.PI / 2, Math.PI), hazMat);
+    // Stripes a hand's width apart: one picture over the whole 8 m was two enormous wedges.
+    const buv = bump.geometry.attributes.uv; for (let i = 0; i < buv.count; i++) buv.setXY(i, buv.getY(i) * 9, buv.getX(i));
     bump.rotation.z = Math.PI / 2; bump.scale.set(0.16, 1, 1); bump.position.set(ax, 0, z); add(bump);
   }
 

@@ -90,6 +90,16 @@ export function storyMarkup(chapters: { name: string; rows: StoryRow[] }[], ston
     <div class="fe-list">${chapters.map((c) => `<div class="fe-chapter">${esc(c.name)}</div>${c.rows.map((r) => `<button class="fe-row small" data-id="${r.id}" ${r.open ? '' : 'disabled'} ${r.id === first ? 'data-primary' : ''}>${r.order}. ${esc(r.open ? r.name : 'Locked')}<em>${esc(!r.open ? 'Finish the level before it' : r.done ? `Done. Best $${r.best.toLocaleString('en-US')}` : r.about)}</em></button>`).join('')}`).join('')}</div></div>`);
 }
 
+/** Over the game while a level is got ready. Its picture, its name, and a bar that moves for as long as it takes. */
+export function loadingMarkup(id: string, name: string): string {
+  return `${CSS}<style>
+    .fe-load { background:#0c121c center/cover no-repeat; } .fe-load::before { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(8,13,22,.1) 45%, rgba(8,13,22,.82)); }
+    .fe-load div { position:absolute; left:calc(var(--u)*5); bottom:calc(var(--u)*5); } .fe-load b { display:block; font:italic 900 calc(var(--u)*5)/1.05 'Kanit',sans-serif; text-transform:uppercase; text-shadow:0 2px 10px rgba(0,0,0,.7); }
+    .fe-load i { display:block; margin-top:calc(var(--u)*1.2); width:calc(var(--u)*34); height:calc(var(--u)*.7); background:rgba(255,255,255,.22); transform:skewX(-12deg); overflow:hidden; } .fe-load i::after { content:''; display:block; width:38%; height:100%; background:#FFC01E; animation:feLoad 1.1s ease-in-out infinite alternate; }
+    @keyframes feLoad { from { transform:translateX(-10%); } to { transform:translateX(175%); } } </style>
+    <div class="fe fe-load" role="status" aria-label="Loading ${esc(name)}" style="background-image:url('./ui/levels/${id === 'story_1_office' ? 'ch1_office' : id}.jpg')"><div><b>${esc(name)}</b><i></i></div></div>`;
+}
+
 export function creditsMarkup(): string {
   return frame(`<img class="fe-hero" src="./ui/tony1.png" alt=""><div class="fe-main"><h1><small>Tony Stonks Pro Trader</small>Credits</h1><div class="fe-credits">
     <p><b>Diamond Hands Studios</b><br>Design, art direction and too many hours on an office chair.</p>

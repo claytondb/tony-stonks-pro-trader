@@ -13,6 +13,9 @@ import { Game } from './game/Game';
 import * as MOVES from './tricks/MoveList';
 import { GameStateManager, loadSettings, type GameSettings } from './ui/GameStateManager';
 import { proceduralSounds } from './audio/ProceduralSounds';
+import { loadingMarkup } from './ui/FrontEnd';
+import { getLevelById } from './levels/LevelData';
+import { getStoryLevelById } from './story/StoryLevels';
 import { EditorUI, EditorUIOptions } from './editor/EditorUI';
 import { EditorStorage, EditorLevelData } from './editor/EditorStorage';
 
@@ -51,6 +54,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (loadingStatus) loadingStatus.textContent = status;
   };
   
+  let entries = 0;
+  /** Load a level, get it ready to draw, and only then let the clock run. A first visit shows its picture meanwhile. */
+  const enterLevel = async (id: string, first: boolean): Promise<void> => {
+    if (!game) return;
+    const mine = ++entries, cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:900;pointer-events:none';
+    game.hold();
+    if (first) { cover.innerHTML = loadingMarkup(id, (getLevelById(id) ?? getStoryLevelById(id))?.name ?? ''); document.body.appendChild(cover); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+    try { game.loadLevel(id); await game.prepare(); } catch (e) { console.error('Level preparation failed; playing on without it', e); }
+    cover.remove();
+    const state = gameStateManager?.getState(); if (mine !== entries || (state !== 'playing' && state !== 'paused')) return;      // left again before it was ready
+    game.start(); if (state === 'paused') game.pause();
+  };
+
   try {
     // Initialize game engine with progress callback
     game = new Game(canvas);
@@ -128,11 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       },
       
-      onStartGame: (levelId) => {
-        console.log(`Starting level: ${levelId}`);
-        game?.loadLevel(levelId);
-        game?.start();
-      },
+      onStartGame: (levelId) => { void enterLevel(levelId, true); },
       
       onPause: () => {
         game?.pause();
@@ -144,9 +156,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       
       onRetry: () => {
         const currentLevel = game?.getCurrentLevelId();
-        if (currentLevel) {
-          game?.loadLevel(currentLevel);
-        }
+        if (currentLevel) void enterLevel(currentLevel, false);
       },
       
       onQuit: () => {
@@ -194,6 +204,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Debug: expose to console
     (window as any).game = game;
     (window as any).__MOVES = MOVES;
+    (window as any).__bake = () => import('./rendering/LightBaker');   // tools/bake-light.mjs only; its own file, never fetched in play
     (window as any).gameState = gameStateManager;
     
     console.log('🪑 Tony Stonks Pro Trader loaded!');

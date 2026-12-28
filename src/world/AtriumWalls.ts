@@ -96,9 +96,15 @@ export interface WallSizes { halfW: number; halfD: number; height: number; doorT
 
 export function buildAtriumWalls(s: WallSizes): THREE.Group {
   const root = new THREE.Group(); root.name = 'atriumWalls';
-  const north = painted(s.halfW * 2 - 0.1, 2.95, 88, 11, rally); north.position.set(0, 3.36, -s.halfD + 0.012); root.add(north);
+  // In four lengths, each its own picture: one picture 46 m long can only be 4,096 pixels, 88 to the metre, and the
+  // lettering went soft beside ramps drawn at five hundred.
+  const WIDE = s.halfW * 2 - 0.1, PANELS = 4;
+  for (let i = 0; i < PANELS; i++) {
+    const w = WIDE / PANELS, m = painted(w, 2.95, 240, 11 + i, (g, W, H, r) => { g.translate(-i * W, 0); rally(g, W * PANELS, H, rand(11)); void r; });
+    m.position.set(-WIDE / 2 + (i + 0.5) * w, 3.36, -s.halfD + 0.012); root.add(m);
+  }
   const wz0 = -s.halfD + 0.4, wz1 = s.doorZ[0] - 1.6, ww = wz1 - wz0;
-  const west = painted(ww, 4.6, 88, 23, bull); west.rotation.y = Math.PI / 2; west.position.set(-s.halfW + 0.012, 4.2, (wz0 + wz1) / 2); root.add(west);
+  const west = painted(ww, 4.6, 200, 23, bull); west.rotation.y = Math.PI / 2; west.position.set(-s.halfW + 0.012, 4.2, (wz0 + wz1) / 2); root.add(west);
 
   // Steel. One mesh for all of it.
   const steel: THREE.BufferGeometry[] = [], box = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); steel.push(g); };
@@ -123,7 +129,7 @@ export function buildAtriumWalls(s: WallSizes): THREE.Group {
       const g = new THREE.BoxGeometry(0.05, 0.78, 0.06); g.rotateZ(d * 0.78); g.translate(x + d * 0.29, top - 0.33, z); steel.push(g);
     }
   }
-  const frame = new THREE.Mesh(mergeGeometries(steel, false)!, MaterialLibrary.get('darkPlastic', { color: 0x2e3b4e, roughness: 0.55 })); steel.forEach((g) => g.dispose());
+  const frame = new THREE.Mesh(mergeGeometries(steel, false)!, MaterialLibrary.get('darkPlastic', { color: 0x3f4f66, roughness: 0.55 })); steel.forEach((g) => g.dispose());
   frame.receiveShadow = true; frame.castShadow = false; frame.name = 'atriumSteel'; root.add(frame);
 
   // Spiral ducts, one down each side of the lamps, with a collar every two metres and a grille underneath.

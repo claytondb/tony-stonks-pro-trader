@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { JAMB_R, bullnoseCurve, curveColliders, jambCurve, jambPatch, verticalSheet, wainscot } from './RoundedCorners';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
+import { plankCeiling } from './Ceilings';
 import { makeServerRack, mergePropsByMaterial } from './OfficeProps';
 import { concourseStone, galvanised, paintedPanel, raisedFloor } from '../materials/FloorSurfaces';
 import { addWear } from '../materials/MaterialPatch';
@@ -73,7 +74,7 @@ export function buildServerWing(): ServerWing {
   // Wall UVs are in metres (see `plane` below): acoustic panels 2.4 m wide here, plaster in the corridor.
   const wallMat = paintedPanel({ color: 0x4d5e75, repeat: [1 / 2.4, 1 / 1.4], joint: 0.006, rough: 0.7 });
   const corridorWallMat = paintedPanel({ color: 0xdcd5c8, repeat: [1 / 3, 1 / 3], joint: 0, rough: 0.82 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x3a424c, roughness: 0.95, emissive: 0x1c232b });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x6d7885, roughness: 0.95 });
   const trayMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.4, roughness: 0.45 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.75, roughness: 0.35 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x4a525b, roughness: 0.6 });
@@ -106,7 +107,7 @@ export function buildServerWing(): ServerWing {
   const rw = RX1 - RX0, rd = RZ1 - RZ0, rcx = (RX0 + RX1) / 2, rcz = (RZ0 + RZ1) / 2;
   // Floor (visual; the ground slab is the collider), ceiling, walls.
   plane(rw, rd, floorMat, rcx, 0.01, rcz, -Math.PI / 2, 0);
-  plane(rw, rd, ceilMat, rcx, CEIL, rcz, Math.PI / 2, 0);
+  { const c = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd), plankCeiling(rw, rd, 0x7d8996)); c.rotation.x = Math.PI / 2; c.position.set(rcx, CEIL, rcz); add(c); }
   wall(rcx, RZ0, rw, CEIL, 0, 0, wallMat);
   wall(rcx, RZ1, rw, CEIL, 0, Math.PI, wallMat);
   wall(RX0, rcz, rd, CEIL, 0, Math.PI / 2, wallMat);

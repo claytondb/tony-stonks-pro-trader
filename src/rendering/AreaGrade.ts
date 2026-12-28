@@ -20,3 +20,9 @@ export const AREA_MOODS: Record<AreaName, Mood | null> = {
   corridorE: { shadowTint: [0.80, 0.98, 1.13], highlightTint: [1.07, 1.0, 0.92] },
   corridorW: { shadowTint: [0.78, 0.94, 1.19], highlightTint: [1.03, 1.0, 0.97] },
 };
+
+/**
+ * Under open sky by day. The house look pushes shadow toward blue to set off a sunset indoors; out here the sky has
+ * already done that, and doing it twice painted every shaded step and bench navy.
+ */
+export const DAYLIGHT: Mood = { split: 0.22, contrast: 1.38, lift: [0.034, 0.035, 0.038] };

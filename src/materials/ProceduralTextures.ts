@@ -788,21 +788,20 @@ const genConcreteFloor: SurfaceGenerator = (size, seed) => {
   const agg = worley(size, Math.round(size / 9), seed + 34, 1.0);
   const aggBig = worley(size, Math.round(size / 26), seed + 35, 1.0);
   const pores = worley(size, Math.round(size / 5), seed + 36, 1.0);
-  // High-frequency ridged noise + a sparse mask = hairline cracks, not camo.
-  const cracks = ridged(size, 14, 14, 3, 0.6, seed + 37);
-  const crackMask = fbm(size, 3, 3, 2, 0.5, seed + 39);
+  // No cracks in the tile. Drawn here they came back every few metres, a metre across, and read as a map of rivers.
+  const trowel = fbm(size, 9, 3, 4, 0.55, seed + 37);
   const stain = fbm(size, 2, 2, 3, 0.6, seed + 38);
 
   const base = rgbOf(0x8d8a84);
 
   for (let i = 0; i < size * size; i++) {
-    const pore = Math.pow(1 - pores[i], 7.0);
-    const crack = smoothstepR(0.955, 0.995, cracks[i]) * smoothstepR(0.35, 0.65, crackMask[i]);
+    // Pinholes, and only where the skin has worn: at even spacing they looked like reptile hide.
+    const pore = Math.pow(1 - pores[i], 14.0) * smoothstepR(0.45, 0.75, mottle[i]);
     const stone = Math.pow(1 - agg[i], 3.0) * 0.5 + Math.pow(1 - aggBig[i], 2.4) * 0.5;
 
-    h[i] = clamp01(0.72 + stone * 0.10 + mottle[i] * 0.10 - pore * 0.55 - crack * 0.5);
+    h[i] = clamp01(0.72 + stone * 0.05 + mottle[i] * 0.06 + trowel[i] * 0.10 - pore * 0.35);
 
-    const k = (0.88 + mottle[i] * 0.22) * (1 - pore * 0.30) * (1 - crack * 0.30) * (0.95 + stain[i] * 0.10);
+    const k = (0.86 + mottle[i] * 0.16 + trowel[i] * 0.10) * (1 - pore * 0.30) * (0.95 + stain[i] * 0.10) * (0.97 + stone * 0.06);
     const warm = 1 + (stain[i] - 0.5) * 0.05;
     const p = i * 4;
     a[p] = base[0] * k * warm;
@@ -811,10 +810,10 @@ const genConcreteFloor: SurfaceGenerator = (size, seed) => {
     a[p + 3] = 255;
 
     // part-sealed slab: broad polished patches, rough where it's worn through
-    r[i] = clamp01(0.46 + mottle[i] * 0.34 + pore * 0.20 + crack * 0.15);
-    ao[i] = clamp01(1 - pore * 0.5 - crack * 0.45 - (1 - mottle[i]) * 0.06);
+    r[i] = clamp01(0.52 + mottle[i] * 0.26 + pore * 0.20);
+    ao[i] = clamp01(1 - pore * 0.4 - (1 - mottle[i]) * 0.04);
   }
-  return { albedo: a, height: h, rough: r, ao, normalStrength: 0.85 };
+  return { albedo: a, height: h, rough: r, ao, normalStrength: 0.5 };
 };
 
 // ---- asphalt --------------------------------------------------------------
@@ -873,7 +872,7 @@ const genSidewalk: SurfaceGenerator = (size, seed) => {
   const grime = fbm(size, 2, 2, 3, 0.6, seed + 57);
 
   const base = rgbOf(0xb6b2a9);
-  const jointW = 0.030;
+  const jointW = 0.009;        // 2.4 m slabs: a joint of about 4 cm
 
   for (let y = 0; y < size; y++) {
     const v = y / size;

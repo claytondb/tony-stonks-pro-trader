@@ -115,3 +115,10 @@ Our protagonist is a cubicle drone who discovers he's being investigated for fin
 ## 📝 License
 
 MIT
+
+## Light, pictures and checks
+
+- **Changed a level's walls, colours or lamps?** Its bounced light is baked: `npm run build && node tools/bake-light.mjs --only ch1_office`, then build again. Without it the room is lit as it used to be.
+- Menu and loading pictures: `node tools/level-cards.mjs`, `node tools/rider-cards.mjs`.
+- `npm run check` plays the game nine ways and fails loudly. `node tools/level-memory.mjs` checks that levels clean up after themselves.
+- How it should look, and what is left to do: `VISUAL_REALISM_RUBRIC.md`, `VISUAL_AUDIT_BACKLOG.md`. Same views every time: `node tools/golden.mjs --out DIR`. Timings on a real card: `tools/visual-audit.mjs`, or `tools/quiet-audit.mjs` on a machine that is busy with other things.

@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { JAMB_R, curveColliders, jambCurve, jambPatch, verticalSheet, wainscot } from './RoundedCorners';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
+import { plankCeiling } from './Ceilings';
 import { wedgeShell, mergePropsByMaterial } from './OfficeProps';
 import { buildWindowRun } from './WindowWall';
 import { concourseStone, glazedTile, paintedPanel } from '../materials/FloorSurfaces';
@@ -138,7 +139,7 @@ export function buildWellnessWing(): WellnessWing {
   const wallMat = glazedTile({ tile: 0x6fb0b8, grout: 0x8fb4b8, n: 6, joint: 0.03, gloss: 0.42, vary: 0.05, relief: 0.5, repeat: [1 / 2.4, 1 / 2.4], seed: 23 });
   addWear(wallMat, { albedo: 0.09, rough: 0.14, scale: 0.09 });
   const corridorWallMat = paintedPanel({ color: 0xdcd5c8, repeat: [1 / 3, 1 / 3], joint: 0, rough: 0.82 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xc9cfd1, roughness: 0.95, emissive: 0x2a3033 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xc9cfd1, roughness: 0.95 });      // no glow of its own: the pool lights it
   const copingMat = new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.6 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.8, roughness: 0.3 });
   const stoneMat = concourseStone();
@@ -308,7 +309,8 @@ export function buildWellnessWing(): WellnessWing {
     colliders.push({ position: new THREE.Vector3(ROOM_X0 - R / 2, DECK_Y / 2, z + sz * R / 2), halfExtents: new THREE.Vector3(R / 2, DECK_Y / 2, R / 2), rotationY: 0 });
   }
   // Ceiling + lights.
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), ceilMat);
+  // Aluminium planks, the way a pool hall is finished: a joint every 30 cm, a hanger rail across every 2.4 m.
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), plankCeiling(roomW, roomD, 0xc3ccd0));
   ceil.rotation.x = Math.PI / 2; ceil.position.set(rcx, ROOM_CEIL, rcz); root.add(ceil);
   for (const [lx, lz] of [[POOL_CX, POOL_CZ - 6], [POOL_CX, POOL_CZ + 8]]) {
     const l = new THREE.PointLight(0xdff6ff, 0.7, 16, 2);

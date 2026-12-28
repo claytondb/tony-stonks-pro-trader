@@ -25,6 +25,7 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
   });
   const errors = [];
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
+  page.setDefaultTimeout(240000);   // the first frame of a level compiles every shader in it, in software
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
   page.on('console', (m) => { if (m.type() === 'error' && /WebGLProgram|GL_INVALID|Shader Error/i.test(m.text())) errors.push(m.text().slice(0, 600)); });   // a shader that fails to compile throws nothing
   await page.addInitScript((s) => {

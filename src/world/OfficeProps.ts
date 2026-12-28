@@ -583,7 +583,8 @@ const MAT = {
    * material (same doctrine as the grind steel below) — `wedge()` and `transition()` scale
    * their own UVs by RAMP_UV so the deck grain lands at the same density it always did.
    */
-  plywood: ['deskLaminate', { color: 0xd8c49a }] as [MaterialId, MaterialOptions],
+  // Ramp decks are bare ply, scuffed by wheels. With the desks' lacquer they threw the lamps back as one white sheet.
+  plywood: ['deskLaminate', { color: 0xd8c49a, roughness: 0.64 }] as [MaterialId, MaterialOptions],
   /**
    * Rail steel. POWDER-COATED, not bare metal: a metalness-1 shaft in a dim interior has
    * nothing but a dark IBL to reflect, so bare-metal rails render as black bars. The polished
@@ -3829,7 +3830,8 @@ export function makeElevatorCar(o?: ElevatorCarOptions): THREE.Group {
     [W / 2 - 0.03, 0, D, Math.PI / 2],
   ];
   for (const [px, pz, len, rot] of panels) {
-    ctx.root.add(mesh(cbox(len, H, 0.06, 0.01, [Math.round(len), 2]), MAT.chrome, {
+    // Painted steel: bare metal shows only what it reflects, and from the floor that is the dark under the balcony.
+    ctx.root.add(mesh(cbox(len, H, 0.06, 0.01, [Math.round(len), 2]), ['ceilingGrid', { color: 0x9aa7b3, roughness: 0.42 }], {
       pos: [px, H / 2, pz], rot: [0, rot, 0], cast: false,
     }));
     ctx.root.add(mesh(cbox(len - 0.1, 0.05, 0.09, 0.01), MAT.railSteel, {

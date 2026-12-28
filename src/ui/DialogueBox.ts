@@ -27,65 +27,14 @@ export class DialogueBox {
   private createElements(): void {
     const style = document.createElement('style');
     style.textContent = `
-      .dialogue-box {
-        position: absolute;
-        bottom: 80px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 90%;
-        max-width: 700px;
-        background: rgba(0, 0, 0, 0.9);
-        border: 3px solid #00FF88;
-        border-radius: 10px;
-        padding: 20px 30px;
-        font-family: 'Kanit', sans-serif;
-        z-index: 100;
-        display: none;
-        pointer-events: auto;
-      }
-      
-      .dialogue-box.visible {
-        display: block;
-        animation: dialogueSlideIn 0.3s ease-out;
-      }
-      
-      @keyframes dialogueSlideIn {
-        from {
-          opacity: 0;
-          transform: translateX(-50%) translateY(20px);
-        }
-        to {
-          opacity: 1;
-          transform: translateX(-50%) translateY(0);
-        }
-      }
-      
-      .dialogue-text {
-        font-size: 20px;
-        color: #fff;
-        line-height: 1.5;
-        margin-bottom: 15px;
-        min-height: 60px;
-      }
-      
-      .dialogue-continue {
-        font-size: 14px;
-        color: #888;
-        text-align: right;
-        animation: blink 1s infinite;
-      }
-      
-      @keyframes blink {
-        0%, 45% { opacity: 1; }
-        50%, 100% { opacity: 0.3; }
-      }
-      
-      .dialogue-speaker {
-        font-size: 16px;
-        color: #FFD700;
-        margin-bottom: 10px;
-        font-weight: bold;
-      }
+      .dialogue-box { --u:clamp(9px,1.48vh,22px); position:absolute; left:50%; bottom:calc(var(--u)*4); transform:translateX(-50%); display:none; pointer-events:auto; cursor:pointer; z-index:100; box-sizing:border-box; width:min(86vw, calc(var(--u)*62)); padding:calc(var(--u)*1.1) calc(var(--u)*1.8) calc(var(--u)*1.2); background:rgba(8,13,22,.92); border-left:calc(var(--u)*.45) solid #3BE38B; color:#fff; font-family:'Kanit',sans-serif; box-shadow:0 calc(var(--u)*.8) calc(var(--u)*2) rgba(0,0,0,.4); }
+      .dialogue-box.visible { display:block; animation:dialogueIn .18s ease-out; }
+      @keyframes dialogueIn { from { opacity:0; transform:translateX(-50%) translateY(calc(var(--u)*1.2)); } }
+      .dialogue-speaker { font-weight:800; font-size:calc(var(--u)*1.35); letter-spacing:.12em; text-transform:uppercase; color:#FFC01E; }
+      .dialogue-text { font-weight:500; font-size:calc(var(--u)*2); line-height:1.35; min-height:2.7em; padding-right:calc(var(--u)*11); }
+      .dialogue-continue { position:absolute; right:calc(var(--u)*1.6); bottom:calc(var(--u)*1.1); font-size:calc(var(--u)*1.3); color:rgba(255,255,255,.85); }
+      .dialogue-continue kbd { font:700 calc(var(--u)*1.15)/1 'Kanit',sans-serif; color:#10151d; background:#fff; border-radius:calc(var(--u)*.3); padding:calc(var(--u)*.3) calc(var(--u)*.6); margin-right:calc(var(--u)*.5); }
+      @media (prefers-reduced-motion: reduce) { .dialogue-box.visible { animation:none; } }
     `;
     document.head.appendChild(style);
     
@@ -94,7 +43,7 @@ export class DialogueBox {
     box.innerHTML = `
       <div class="dialogue-speaker"></div>
       <div class="dialogue-text"></div>
-      <div class="dialogue-continue">Press SPACE to continue...</div>
+      <div class="dialogue-continue"><kbd>Space</kbd>Next</div>
     `;
     
     this.container.appendChild(box);
@@ -152,7 +101,7 @@ export class DialogueBox {
     if (!this.textElement) return;
     
     // Parse speaker from line (format: "SPEAKER: text")
-    const speakerMatch = line.match(/^([A-Z📰🚁🎉]+(?:\s+[A-Z]+)?):?\s*/);
+    const speakerMatch = line.match(/^([A-Z]+(?:\s+[A-Z]+)?):?\s*/);
     const speakerElement = this.dialogueElement?.querySelector('.dialogue-speaker') as HTMLElement;
     
     if (speakerMatch) {
@@ -209,7 +158,7 @@ export class DialogueBox {
       
       // Parse and show full text
       const line = this.currentLines[this.currentIndex];
-      const speakerMatch = line.match(/^([A-Z📰🚁🎉]+(?:\s+[A-Z]+)?):?\s*/);
+      const speakerMatch = line.match(/^([A-Z]+(?:\s+[A-Z]+)?):?\s*/);
       const text = speakerMatch ? line.slice(speakerMatch[0].length) : line;
       
       if (this.textElement) {

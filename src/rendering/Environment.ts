@@ -328,7 +328,8 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
       floor: 0x4b4945,
       floorEnergy: 0.1,
     },
-    sun: { color: 0xdfeef0, intensity: 2.8, dir: [0.22, 1.0, 0.45] },
+    // Stands in for the strip lights overhead: enough for a soft shadow. At 2.8 it was sunshine through a concrete roof, and burned out the plywood.
+    sun: { color: 0xdfeef0, intensity: 1.3, dir: [0.22, 1.0, 0.45] },
     fill: { color: 0x6f8fb5, intensity: 0.35, dir: [-0.8, 0.3, -0.5] },
     bounce: { color: 0xd9b98c, intensity: 0.22, dir: [0.0, -1.0, 0.15] },
     rim: { color: 0xbcd6ff, intensity: 0.95, yaw: 150, pitch: 24 },
@@ -937,6 +938,9 @@ export class EnvironmentRig {
       this.rim.visible = false;
     }
 
+    if (this.baked) { this.fill.intensity = this.bounce.intensity = this.rim.intensity = 0; this.rim.visible = false; }
+    this.fill.visible = this.bounce.visible = !this.baked;
+
     this.hemi.color.setHex(spec.hemi.sky, THREE.SRGBColorSpace);
     this.hemi.groundColor.setHex(spec.hemi.ground, THREE.SRGBColorSpace);
     this.hemi.intensity = spec.hemi.intensity;
@@ -1010,6 +1014,17 @@ export class EnvironmentRig {
     const p = Math.pow(2, Math.round(Math.log2(Math.max(1, raw))));
     return Math.min(4096, Math.max(512, p));
   }
+
+  /**
+   * A baked LightVolume is in force: the lamps that stood in for bounced light go out, and the "rim" with them, which lit
+   * the whole room from behind whatever the camera faced. (The rider keeps his own edge light, in his materials.)
+   */
+  setBaked(on: boolean): void {
+    if (this.baked === on) return;
+    this.baked = on;
+    if (this.preset) this.apply(this.preset);
+  }
+  private baked = false;
 
   /** Apply `preset` only if it isn't already active. */
   setPreset(preset: EnvPreset): void {

@@ -5,9 +5,9 @@ import { execFileSync } from 'node:child_process';
 const i = process.argv.indexOf('--only'), only = i < 0 ? null : process.argv[i + 1].split(',');
 const VIEW = { ch1_office: [-7, 0.75, -4, 2.75, 11, 14] };       // the ramp wall, from the middle of the floor
 const { page, close } = await openGame({ width: 1280, height: 720 });
-const ids = only ?? await page.evaluate(() => window.__levelIds?.() ?? ['ch1_office', 'ch1_garage', 'ch2_downtown']);
+const ids = only ?? await page.evaluate(() => ['ch1_office', 'ch1_garage', 'ch2_downtown', 'story_2_stairwell', 'story_3_lobby', 'story_4_highway', 'story_5_home', 'story_6_forest', 'story_7_trainyard', 'story_8_rooftops', 'story_9_finale']);
 for (const id of ids) {
-  await page.evaluate(([id, v]) => { const H = window.__H, g = H.g; if (g.currentLevelId !== id) { g.loadLevel(id); g.isRunning = false; } H.step(30); g.police?.clear?.();
+  await page.evaluate(async ([id, v]) => { const H = window.__H, g = H.g; if (g.currentLevelId !== id) { g.loadLevel(id); g.isRunning = false; } await g.lightReady; g.isPaused = false; H.step(30); g.police?.clear?.();
     if (v) { H.place(...v.slice(0, 4), 0); H.step(60); H.place(...v); H.down('KeyW'); H.step(v[5]); H.releaseAll(); } else { H.down('KeyW'); H.step(50); H.releaseAll(); }
     document.querySelector('#ui-overlay').style.display = 'none'; document.querySelector('#hud')?.style.setProperty('display', 'none'); for (const e of document.querySelectorAll('.hud, [class^="hud"]')) e.style.visibility = 'hidden';
     for (let k = 0; k < 8; k++) H.renderFrame(); }, [id, VIEW[id]]);
