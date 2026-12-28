@@ -8,7 +8,7 @@ def scene(size=420, samples=20):
     return s
 def add(name, pts, tris, colors, rough=0.6, sss=0.0, flat=False):
     """Ours is y-up looking down -z; Blender's is z-up looking down -y."""
-    pts = np.stack([-pts[:, 0], pts[:, 2], pts[:, 1]], -1) if False else np.stack([pts[:, 0], -pts[:, 2] * -1, pts[:, 1]], -1); me = bpy.data.meshes.new(name); me.from_pydata(pts.tolist(), [], tris[:, ::-1].tolist() if False else tris.tolist())
+    pts = np.stack([-pts[:, 0], pts[:, 2], pts[:, 1]], -1); me = bpy.data.meshes.new(name); me.from_pydata(pts.tolist(), [], tris.tolist())
     a = me.color_attributes.new('c', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.concatenate([colors, np.ones((len(colors), 1))], 1).astype(np.float32).ravel()); me.polygons.foreach_set('use_smooth', [not flat] * len(me.polygons)); me.update()
     m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree.nodes; b = next(x for x in n if x.type == 'BSDF_PRINCIPLED'); c = n.new('ShaderNodeVertexColor'); c.layer_name = 'c'; m.node_tree.links.new(c.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = rough
     if sss: b.inputs['Subsurface Weight'].default_value = sss; b.inputs['Subsurface Radius'].default_value = (.02, .008, .004); b.inputs['Subsurface Scale'].default_value = 0.6

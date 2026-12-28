@@ -35,7 +35,7 @@ export class RiderBody extends SculptedBody {
   readonly materials: Record<string, THREE.MeshStandardMaterial> = {};
   private hanging: Hanging[] = [];
   /** Everything about him that eases rather than jumps. */
-  private now = { rail: [1, 1], held: [0, 0], mouth: 0, wide: 0, brow: 0, turn: 0, down: 0, lid: 0 };
+  private now = { rail: [1, 1], held: [0, 0], mouth: 0, wide: 0, brow: 0, turn: 0, down: 0, lid: 0, loose: 0 };
   private blink = 1.4; private clock = 0; private daze = 0;
 
   constructor(data: Sculpture, private rig: THREE.Object3D, palette: Record<string, number>, rim: number) {
@@ -81,7 +81,7 @@ export class RiderBody extends SculptedBody {
       this.hanging.push({ parts, frame: P(frame), rest, at: rest.map(V), was: rest.map(V), long: rest.slice(1).map((r, i) => r.distanceTo(rest[i])), drag, stiff, keep });
     };
     // In the sculpture's own space: the tie stays outside his chest, the shirt tail outside his trousers, the badge off his hip.
-    chain(['Tie0', 'Tie1', 'Tie2', 'Tie3'], 'Chest', [0.003, 0.216, -0.125], 0.9, 0.065, (l, i) => { const r = this.hanging[0].rest[i]; l.z = Math.min(l.z, r.z + 0.004 - Math.max(0, r.y - l.y) * 0.02); l.x = clamp(l.x, -0.13, 0.13); });
+    chain(['Tie0', 'Tie1', 'Tie2', 'Tie3'], 'Chest', [0.003, 0.216, -0.125], 0.9, 0.065, (l, i) => { const r = this.hanging[0].rest[i]; l.z = Math.min(l.z, r.z + 0.004 - Math.max(0, r.y - l.y) * 0.02); const k = this.now.loose, side = 0.05 + 0.02 * i + 0.12 * k; l.x = clamp(l.x, -side, side); l.y = Math.min(l.y, r.y + 0.022 * i * i * (1 - k) + 0.9 * k); });      // it may only fly up when he does
     chain(['Tail0', 'Tail1'], 'Hips', [-0.050, 0.024, 0.142], 2.2, 0.14, (l, i) => { const r = this.hanging[1].rest[i]; l.z = Math.max(l.z, r.z - 0.002); l.x = clamp(l.x, -0.12, 0.02); });
     chain(['Badge'], 'Hips', [0.158, 0.058, -0.040], 1.2, 0, (l) => { l.x = Math.max(l.x, 0.160); });
     chain(['Tuft'], 'Head', [0.026, 1.110, 0.118], 0.8, 0.55, () => {});
@@ -99,6 +99,9 @@ export class RiderBody extends SculptedBody {
     }
     for (let k = 0; k < 3; k++) for (let i = 1; i < n; i++) {
       this.toLocal(h, h.at[i], _w); h.keep(_w, i); this.toWorld(h, _w, _s); h.was[i].add(_v.copy(_s).sub(h.at[i])); h.at[i].copy(_s);      // it lands on him and stays: no bounce
+      if (i > 1) {      // cloth this short bows, it does not coil: two lengths along it stay nearly two lengths apart
+        _v.copy(h.at[i]).sub(h.at[i - 2]); const far = (h.long[i - 1] + h.long[i - 2]) * this.scale * 0.93, is = _v.length() || 1e-4; if (is < far) { _v.multiplyScalar((far - is) / is); h.at[i].add(_v); h.was[i].add(_v); }
+      }
       _v.copy(h.at[i]).sub(h.at[i - 1]); const l = _v.length() || 1; h.at[i].copy(h.at[i - 1]).addScaledVector(_v, (h.long[i - 1] * this.scale) / l);
     }
   }
@@ -111,13 +114,13 @@ export class RiderBody extends SculptedBody {
 
   /** Once per step of the game, after the animator has posed him. */
   update(dt: number, mood: RiderMood): void {
-    this.clock += dt; const n = this.now, m = mood, ease = (k: 'mouth' | 'wide' | 'brow' | 'turn' | 'down', to: number, rate: number) => { n[k] += (to - n[k]) * (1 - Math.exp(-rate * dt)); };
+    this.clock += dt; const n = this.now, m = mood, ease = (k: 'mouth' | 'wide' | 'brow' | 'turn' | 'down' | 'loose', to: number, rate: number) => { n[k] += (to - n[k]) * (1 - Math.exp(-rate * dt)); };
     for (const i of [0, 1]) { n.rail[i] += (m.rail[i] - n.rail[i]) * (1 - Math.exp(-22 * dt)); n.held[i] += (m.held[i] - n.held[i]) * (1 - Math.exp(-22 * dt)); }
     this.daze = m.bailing ? this.daze + dt : 0; const big = m.airborne ? clamp((m.airTime - 0.35) / 0.55, 0, 1) : 0, thrown = m.bailing && this.daze < 0.75 ? 1 : 0, out = m.bailing && this.daze >= 0.75 ? 1 : 0;
     ease('mouth', thrown ? 1 : out ? 0.35 : big * 0.8 + (m.grinding ? 0.16 : 0), thrown ? 26 : 9);
     ease('wide', thrown ? 1.1 : big * 0.8 - (m.grinding || m.crouch > 0.2 ? 0.25 : 0), 12);
     ease('brow', thrown ? 1.2 : big - (m.grinding ? 1 : m.crouch > 0.2 ? 0.8 : clamp((m.speed - 7) / 9, 0, 0.6)), 10);
-    ease('turn', clamp(m.turn, -1, 1), 7); ease('down', m.airborne ? clamp((m.airTime - 0.5) * 2, 0, 1) : 0, 6);
+    ease('loose', m.airborne || m.bailing ? 1 : 0, m.airborne || m.bailing ? 14 : 5); ease('turn', clamp(m.turn, -1, 1), 7); ease('down', m.airborne ? clamp((m.airTime - 0.5) * 2, 0, 1) : 0, 6);
     this.blink -= dt; if (this.blink < -0.13) this.blink = 1.6 + ((this.clock * 7.31) % 1) * 3.4; const shut = this.blink < 0 ? Math.sin((-this.blink / 0.13) * Math.PI) : 0; n.lid = Math.max(shut, out * (0.55 + 0.2 * Math.sin(this.clock * 3)));
     this.rig.updateWorldMatrix(true, true); this.settle(); for (const h of this.hanging) this.swing(h, dt); this.stale = true;
   }

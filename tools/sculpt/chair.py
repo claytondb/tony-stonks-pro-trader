@@ -61,7 +61,7 @@ def shell_face(p): q = bend(p); return q[:, 0], q[:, 1] - GAP - 0.182, q[:, 2] -
 def sticker(p): x, y, z = shell_face(p); r = np.sqrt((x + 0.004) ** 2 + y ** 2); return np.maximum(r - 0.0570, np.abs(z) - 0.0022)
 def arrow(p):
     """What he stuck on the back of it: a line going up."""
-    x, y, z = shell_face(p); x = -x; q = np.stack([x - 0.004 + 0.004, y, np.zeros_like(x)], -1).astype(f32); d = tube(q, [(-0.038, -0.022, 0), (-0.014, -0.001, 0), (0.001, -0.013, 0), (0.026, 0.018, 0)], 0.0052); hd = np.array([0.0335, 0.0270, 0], f32); u = q - hd; k = (u[:, 0] + u[:, 1]) * 0.7071; w = np.abs(u[:, 0] - u[:, 1]) * 0.7071; head = np.maximum(k - 0.006, (w + (k - 0.006) * 0.75)) - 0.000; head = np.maximum(head, -k - 0.012); return np.maximum(np.minimum(d, head), np.abs(z) - 0.0036)
+    x, y, z = shell_face(p); q = np.stack([x + 0.004, y, np.zeros_like(x)], -1).astype(f32); d = tube(q, [(-0.038, -0.022, 0), (-0.014, -0.001, 0), (0.001, -0.013, 0), (0.026, 0.018, 0)], 0.0052); hd = np.array([0.0335, 0.0270, 0], f32); u = q - hd; k = (u[:, 0] + u[:, 1]) * 0.7071; w = np.abs(u[:, 0] - u[:, 1]) * 0.7071; head = np.maximum(k - 0.006, (w + (k - 0.006) * 0.75)) - 0.000; head = np.maximum(head, -k - 0.012); return np.maximum(np.minimum(d, head), np.abs(z) - 0.0036)
 def tape(p): x, y, z = shell_face(p); u = (x - 0.128) * 0.94 + (y + 0.080) * 0.34; w = -(x - 0.128) * 0.34 + (y + 0.080) * 0.94; return np.maximum(np.maximum(np.abs(u) - 0.034, np.abs(w) - 0.0125), np.abs(z + 0.0004) - 0.0020)
 
 PAINT = ['cloth', 'pipe', 'plastic', 'dark', 'chrome', 'tyre', 'hub', 'cream', 'green', 'tape', 'pad']; I = {n: i for i, n in enumerate(PAINT)}; SURF = ['cloth', 'gloss', 'metal']
