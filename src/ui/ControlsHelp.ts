@@ -20,7 +20,8 @@ export function controlRows(set: BindingProfile | GameplaySettings = 'thps-keybo
     { action: 'Jump off a wallride, or kick off a wall you fly at', keyboard: ollie.k, gamepad: ollie.g },
     { action: 'Stall on a ramp\'s lip', keyboard: grind.k, gamepad: grind.g },
     { action: 'Upgrade a flip or grab', keyboard: 'press it again', gamepad: 'press it again' },
-    { action: 'Look around', keyboard: 'drag the mouse', gamepad: 'R-Stick' });
+    { action: 'Look around', keyboard: 'drag the mouse', gamepad: 'R-Stick' },
+    { action: 'Next song', keyboard: 'M', gamepad: '' });
   return rows;
 }
 

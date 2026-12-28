@@ -13,6 +13,8 @@ import { Game } from './game/Game';
 import * as MOVES from './tricks/MoveList';
 import { GameStateManager, loadSettings, type GameSettings } from './ui/GameStateManager';
 import { proceduralSounds } from './audio/ProceduralSounds';
+import { soundManager } from './audio/SoundManager';
+import { SONGS } from './audio/Songs';
 import { loadingMarkup } from './ui/FrontEnd';
 import { getLevelById } from './levels/LevelData';
 import { getStoryLevelById } from './story/StoryLevels';
@@ -204,6 +206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Debug: expose to console
     (window as any).game = game;
     (window as any).__MOVES = MOVES;
+    (window as any).__sound = { soundManager, proceduralSounds, SONGS };
     (window as any).__bake = () => import('./rendering/LightBaker');   // tools/bake-light.mjs only; its own file, never fetched in play
     (window as any).gameState = gameStateManager;
     

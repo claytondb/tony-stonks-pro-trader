@@ -267,7 +267,7 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
     // linear R/B 1.30 it was single-handedly setting a sodium white point on the
     // carpet, the desks and the hero's shirt. 1.15 keeps the key unmistakably warmer
     // than the fill (which is the separation) without making "white" mean amber.
-    sun: { color: 0xfff6ec, intensity: 5.0, dir: [0.62, 0.72, 0.34] },
+    sun: { color: 0xfff6ec, intensity: 3.8, dir: [0.68, 0.72, 0.19] },      // the ceiling's share; the windows do the rest (WindowWall.ts WINDOW_SUN, same bearing)
     // Saturated, not pastel: 0x9fbcf0 at 0.85 was a bright wash that filled the
     // shadow side back in. A deeper blue tints the shadow instead of lifting it.
     // 0.55 -> 0.74: measured shadow R/B was 0.92 against the refs' 0.70-0.82, i.e.

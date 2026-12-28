@@ -595,8 +595,10 @@ export class HUD {
         position: absolute;
         top: calc(var(--u) * 6.7);
         left: calc(var(--u) * 1.1);
-        padding: calc(var(--u) * 0.32) calc(var(--u) * 0.6) calc(var(--u) * 0.42);
+        padding: calc(var(--u) * 0.36) calc(var(--u) * 0.6) calc(var(--u) * 0.5);
+        border-radius: calc(var(--u) * 0.5);
       }
+      .hud-clock:not(.active) ~ .hud-bar { top: calc(var(--u) * 4.5); }      /* no clock in this level: close the gap */
       .hud-bar-label {
         font-size: calc(var(--u) * 0.85);
         font-weight: 900;
@@ -608,11 +610,11 @@ export class HUD {
         display: flex;
         gap: calc(var(--u) * 0.13);
         width: calc(var(--u) * 13);
-        height: calc(var(--u) * 0.95);
-        padding: calc(var(--u) * 0.13);
-        background: rgba(0,0,0,0.62);
+        height: calc(var(--u) * 1.35);
+        padding: calc(var(--u) * 0.16);
+        background: rgba(0,0,0,0.72);
         border-radius: calc(var(--u) * 0.28);
-        box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
+        box-shadow: 0 0 0 calc(var(--u) * 0.1) rgba(255,255,255,0.72);
       }
       .hud-seg {
         flex: 1;
@@ -739,7 +741,7 @@ export class HUD {
 
     // ---- SPECIAL bar (top left, under the score) ------------------------------
     this.specialMeter = document.createElement('div');
-    this.specialMeter.className = 'hud-bar';
+    this.specialMeter.className = 'hud-bar hud-panel';
     const boostCol = document.createElement('div');
     const boostLabel = document.createElement('div');
     boostLabel.className = 'hud-bar-label';
@@ -1234,6 +1236,22 @@ export class HUD {
     this.wantedElement.classList.toggle('hot', lit >= 3);
   }
 
+  private songCard?: HTMLElement; private songTimer = 0;
+  /** What just came on, for five seconds, under the special meter. */
+  showSong(title: string, by: string): void {
+    if (!this.songCard) {
+      const el = this.songCard = document.createElement('div'); el.className = 'hud-song';
+      const style = document.createElement('style');
+      style.textContent = `.hud-song { position:absolute; left:calc(var(--u)*1.1); top:calc(var(--u)*11.6); display:flex; align-items:center; gap:calc(var(--u)*.7); padding:calc(var(--u)*.5) calc(var(--u)*1.1) calc(var(--u)*.55) calc(var(--u)*.8); background:rgba(8,13,22,.9); border-left:calc(var(--u)*.35) solid #FFC01E; font-family:'Kanit',sans-serif; color:#fff; opacity:0; transform:translateX(calc(var(--u)*-2)); transition:opacity .25s, transform .25s; pointer-events:none; z-index:6; }
+        .hud-song.on { opacity:1; transform:none; } .hud-song b { display:block; font-size:calc(var(--u)*1.35); font-weight:800; line-height:1.15; } .hud-song span { font-size:calc(var(--u)*1.05); color:rgba(255,255,255,.75); }
+        .hud-song kbd { font:700 calc(var(--u)*.95)/1 'Kanit',sans-serif; color:#10151d; background:#fff; border-radius:calc(var(--u)*.25); padding:calc(var(--u)*.28) calc(var(--u)*.5); margin-left:calc(var(--u)*.6); }`;
+      (this.controlsHint?.parentElement ?? document.body).append(style, el);
+    }
+    const el = this.songCard; el.innerHTML = '<div><b></b><span></span></div><kbd>M</kbd><span>Next song</span>';
+    el.querySelector('b')!.textContent = title; el.querySelector('span')!.textContent = by;
+    requestAnimationFrame(() => el.classList.add('on')); window.clearTimeout(this.songTimer); this.songTimer = window.setTimeout(() => el.classList.remove('on'), 5000);
+  }
+
   /**
    * Update the BOOST (special) meter, 0..1.
    */
@@ -1503,7 +1521,7 @@ export class HUD {
    * Called on first input to remember the player knows the controls
    */
   private grindPrompt?: HTMLElement;
-  private grindPromptMode: 'none' | 'ollie' | 'grind' | 'wall' | 'out' = 'none';
+  private grindPromptMode: 'none' | 'ollie' | 'grind' | 'wall' | 'out' | 'revert' = 'none';
   private grindPromptGlyph = 'E';
   /**
    * Contextual "how do I grind" coaching, shown near a rail until the player has landed a
@@ -1526,15 +1544,15 @@ export class HUD {
     `;
   }
 
-  setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall' | 'out', glyph = 'E'): void {
-    if (mode !== 'out' && this.comboOpenNow) mode = 'none';      // the line he is on has that spot, and whoever has a line open knows the button
+  setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall' | 'out' | 'revert', glyph = 'E'): void {
+    if (mode !== 'out' && mode !== 'revert' && (this.comboOpenNow || this.line?.showing)) mode = 'none';      // the line he is on has that spot, and whoever has a line open knows the button
     if (mode === this.grindPromptMode && glyph === this.grindPromptGlyph) return;
     this.grindPromptMode = mode;
     this.grindPromptGlyph = glyph;
     if (!this.grindPrompt) {
       const el = document.createElement('div');
       el.className = 'hud-grind-prompt';
-      el.style.cssText = 'position:absolute;left:50%;bottom:calc(var(--u,10px)*1.9);transform:translateX(-50%);'
+      el.style.cssText = 'position:absolute;right:24%;bottom:calc(var(--u,10px)*2.2);'
         + 'font-family:Kanit,sans-serif;font-weight:700;letter-spacing:0.04em;color:#fff;'
         + 'font-size:calc(var(--u,10px)*1.25);padding:calc(var(--u,10px)*0.35) calc(var(--u,10px)*0.9);'
         + 'background:rgba(10,14,20,0.62);border:2px solid #FFD23F;border-radius:999px;'
@@ -1549,6 +1567,7 @@ export class HUD {
     else if (mode === 'grind') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to GRIND`;
     else if (mode === 'wall') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to WALLRIDE`;
     else if (mode === 'out') this.grindPrompt.innerHTML = `Press ${key(glyph)} to ride out over the edge`;
+    else if (mode === 'revert') this.grindPrompt.innerHTML = `Press ${key(glyph)} to REVERT and keep the line`;
     this.grindPrompt.style.opacity = mode === 'none' ? '0' : '1';
   }
 

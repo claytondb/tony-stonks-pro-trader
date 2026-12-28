@@ -17,7 +17,7 @@ mkdirSync('public/light', { recursive: true });
  * gain: how bright the result is played back. ref: the light at which a reflection counts as fully lit.
  */
 const LEVELS = {
-  ch1_office: { box: [[-49, 0.35, -22.4], [49, 7.6, 22.4]], step: [2.5, 1.45, 2.5], gain: 9.5, ref: 1.0,
+  ch1_office: { box: [[-49, 0.35, -22.4], [49, 7.6, 22.4]], step: [2.5, 1.45, 2.5], gain: 8, ref: 1.0,
     rooms: [[[-23, 0, -23], [23, 8, 23]], [[-33.2, 0, -9.2], [-22.8, 3.6, -2.8]], [[22.8, 0, -7], [33.2, 6, 0]], [[-49.1, 0, -20], [-33, 5.6, 14]], [[33, 0, -20], [49, 7.8, 14]]] },
   ch1_garage: { box: [[-19.2, 0.4, -51], [19.2, 5.0, 34.7]], step: [2.6, 1.15, 2.6], gain: 14, ref: 0.8, glow: 6, rooms: [[[-19.5, 0, -35], [19.5, 5.2, 35]], [[-4, 0, -52], [4, 8, -34.8]]] },
   story_2_stairwell: { box: [[-6.8, 0.4, -18.8], [6.8, 12, 18.8]], step: [2, 1.6, 2], gain: 20, ref: 0.8 },

@@ -12,13 +12,14 @@ const { page, close } = await openGame();
 const o = await page.evaluate(() => {
   const H = window.__H, g = H.g, o = {}; g.police?.clear?.(); g.police && (g.police.update = () => {});
   const DT = 1 / 60, sp = () => { const v = H.vel(); return Math.hypot(v.x, v.z); };
-  const reset = () => { H.clear(); g.controls.resetTransientState(); g.score.resetCombo?.(); g.bailRecovery = 0; g.lastBailTime = -9; H.step(40); };
   // The longest clear straight in the level, found by riding it.
   const LANE = { x: 0, z: 0, yaw: 0, m: 0 };
-  for (const x of [-12, -6, 0, 6, 12]) for (const z of [-12, -6, 0, 6, 12, 18, 24]) for (let d = 0; d < 8; d++) {
+  // Settle on the lane, not wherever the last test left him: that can be against a table, and a fall there eats the next test's first key.
+  const reset = () => { H.clear(); H.place(LANE.x, 0.72, LANE.z, LANE.yaw, 0); g.controls.resetTransientState(); g.score.resetCombo?.(); g.bailRecovery = 0; g.lastBailTime = -9; H.step(40); };
+  for (const x of [-12, -6, 0, 6, 12]) for (const z of [-12, -6, 0, 6, 12, 18]) for (let d = 0; d < 8; d++) {
     const yaw = d * Math.PI / 4; reset(); H.place(x, 0.72, z, yaw, 11); H.step(3); if (!g.playerState.isGrounded || Math.abs(g.surfaceAngle ?? 0) > 2) continue;
-    H.down('KeyW'); let last = sp(), i = 0; for (; i < 170; i++) { H.step(1); const s = sp(); if (!g.playerState.isGrounded || (g.surfaceAngle ?? 0) > 3 || last - s > 0.25 || Math.abs(Math.atan2(Math.sin(H.yaw() - yaw), Math.cos(H.yaw() - yaw))) > 0.04) break; last = s; }
-    const q = H.pos(), m = Math.hypot(q.x - x, q.z - z); if (m > LANE.m) Object.assign(LANE, { x, z, yaw, m });
+    H.down('KeyW'); let last = sp(), i = 0; const y0 = H.pos().y; for (; i < 170; i++) { H.step(1); const s = sp(); if (!g.playerState.isGrounded || Math.abs(H.pos().y - y0) > 0.03 || (g.surfaceAngle ?? 0) > 3 || last - s > 0.25 || Math.abs(Math.atan2(Math.sin(H.yaw() - yaw), Math.cos(H.yaw() - yaw))) > 0.04) break; last = s; }
+    const q = H.pos(), m = Math.hypot(q.x - x, q.z - z); if (m > LANE.m + 0.5) Object.assign(LANE, { x, z, yaw, m });
   }
   o.lane = { ...LANE };
   const lane = (speed = 0) => { reset(); H.place(LANE.x, 0.72, LANE.z, LANE.yaw, speed); H.step(4); };

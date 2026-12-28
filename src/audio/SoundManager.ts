@@ -56,6 +56,7 @@
  */
 
 import { proceduralSounds, type SmashMaterial } from './ProceduralSounds';
+import { SONGS, type Chord, type Song } from './Songs';
 
 // ---------------------------------------------------------------------------
 // Music theory constants
@@ -69,35 +70,9 @@ const hz = (semitones: number) => TONIC_HZ * Math.pow(2, semitones / 12);
 /** A dorian, in semitones above the tonic. */
 const DORIAN = [0, 2, 3, 5, 7, 9, 10];
 
-/**
- * The eight-bar phrase. Each bar names its chord tones (semitones above tonic)
- * and its bass root. Root position is deliberately low; the upper voicings are
- * kept inside a one-octave band around A4 so the comping never gets shrill.
- */
-interface Chord {
-  name: string;
-  /** Bass root, semitones from tonic (may be negative). */
-  root: number;
-  /** Voicing for the keys, semitones from tonic, already spread. */
-  voicing: number[];
-  /** Notes the lead is allowed to land on. */
-  tones: number[];
-}
-
-const Am7: Chord  = { name: 'Am7',   root: 0,  voicing: [12, 15, 19, 22], tones: [0, 3, 7, 10] };
-const Cmaj7: Chord = { name: 'Cmaj7', root: 3,  voicing: [15, 19, 22, 26], tones: [3, 7, 10, 14] };
-const D9: Chord   = { name: 'D9',    root: 5,  voicing: [17, 21, 15, 19], tones: [5, 9, 0, 3, 7] };
-const G6: Chord   = { name: 'G6',    root: -2, voicing: [10, 14, 17, 19], tones: [10, 2, 5, 7] };
-
-/** Bars 0..7 of the phrase. Bar 7 is the turnaround. */
-const PHRASE: Chord[] = [Am7, Am7, Cmaj7, D9, Am7, Am7, Cmaj7, G6];
-
 const STEPS_PER_BAR = 16;   // 16th notes
-const BARS = PHRASE.length;
+const BARS = 8;
 const TOTAL_STEPS = STEPS_PER_BAR * BARS;
-
-/** Fraction of a 16th that the off-16ths are pushed late. 0.5 => straight. */
-const SWING = 0.56;
 
 // ---------------------------------------------------------------------------
 // Utility
@@ -159,6 +134,10 @@ export class SoundManager {
   private nextStepTime = 0;         // AudioContext time of the next 16th
   private bpm = 102;
   private targetBpm = 102;
+  private song: Song = SONGS[0];
+  private guitarIn: GainNode | null = null;
+  /** Evens the songs out: guitars are louder than a clavinet for the same meter reading. */
+  private songBus: GainNode | null = null;
   private rng = makeRng(0x5f3a91);
   private phraseSeed = 1;
 
@@ -224,26 +203,34 @@ export class SoundManager {
     const buses = proceduralSounds.buses;
     if (!buses) return;
     const { ctx, music, reverbSend } = buses;
+    const bus = (this.songBus = ctx.createGain()); bus.gain.value = this.song.level; bus.connect(music);
 
     this.drumGain = ctx.createGain();
     this.drumGain.gain.value = 0.78;
-    this.drumGain.connect(music);
+    this.drumGain.connect(bus);
 
     this.bassGain = ctx.createGain();
     this.bassGain.gain.value = 0.9;
-    this.bassGain.connect(music);
+    this.bassGain.connect(bus);
 
     this.keysGain = ctx.createGain();
     this.keysGain.gain.value = 0;
-    this.keysGain.connect(music);
+    this.keysGain.connect(bus);
     const keysVerb = ctx.createGain();
     keysVerb.gain.value = 0.22;
     this.keysGain.connect(keysVerb);
     keysVerb.connect(reverbSend);
 
+    // The guitarist's amp: everything he plays goes through one overdriven stage and one speaker.
+    this.guitarIn = ctx.createGain(); this.guitarIn.gain.value = 1.6;
+    const amp = ctx.createWaveShaper(), curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = (i / 511.5 - 1) * 3.2; curve[i] = Math.tanh(x + 0.18) - Math.tanh(0.18); } amp.curve = curve; amp.oversample = '2x';
+    const low = ctx.createBiquadFilter(); low.type = 'highpass'; low.frequency.value = 95; const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1900; mid.Q.value = 0.8; mid.gain.value = 4;
+    const cab = ctx.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 3900; cab.Q.value = 0.6; const out = ctx.createGain(); out.gain.value = 0.15;
+    this.guitarIn.connect(amp); amp.connect(low); low.connect(mid); mid.connect(cab); cab.connect(out); out.connect(this.keysGain);
+
     this.leadGain = ctx.createGain();
     this.leadGain.gain.value = 0;
-    this.leadGain.connect(music);
+    this.leadGain.connect(bus);
 
     // Dotted-8th delay on the lead. At 102 BPM a dotted 8th is 0.441 s. Feedback
     // is low enough that the echoes fall inside the next bar instead of smearing
@@ -262,7 +249,7 @@ export class SoundManager {
     damp.connect(fb);
     fb.connect(this.leadDelay);
     damp.connect(wet);
-    wet.connect(music);
+    wet.connect(bus);
     const leadVerb = ctx.createGain();
     leadVerb.gain.value = 0.18;
     this.leadGain.connect(leadVerb);
@@ -270,7 +257,7 @@ export class SoundManager {
 
     this.tensionGain = ctx.createGain();
     this.tensionGain.gain.value = 0;
-    this.tensionGain.connect(music);
+    this.tensionGain.connect(bus);
     const tenVerb = ctx.createGain();
     tenVerb.gain.value = 0.25;
     this.tensionGain.connect(tenVerb);
@@ -287,7 +274,7 @@ export class SoundManager {
     if (!buses) return;
 
     this.playing = true;
-    this.step = 0;
+    this.step -= this.step % STEPS_PER_BAR;      // back from a pause: pick the tune up at the top of the bar it stopped in
     this.nextStepTime = buses.ctx.currentTime + 0.08;
     this.rollPhrase(0);
 
@@ -295,6 +282,21 @@ export class SoundManager {
       this.timer = setInterval(() => this.scheduleAhead(), this.TICK_MS);
     }
   }
+
+  get playingNow(): { title: string; by: string } { return this.song; }
+
+  /** The next song, from the top. Each is heard once before any comes round again. Returns what is on now. */
+  nextSong(): { title: string; by: string } {
+    if (!this.queue.length) { this.queue = SONGS.filter((s) => s !== this.song); for (let i = this.queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]]; } }
+    this.song = this.queue.pop()!; this.bpm = this.targetBpm = this.song.bpm; this.step = 0; if (this.songBus) this.songBus.gain.value = this.song.level;
+    const ctx = proceduralSounds.buses?.ctx; if (ctx) this.nextStepTime = Math.max(this.nextStepTime, ctx.currentTime + 0.12);
+    this.pendingLevels.keys = this.committed.keys = this.song.comp.floor; this.songSince = ctx?.currentTime ?? 0;
+    this.onSong?.(this.song); return this.song;
+  }
+  private queue: Song[] = [];
+  private songSince = 0;
+  /** Hears about every song as it comes on. */
+  onSong: ((song: { title: string; by: string }) => void) | null = null;
 
   stopMusic(): void {
     this.playing = false;
@@ -408,13 +410,13 @@ export class SoundManager {
 
     // Chase pushes the tempo. 102 -> 112 BPM is enough to feel without the
     // groove changing character.
-    this.targetBpm = 102 + 10 * clamp01(s.heat);
+    this.targetBpm = this.song.bpm + this.song.push * clamp01(s.heat);
 
     // Layer levels are staged here and committed at the next bar line, so a
     // part never enters in the middle of a beat.
     const i = this.intensity;
     this.pendingLevels.bass = 1;
-    this.pendingLevels.keys = i > 0.30 ? clamp01((i - 0.30) / 0.28) * 0.9 : 0;
+    this.pendingLevels.keys = Math.max(this.song.comp.floor, i > 0.30 ? clamp01((i - 0.30) / 0.28) * 0.9 : 0);
     this.pendingLevels.lead = i > 0.62 ? clamp01((i - 0.62) / 0.26) * 0.8 : 0;
     // Tension is the chase layer, but a monster line earns it too: a x20 combo
     // is its own kind of danger and the ride pattern is what makes the top of a
@@ -510,7 +512,7 @@ export class SoundManager {
       // Swing: push the odd 16ths late. Only the off-16ths move; the 8th-note
       // grid stays put, which is what a shuffle actually is.
       const sec16 = (60 / this.bpm) / 4;
-      const swingOffset = (this.step % 2 === 1) ? (SWING - 0.5) * 2 * sec16 * 0.5 : 0;
+      const swingOffset = (this.step % 2 === 1) ? (this.song.swing - 0.5) * 2 * sec16 * 0.5 : 0;
       this.scheduleStep(ctx, this.step, this.nextStepTime + swingOffset);
 
       this.nextStepTime += sec16;
@@ -536,7 +538,10 @@ export class SoundManager {
       this.leadDelay.delayTime.setTargetAtTime((60 / this.bpm) * 0.75, t, 0.3);
     }
 
-    if (bar === 0) this.rollPhrase(++this.phraseSeed);
+    if (bar === 0) {
+      this.rollPhrase(++this.phraseSeed);
+      if (t - this.songSince > 170) this.nextSong();      // about as long as a song lasts
+    }
   }
 
   /**
@@ -564,28 +569,17 @@ export class SoundManager {
   private scheduleStep(ctx: AudioContext, step: number, t: number): void {
     const bar = Math.floor(step / STEPS_PER_BAR);
     const s = step % STEPS_PER_BAR;
-    const chord = PHRASE[bar];
+    const chord = this.song.phrase[bar], D = this.song.drums, odd = bar % 2;
     const lastBar = bar === BARS - 1;
     const r = this.rng;
 
     // ---------------- drums ------------------------------------------------
-    // Skeleton kick: 1 and the "and" of 3. Everything else is decoration.
-    let kick = s === 0 || s === 10;
-    if (bar % 2 === 0 && s === 6) kick = true;
-    if (lastBar && s === 14) kick = true;
-    if (kick) this.kick(ctx, t, s === 0 ? 1 : 0.82);
-
-    // Backbeat.
-    if (s === 4 || s === 12) this.snare(ctx, t, 1);
-    else if (this.decor.ghostSnare && (s === 7 || s === 15) && r() < 0.5) {
-      this.snare(ctx, t, 0.22);   // ghost: felt, not heard
-    }
-
-    // Hats. 8ths always; 16ths when the decoration is up. Accent on the beat.
-    if (s % 4 === 0) this.hat(ctx, t, 0.5, false);
-    else if (s % 2 === 0) this.hat(ctx, t, 0.3, false);
-    else if (this.decor.hats16) this.hat(ctx, t, 0.16, false);
-    if (s === 14 && bar % 2 === 1) this.hat(ctx, t, 0.32, true);   // open hat lift
+    const k = D.kick[odd][s], sn = D.snare[odd][s], h = D.hat[odd][s];
+    if (k !== '.' || (lastBar && s === 14)) this.kick(ctx, t, k === 'x' ? 0.72 : 1);
+    if (sn !== '.') this.snare(ctx, t, sn === 'x' ? 0.3 : 1);
+    else if (this.song.loose && this.decor.ghostSnare && (s === 7 || s === 15) && r() < 0.5) this.snare(ctx, t, 0.22);   // ghost: felt, not heard
+    if (h !== '.') this.hat(ctx, t, h === 'X' ? 0.5 : 0.3, h === 'o');
+    else if (this.song.loose && this.decor.hats16) this.hat(ctx, t, 0.16, false);
 
     // End-of-phrase fill.
     if (lastBar && s >= 12) {
@@ -596,11 +590,16 @@ export class SoundManager {
     this.scheduleBass(ctx, t, s, chord, bar);
 
     // ---------------- keys -------------------------------------------------
-    // Off-beat comping on the "and" of 2 and the "and" of 4: the classic funk
-    // placement. Landing chords on the beat would fight the kick.
     if (this.mix.keys > 0.02) {
-      if (s === 6 || s === 14) this.keyStab(ctx, t, chord, s === 6 ? 0.85 : 0.6);
-      else if (s === 3 && r() < 0.25) this.keyStab(ctx, t, chord, 0.35);
+      const beat = 60 / this.bpm, { voice, hits } = this.song.comp;
+      for (let i = 0; i < hits.length; i++) {
+        const [at, vel, len] = hits[i]; if (at !== s) continue;
+        if (voice === 'guitar') this.guitar(ctx, t, chord, len * beat, vel);
+        else if (voice === 'electric') this.electric(ctx, t, chord, len * beat, vel);
+        else if (voice === 'pluck') this.pluck(ctx, t, hz(chord.voicing[(i * 3 + bar) % chord.voicing.length] + (i % 5 === 4 ? 12 : 0)), len * beat, vel);
+        else this.keyStab(ctx, t, chord, vel);
+      }
+      if (voice === 'stab' && s === 3 && r() < 0.25) this.keyStab(ctx, t, chord, 0.35);
     }
 
     // ---------------- lead -------------------------------------------------
@@ -615,67 +614,21 @@ export class SoundManager {
     }
   }
 
-  /**
-   * Bass. Root on the downbeat every bar (the anchor), then one of three
-   * syncopated cells for the rest. Passing notes are drawn from the dorian
-   * scale so a wrong note is not reachable.
-   */
+  /** One of the song's bass lines for the whole time round, and a step up from below into every other bar. */
   private scheduleBass(ctx: AudioContext, t: number, s: number, chord: Chord, bar: number): void {
-    const root = chord.root - 12;    // an octave below the tonic register
-    const beat = 60 / this.bpm;
-
-    if (s === 0) { this.bassNote(ctx, t, hz(root), beat * 0.55, 1); return; }
-
-    switch (this.decor.bassCell) {
-      case 0: // straight-ish: root, octave push, fifth
-        if (s === 6) this.bassNote(ctx, t, hz(root + 12), beat * 0.22, 0.7);
-        else if (s === 10) this.bassNote(ctx, t, hz(root), beat * 0.4, 0.85);
-        else if (s === 14) this.bassNote(ctx, t, hz(root + 7), beat * 0.22, 0.6);
-        break;
-      case 1: // busier: 16th pickup into 3
-        if (s === 3) this.bassNote(ctx, t, hz(root + 7), beat * 0.18, 0.5);
-        else if (s === 6) this.bassNote(ctx, t, hz(root), beat * 0.22, 0.72);
-        else if (s === 9) this.bassNote(ctx, t, hz(root + 10), beat * 0.2, 0.55);
-        else if (s === 10) this.bassNote(ctx, t, hz(root + 12), beat * 0.35, 0.8);
-        break;
-      default: // sparse and heavy
-        if (s === 8) this.bassNote(ctx, t, hz(root), beat * 0.5, 0.9);
-        else if (s === 14) this.bassNote(ctx, t, hz(root + 5), beat * 0.25, 0.6);
-        break;
-    }
-
-    // Walk into the next bar on the last 16th of odd bars.
-    if (s === 15 && bar % 2 === 1) {
-      const next = PHRASE[(bar + 1) % BARS].root - 12;
-      const approach = next - 1;     // chromatic-from-below, the oldest trick there is
-      this.bassNote(ctx, t, hz(approach), beat * 0.2, 0.55);
-    }
+    const root = chord.root - (chord.root < -3 ? 0 : 12), beat = 60 / this.bpm, cells = this.song.bass;
+    for (const [at, up, len, vel] of cells[this.decor.bassCell % cells.length]) if (at === s) this.bassNote(ctx, t, hz(root + up), beat * len, vel);
+    if (this.song.loose && s === 15 && bar % 2 === 1) this.bassNote(ctx, t, hz(this.song.phrase[(bar + 1) % BARS].root - 13), beat * 0.2, 0.55);
   }
 
-  /**
-   * The lead motif: a four-note cell placed on chord tones, played over the
-   * first half of each four-bar group and then answered an octave apart. It is
-   * intentionally short and leaves two bars of air.
-   */
+  /** The tune: the song's four short cells, always on notes of the chord under them, with room left between. */
   private scheduleLead(ctx: AudioContext, t: number, s: number, bar: number, chord: Chord): void {
-    const half = bar % 4;
-    if (half > 1) return;                        // two bars of motif, two of rest
-    const beat = 60 / this.bpm;
-    const oct = 12 + this.decor.leadOctave;
-
-    // Cell rhythm: an anticipation on the "e" of 1, the beat 2 answer, and a
-    // held note on 3. Same shape both bars, different chord tones underneath.
-    const cell: Array<[number, number, number]> = half === 0
-      ? [[2, 0, 0.55], [6, 1, 0.5], [10, 2, 0.9]]
-      : [[0, 2, 0.5], [4, 1, 0.5], [7, 0, 0.7], [12, 3, 1.0]];
-
-    for (const [at, toneIdx, len] of cell) {
+    const { cells, octave, voice } = this.song.lead, beat = 60 / this.bpm, oct = octave + (octave < 24 ? this.decor.leadOctave : 0);
+    for (const [at, toneIdx, len] of cells[bar % 4]) {
       if (at !== s) continue;
       const tone = chord.tones[toneIdx % chord.tones.length];
-      this.leadNote(ctx, t, hz(tone + oct), beat * len);
-      // A quiet diatonic neighbour a third above thickens the line without
-      // needing a second melodic decision.
-      if (len > 0.6) {
+      if (voice === 'bell') this.bell(ctx, t, hz(tone + oct), beat * len); else this.leadNote(ctx, t, hz(tone + oct), beat * len, voice === 'saw' ? 0.8 : 1, voice === 'saw' ? 'sawtooth' : 'square');
+      if (this.song.loose && voice === 'square' && len > 0.6) {
         const third = DORIAN[(DORIAN.indexOf(((tone % 12) + 12) % 12) + 2) % DORIAN.length];
         this.leadNote(ctx, t + 0.012, hz(third + oct + 12), beat * len * 0.7, 0.4);
       }
@@ -893,12 +846,12 @@ export class SoundManager {
    * delayed vibrato is a small detail that does most of the work in making a
    * synth line sound performed rather than sequenced.
    */
-  private leadNote(ctx: AudioContext, t: number, f: number, dur: number, vel = 1): void {
+  private leadNote(ctx: AudioContext, t: number, f: number, dur: number, vel = 1, wave: OscillatorType = 'square'): void {
     const dst = this.leadGain;
     if (!dst) return;
 
     const o = ctx.createOscillator();
-    o.type = 'square';
+    o.type = wave;
     o.frequency.value = f;
 
     const vib = ctx.createOscillator();
@@ -926,6 +879,36 @@ export class SoundManager {
     o.connect(lp); lp.connect(g); g.connect(dst);
     o.start(t); o.stop(t + dur + 0.3);
     vib.start(t); vib.stop(t + dur + 0.3);
+  }
+
+  /** GUITAR — root, fifth and octave on slack-tuned saws into one shared overdriven amp, so chords growl as a chord. */
+  private guitar(ctx: AudioContext, t: number, chord: Chord, dur: number, vel: number): void {
+    const dst = this.guitarIn; if (!dst) return;
+    const g = ctx.createGain(), short = dur < 0.12;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.34 * vel, t + 0.004);
+    g.gain.setTargetAtTime(0.18 * vel, t + 0.02, short ? 0.02 : 0.25); g.gain.setTargetAtTime(0.0001, t + dur * 0.92, 0.018); g.connect(dst);
+    for (const st of [chord.root, chord.root + 7, chord.root + 12]) for (const cents of [-7, 6]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(st + (short ? 12 : 0)); o.detune.value = cents; o.connect(g); o.start(t); o.stop(t + dur + 0.12); }
+  }
+
+  /** ELECTRIC PIANO — a sine and the bell of its fourteenth partial, which dies first. */
+  private electric(ctx: AudioContext, t: number, chord: Chord, dur: number, vel: number): void {
+    for (const st of chord.voicing) this.struck(ctx, t + Math.random() * 0.012, hz(st), dur + 0.5, 0.085 * vel, this.keysGain, 14, 0.12);
+  }
+  /** BELL — the same trick higher and glassier. */
+  private bell(ctx: AudioContext, t: number, f: number, dur: number): void { this.struck(ctx, t, f, dur + 0.7, 0.13, this.leadGain, 3.01, 0.4); }
+  private struck(ctx: AudioContext, t: number, f: number, dur: number, level: number, dst: GainNode | null, ratio: number, ring: number): void {
+    if (!dst) return;
+    for (const [mul, amt, d] of [[1, 1, dur], [ratio, 0.22, ring]] as const) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = Math.min(9000, f * mul);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level * amt, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(dst); o.start(t); o.stop(t + d + 0.02);
+    }
+  }
+  /** PLUCK — one short, bright, filtered note; a run of them is an arpeggio. */
+  private pluck(ctx: AudioContext, t: number, f: number, dur: number, vel: number): void {
+    const dst = this.keysGain; if (!dst) return;
+    const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.Q.value = 7;
+    lp.frequency.setValueAtTime(3400 * vel + 500, t); lp.frequency.exponentialRampToValueAtTime(420, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11 * vel, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08); o.connect(lp); lp.connect(g); g.connect(dst); o.start(t); o.stop(t + dur + 0.12);
   }
 
   /**

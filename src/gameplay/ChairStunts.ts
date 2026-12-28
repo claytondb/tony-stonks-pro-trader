@@ -22,7 +22,8 @@ const FLIPS: Record<string, Turns> = {
 };
 /** Degrees the pair tip while a grab is held (nose up, lean, twist), and how far he lets the chair hang away, metres. */
 const GRABS: Record<string, [number, number, number, number]> = {
-  indy: [-10, 26, 12, 0], melon: [-10, -26, -12, 0], nosegrab: [30, 0, 0, 0], tailgrab: [-34, 0, 0, 0],
+  // Twisted side-on to the camera behind him, or the chair hides the hand that has hold of it.
+  indy: [-10, 24, 40, 0], melon: [-10, -24, -40, 0], nosegrab: [26, 0, 34, 0], tailgrab: [-32, 0, -34, 0],
   coffee_mug: [-14, -18, 24, 0], madonna: [-8, 34, -28, 0.10], benihana: [-26, -30, 0, 0.30], airwalk: [16, 22, 34, 0.26],
   keyboard_clutch: [-24, -34, -20, 0], monitor_hug: [-20, 38, 22, 0], golden_parachute: [-40, 0, 0, 0.34], pink_slip: [20, -40, 30, 0.2],
 };
@@ -41,6 +42,7 @@ export class ChairStunts {
   private hang = 0;
   private down: { t: number; side: number } | null = null;
   private pop = 0;
+  private reach = 2;
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private hip = new THREE.Vector3();
@@ -54,6 +56,13 @@ export class ChairStunts {
   }
 
   /** `seconds` until he is back on it. A bigger version of the same flip carries on from wherever the chair has got to. */
+  /** Clear floor ahead of the chair, metres: a falling man stops short of whatever is there instead of ending up inside it. */
+  room = 9;
+  /** How much higher the floor is where he comes down: a low table, a kerb. */
+  step = 0;
+  /** How far ahead of the chair that is, metres. */
+  get throw(): number { return this.reach; }
+
   startFlip(id: string, seconds: number): void {
     const turns = FLIPS[id];
     if (!turns) return;
@@ -62,7 +71,7 @@ export class ChairStunts {
     this.flip = { turns, t: 0, dur: Math.max(0.12, seconds), from };
   }
   setGrab(id: string | null): void { this.grab = id ? GRABS[id] ?? [-12, 20, 0, 0] : null; }
-  startBail(side: number): void { this.flip = null; this.grab = null; this.down = { t: 0, side: side < 0 ? -1 : 1 }; this.show(1); }
+  startBail(side: number): void { this.flip = null; this.grab = null; this.down = { t: 0, side: side < 0 ? -1 : 1 }; this.reach = 2; this.show(1); }
   /** Back in the chair: the pair spring up from nothing, so the jump from the floor reads as meant. */
   getUp(): void { if (!this.down) return; this.down = null; this.pop = 0.3; }
   reset(): void { this.flip = null; this.grab = null; this.down = null; this.pop = 0; this.hang = 0; this.tilt.set(0, 0, 0); this.before(); this.show(1); }
@@ -92,7 +101,7 @@ export class ChairStunts {
     if (rider) rider.position.y += apart * 0.62;
 
     if (grounded && !this.down && !this.flip && weight > 0) {
-      const sink = 0.17 * Math.min(1.1, weight);
+      const sink = 0.24 * Math.min(1.1, weight);
       this.pivot.scale.y = 1 - sink; this.pivot.position.y -= FOOT * sink;   // the casters stay where they are
       if (rider) rider.position.y -= SEAT * sink;
     }
@@ -107,12 +116,14 @@ export class ChairStunts {
     const over = ease(t / 0.24) + 0.16 * Math.sin(Math.min(1, Math.max(0, (t - 0.24) / 0.3)) * Math.PI);
     const spin = 1.4 * TAU * (1 - Math.exp(-2.6 * t));
     this.pivot.quaternion.setFromEuler(this.e.set(0, s * spin, s * -1.5 * Math.min(1.08, over), 'YXZ'));
-    this.pivot.position.set(s * 0.35 * ease(t / 0.4), MID - 0.24 * ease(t / 0.24) + 0.18 * Math.sin(Math.min(1, t / 0.4) * Math.PI), -0.5 * ease(t / 0.5));
+    const near = 1 - this.reach / 2;       // no room for him to fly: the chair shoots out from under him instead
+    this.pivot.position.set(s * (0.35 + 0.75 * near) * ease(t / 0.4), MID - 0.24 * ease(t / 0.24) + 0.18 * Math.sin(Math.min(1, t / 0.4) * Math.PI), -(0.5 + 0.6 * near) * ease(t / 0.5));
     if (!rider) return;
     // The man: up and over the front, one roll and a quarter, then out flat and sliding.
     this.hip.set(0, hipHeight, 0).applyQuaternion(rider.quaternion).add(rider.position);
-    this.hip.z += 2.0 * (1 - Math.exp(-3.2 * t));
-    const fall = ease(t / 0.42), floor = -0.7 + 0.17;
+    this.reach = Math.min(this.reach, Math.max(0.15, this.room - 1.0));
+    this.hip.z += this.reach * (1 - Math.exp(-3.2 * t));
+    const fall = ease(t / 0.42), floor = -0.7 + 0.17 + this.step;
     this.hip.y = this.hip.y + (floor - this.hip.y) * fall + 0.42 * Math.sin(Math.min(1, t / 0.46) * Math.PI) + 0.12 * Math.sin(Math.min(1, Math.max(0, (t - 0.46) / 0.28)) * Math.PI);
     const roll = (TAU + Math.PI / 2) * (1 - (1 - Math.min(1, t / 0.74)) ** 1.7);
     this.q.setFromAxisAngle(this.v.set(1, 0, 0), roll);

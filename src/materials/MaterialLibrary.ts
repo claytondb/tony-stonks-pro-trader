@@ -622,7 +622,7 @@ function injectLightPool(shader: {
 
 const averages = new WeakMap<THREE.Texture, number>();
 /** Average reflectance of a painted texture, linear, 0..1. */
-function averageOf(t: THREE.Texture | null): number {
+export function averageReflectance(t: THREE.Texture | null): number {
   const d = (t?.image as { data?: ArrayLike<number> } | undefined)?.data;
   if (!t || !d) return 1;
   let v = averages.get(t);
@@ -705,7 +705,7 @@ export class MaterialLibrary {
     // cent. A tint of it means the tint. At the other end, nothing painted reflects more than about 70% of what lands on
     // it; whiteboards at 88% were the first thing in any room to burn out.
     if ((params.metalness ?? 0) < 0.5) {
-      const c = new THREE.Color(params.color as THREE.ColorRepresentation), mean = averageOf(tex?.map ?? null);
+      const c = new THREE.Color(params.color as THREE.ColorRepresentation), mean = averageReflectance(tex?.map ?? null);
       if (id === 'darkPlastic' && opts?.color !== undefined) c.multiplyScalar(1 / Math.max(mean, 0.01));
       const y = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * mean;
       if (y > 0.7 && emissive === undefined) c.multiplyScalar(0.7 / y);

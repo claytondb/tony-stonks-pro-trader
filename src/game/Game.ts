@@ -426,6 +426,8 @@ export class Game {
   private wallVy = 0;
   private wallTime = 0;
   private wallCooldown = 0;
+  private manualTurn = 0;
+  private revertsTold = 0;
   private wallRoll = 0;                          // visual lean off the wall (rad, on chairTilt.z)
   private wallRollTarget = 0;
   private wallPromptShown = false;
@@ -440,7 +442,9 @@ export class Game {
   private readonly VERT_ANGLE = 50;
   /** Lateral air-drift for transfers: acceleration m/s^2 and cap m/s along the coping. */
   private readonly TRANSFER_ACCEL = 16;
-  private readonly TRANSFER_MAX = 6.5;
+  private readonly TRANSFER_MAX = 6.0;
+  /** Speed along the wall at the lip that counts as meaning to go somewhere: about 9 degrees off straight at full speed. */
+  private readonly TRANSFER_FROM = 1.8;
   /** Speed away from the wall when you break out of a vert air, m/s. */
   private readonly BREAK_OUT_SPEED = 8;
   /** sin(slope along travel) while grounded: + climbing, - descending. Visual pitch source. */
@@ -652,6 +656,7 @@ export class Game {
       // Handle window resize
       window.addEventListener('resize', this.onResize.bind(this));
       
+      window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) this.skipSong(); });
       // Debug: Press '[' and ']' to cycle through animations
       window.addEventListener('keydown', (e) => {
         if (e.key === '[' || e.key === ']') {
@@ -961,7 +966,7 @@ export class Game {
     // envelope finished inside the frame it started and released, which is why not one of the
     // per-trick pose signatures had ever been seen on screen.
     this.trickAnimator?.playTrick(def.id, kind, held ? 0 : duration);      // a grab is a pose, kept until it is let go
-    if (held) this.stunts?.setGrab(def.id); else this.stunts?.startFlip(def.id, (duration / 1000) * 0.78);
+    if (held) this.stunts?.setGrab(def.id); else this.stunts?.startFlip(def.id, (duration / 1000) * 0.98);      // caught a little after it counts: more of the air has the chair turning in it
     this.heldGrabId = held ? def.id : null;
   }
 
@@ -2255,10 +2260,16 @@ export class Game {
     this.levelTime = 0;
     // Start wheel roll sound (will be silent until moving)
     proceduralSounds.startWheelRoll();
+    soundManager.onSong = (s) => this.hud?.showSong(s.title, s.by);
+    if (this.songFor !== this.currentLevelId) { this.songFor = this.currentLevelId; soundManager.nextSong(); }      // a retry keeps the song that is on
     soundManager.startMusic();
     this.nextFrame();
   }
   
+  private songFor = '';
+  /** M: something else, please. */
+  skipSong(): void { if (this.isRunning && !this.isPaused) soundManager.nextSong(); }
+
   pause(): void {
     this.isPaused = true;
     // Silence wheel roll when paused
@@ -4286,8 +4297,12 @@ export class Game {
       const tilt = this.stunts?.tilt;
       this.chairTilt.rotation.x = pitchRad + this.ridePitch + (tilt?.x ?? 0);
       this.landSwivel *= Math.exp(-9 * dt); if (Math.abs(this.landSwivel) < 0.004) this.landSwivel = 0;
-      this.chairTilt.rotation.y = (tilt?.y ?? 0) + this.landSwivel;
+      // A manual is turned a little side-on: from straight behind, a chair tipped back looks like a chair.
+      this.manualTurn += ((this.playerState.isManualing ? 0.42 : 0) - this.manualTurn) * (1 - Math.exp(-9 * dt));
+      this.chairTilt.rotation.y = (tilt?.y ?? 0) + this.landSwivel + this.manualTurn;
       this.chairTilt.rotation.z = rollRad + this.wallRoll + (tilt?.z ?? 0);
+      // Tipping on a rail happens about the rail, not about his middle, or the casters swing off it.
+      this.chairTilt.position.set(0.5 * Math.sin(rollRad), 0.5 * (Math.cos(rollRad) - 1), 0);
     }
 
     // ---- 9. SCORE TICK ----------------------------------------------------------------
@@ -4370,6 +4385,8 @@ export class Game {
     this.updateLandingMarker(dt);
     // Taught where it is needed: over a lip with a deck behind it, until he has done it three times.
     if (this.breakOutTold < 3 && this.vertAir && this.playerState.isAirborne && !this.lipping && this.deckBehind()) { this.hud?.setGrindPrompt('out', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('breakOut') : this.keyFor('breakOut')); this.outPrompt = true; }
+    // And down the other side: this is how a ramp becomes part of a line, and nothing on screen ever said so.
+    else if (this.revertsTold < 3 && this.playerState.isGrounded && this.landedFromTransition && this.balance.revertWindowRemaining > 0.05 && this.score.isOpen && this.bailRecovery <= 0) { this.hud?.setGrindPrompt('revert', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('revert') : this.keyFor('revert')); this.outPrompt = true; }
     else if (this.outPrompt) { this.outPrompt = false; this.hud?.setGrindPrompt('none'); }
     this.cameraController.setVertAir(this.vertAir && this.playerState.isAirborne && !this.lipping, this.vertCoping, this.vertNormal);
     this.cameraController.setWallride(this.wallriding, this.wallN);
@@ -4499,7 +4516,9 @@ export class Game {
       const probe = this.bailRecovery > 0 ? null : this.grindSystem.probeRail(pos, vel);
       const tooHigh = !!probe && probe.heightDiff <= -this.GRIND_LOCK_BELOW;
       if (this.grindCoachLeft() > 0) {
-        this.hud?.setGrindPrompt(!probe ? 'none'
+        // Riding up a ramp at its coping is not a rail to hop on.
+        const climbing = this.playerState.isGrounded && this.lastSurfaceAngle > 12;
+        if (!this.outPrompt) this.hud?.setGrindPrompt(!probe || climbing ? 'none'
           : probe.capturable || !this.playerState.isGrounded ? 'grind'
           : tooHigh ? 'ollie' : 'grind', this.grindGlyph);
       }
@@ -4895,6 +4914,7 @@ export class Game {
     if (intent.revertEdge) this.revertWantedAt = this.simTime;
     if (this.simTime - this.revertWantedAt < 0.2 && this.playerState.isGrounded && this.bailRecovery <= 0) {
       if (this.balance.tryRevert(this.landedFromTransition)) {
+        this.revertsTold++;
         this.revertWantedAt = -Infinity;
         this.score.revert();
         const def = TrickRegistry.get('manual');
@@ -4948,6 +4968,12 @@ export class Game {
         crouch: intent.ollieHeld && this.playerState.isGrounded && this.bailRecovery <= 0 ? 0.45 + 0.4 * intent.ollieCharge : 0,
         balancing: !bal || bal.mode === 'none' ? null : bal.mode === 'noseManual' ? 'manual' : bal.mode,
       });
+      if (this.bailRecovery > 0 && this.stunts) {
+        const p = this.physics.getPosition(this.chairBody), y = yawOf(this.chair.quaternion), at = new THREE.Vector3(p.x, p.y - 0.3, p.z);
+        this.stunts.room = this.physics.probeDirection(at, new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), 4, this.chairBody)?.distance ?? 9;
+        const under = this.physics.raycastGround(new THREE.Vector3(p.x + Math.sin(y) * this.stunts.throw, p.y + 0.5, p.z + Math.cos(y) * this.stunts.throw), 2, this.chairBody);
+        this.stunts.step += (Math.max(0, Math.min(0.7, under ? under.point.y - (p.y - 0.7) : 0)) - this.stunts.step) * (1 - Math.exp(-14 * dt));
+      }
       this.stunts?.after(dt, this.playerModel.getModel(), this.trickAnimator.riderHipHeight, this.trickAnimator.weight, this.playerState.isGrounded);
       return;
     }
@@ -6431,9 +6457,8 @@ export class Game {
     // players read A/D as "steer", so in the air the line now follows the nose at 60% of
     // the turn: enough to feel like you carved the jump, never enough to look like flying.
     // Z/C are the pure spins; they turn the rider and leave the line alone, as before.
-    // VERT TRANSFER: in a vert air, A/D drift you along the wall (screen left/right from the
-    // camera that is now looking back from over the coping), so you can come down in the
-    // NEXT ramp. The rider still spins with the input; only the line is moved.
+    // VERT TRANSFER, as THPS has it: left and right spin him, and it is the ANGLE he takes up the ramp that carries him
+    // along the wall and down into the next one.
     // BREAK OUT: leave the ramp. With a deck behind the coping he levels out and rides on over it, which is how you
     // leave a bowl; with a building there he comes down out in the room, past the foot of the ramp.
     if (this.playerState.isAirborne && this.vertAir && intent.breakOutEdge && !this.lipping) {
@@ -6451,11 +6476,12 @@ export class Game {
       this.breakOutYaw = Math.atan2(n.x * out, n.z * out);
       this.vertAir = false; this.breakingOut = true; this.transitionLaunch = 0;
       proceduralSounds.playOllie();
-    } else if (this.playerState.isAirborne && this.vertAir && Math.abs(intent.turn) > 0.05) {
+    } else if (this.playerState.isAirborne && this.vertAir && !this.lipping) {
       const av = this.physics.getVelocity(this.chairBody);
       const tx = -this.vertNormal.z, tz = this.vertNormal.x;        // screen-right from over the coping
       const cur = av.x * tx + av.z * tz;
-      const want = intent.turn * this.TRANSFER_MAX;
+      // Carved up it: carry him to the next one. Straight up it: straight down again.
+      const want = Math.abs(cur) > this.TRANSFER_FROM ? Math.sign(cur) * Math.max(Math.abs(cur), this.TRANSFER_MAX) : cur;
       const dv = Math.max(-this.TRANSFER_ACCEL * dt, Math.min(this.TRANSFER_ACCEL * dt, want - cur));
       this.physics.setVelocity(this.chairBody, new THREE.Vector3(av.x + tx * dv, av.y, av.z + tz * dv));
     }
@@ -6560,12 +6586,11 @@ export class Game {
     }
 
     // SPIN. In the air the line is ballistic and the buttons turn the RIDER: shoulders fast, plain left / right a
-    // little slower. Off a quarter pipe left / right carries you along the wall to the next ramp instead (see
-    // VERT TRANSFER), so only the shoulders spin there. This used to be a torque that the body's own damping ate:
+    // little slower, off a ramp as anywhere else. This used to be a torque that the body's own damping ate:
     // Z and C turned the chair ten degrees a second.
     {
       const free = this.playerState.isAirborne && !this.grindSystem.isGrinding();
-      const want = !free ? 0 : Math.abs(intent.spin) > 0.05 ? -intent.spin * this.SPIN_FAST : this.vertAir ? 0 : -intent.turn * this.SPIN_TURN;
+      const want = !free ? 0 : Math.abs(intent.spin) > 0.05 ? -intent.spin * this.SPIN_FAST : -intent.turn * this.SPIN_TURN;
       this.spinVel = free ? this.spinVel + (want * this.spinMultiplier - this.spinVel) * (1 - Math.exp(-(want ? 22 : 16) * dt)) : 0;
       if (Math.abs(this.spinVel) > 0.05) {
         this.spinDir = Math.sign(this.spinVel);

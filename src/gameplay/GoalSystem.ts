@@ -108,6 +108,8 @@ export interface GapDef {
   radius?: number;
   /** A wider landing zone than the take-off: a big drop scatters. Defaults to `radius`. */
   toRadius?: number;
+  /** Least distance over the ground between take-off and landing: for gaps that start and end on the same ramp. */
+  minSpan?: number;
 }
 
 /**
@@ -325,7 +327,9 @@ export function matchGap(gaps: GapDef[], takeoff: Vec3, landing: Vec3): GapDef |
     const rTo = gap.toRadius ?? r;
     const forward = distance3(takeoff, gap.from) <= r && distance3(landing, gap.to) <= rTo;
     const backward = distance3(takeoff, gap.to) <= rTo && distance3(landing, gap.from) <= r;
+    if (gap.minSpan && Math.hypot(landing[0] - takeoff[0], landing[2] - takeoff[2]) < gap.minSpan) continue;
     if (!forward && !backward) continue;
+    if (gap.minSpan && Math.hypot(landing[0] - takeoff[0], landing[2] - takeoff[2]) < gap.minSpan) continue;
     const len = gapLength(gap);
     if (len > bestLength) {
       bestLength = len;

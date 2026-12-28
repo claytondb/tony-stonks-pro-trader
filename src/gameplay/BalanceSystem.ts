@@ -268,7 +268,7 @@ export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
     grace: 0.18,
     creepPerSecond: 0.05,
     creepCap: 2.0,
-    basePitchDegrees: 18,
+    basePitchDegrees: 24,
     pitchPerValue: 9,
     baseRollDegrees: 0,
     rollPerValue: 2.5,
@@ -333,7 +333,7 @@ export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
     basePitchDegrees: 0,
     pitchPerValue: 0,
     baseRollDegrees: 0,
-    rollPerValue: 14,
+    rollPerValue: 30,        // the whole man goes over with the needle: at the red end he is nearly off
   },
   // Lip trick: stalled on the coping with no speed at all to help you. The hardest hold.
   // comfortSpeed 0 => speed scaling is disabled, a lip is equally hard however you got there.

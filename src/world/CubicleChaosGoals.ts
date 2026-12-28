@@ -76,7 +76,7 @@ export const OFFICE_GAPS = [
   })),
   ...QPS.map((it, i) => ({
     id: `qp_air_${i}`, name: QP_GAP_NAMES[i] ?? `Town Hall Air ${i + 1}`, bonus: 250,
-    from: lip(it), to: lip(it), radius: it.hw + 0.5,
+    from: lip(it), to: lip(it), radius: it.hw + 0.5, minSpan: 2.5,      // along the screen: straight up and down, or a stall on the lip, is not a gap
   })),
   // Up one screen, down the next: the transfer. Longest matching gap wins, so it outranks the airs.
   ...(QPS.length >= 2 ? [{

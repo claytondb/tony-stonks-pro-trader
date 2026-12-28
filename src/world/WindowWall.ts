@@ -12,7 +12,7 @@ import { GOLDEN_HOUR, windowMaterial } from '../rendering/HDRSky';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
 
 /** Late afternoon, low over the south-east corner: same compass bearing as the ceiling key, so the two sets of shadows agree. */
-export const WINDOW_SUN = new THREE.Vector3(0.801, 0.407, 0.439).normalize();
+export const WINDOW_SUN = new THREE.Vector3(0.92, 0.32, 0.25).normalize();
 
 export interface WindowRun {
   /** A point on the wall plane, and the way the wall faces (rotation of a +z plane). */

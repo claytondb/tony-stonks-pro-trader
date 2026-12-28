@@ -174,6 +174,7 @@ import { buildAtriumWalls } from './AtriumWalls';
 import { buildWindowRun, sunBlock, WINDOW_SUN } from './WindowWall';
 import { concourseStone, terrazzo } from '../materials/FloorSurfaces';
 import { addCarpetTiles, addWear } from '../materials/MaterialPatch';
+import { addCarpetPattern } from './CarpetPattern';
 import { makeReflective, type ReflectiveFloor } from '../rendering/PlanarReflections';
 import type { SunSpec } from '../rendering/Sunbeam';
 import { CUBICLE_CHAOS_LAYOUT, LONG_TABLE, MEZZANINE_KICKERS, NORTH_RAMP, type SkateItem } from './CubicleChaosLayout';
@@ -587,6 +588,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   addWear(deckFloorMat, { albedo: 0.07, rough: 0.07, scale: 0.05 });
   makeReflective(deckFloorMat, { strength: 0.75, ripple: 0.03, blur: 4.4 });
   const concourseMat = concourseStone();
+  addCarpetPattern(carpetMat);
   addCarpetTiles(carpetMat);
   const floor = new THREE.Mesh(plane(W, D), carpetMat);
   floor.rotation.x = -Math.PI / 2;
@@ -1646,7 +1648,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   const DOOR_BAND = (z: number) => z > -7 && z < 0;
   return {
     sun: {
-      dir: WINDOW_SUN, color: 0xffd6a0, intensity: 5.2, air: 0.016,
+      dir: WINDOW_SUN, color: 0xffd6a0, intensity: 8.5, air: 0.014,
       // Both wings are inside it: anywhere the map does not cover counts as sunlit.
       bounds: new THREE.Box3(new THREE.Vector3(server.minX - 0.5, -0.2, -halfD - 0.5), new THREE.Vector3(wing.maxX + 0.5, H + 0.5, halfD + 0.5)), blockers: sunBlockers,
     },

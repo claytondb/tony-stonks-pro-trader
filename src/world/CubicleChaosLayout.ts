@@ -55,6 +55,12 @@ export const CUBICLE_CHAOS_LAYOUT: readonly SkateItem[] = [
   { type: 'rail', x: 17.6, z: -11.0, yaw: 0, hw: 0.08, hd: 2.6, h: 0.8 },          // straight out of the Bull Run screen
   { type: 'rail', x: 17.0, z: 0.9, yaw: 1.5708, hw: 0.08, hd: 3.2, h: 0.8 },
   { type: 'pad', x: -5.4, z: 1.7, yaw: 1.5708, hw: 1, hd: 2.2, h: 0.3 },
+  // The bare carpet between the long ramp and the middle, round two. Placed by tools/levelsim: 28 to 32 tricks a minute, no more collisions.
+  { type: 'rail', x: 1.1, z: -15.5, yaw: 0.36, hw: 0.08, hd: 2.4, h: 0.8 },
+  { type: 'rail', x: -5.6, z: -16.6, yaw: -0.14, hw: 0.08, hd: 1.95, h: 0.8 },
+  { type: 'rail', x: 12.75, z: -16.1, yaw: -0.04, hw: 0.08, hd: 2.4, h: 0.8 },
+  { type: 'pad', x: -14.55, z: -9.15, yaw: 1.81, hw: 1, hd: 2.2, h: 0.3 },
+  { type: 'pad', x: -3.2, z: -8.6, yaw: 1.47, hw: 1, hd: 2.2, h: 0.3 },
 ];
 
 /** THE LONG TABLE: whiteboard ramps up to both ends of a boardroom table, across the middle of the corridor. Jump it, or grind its edge. */

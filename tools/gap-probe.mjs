@@ -18,9 +18,9 @@ const rows = await page.evaluate(() => {
   const add = (id, x, y, z, dir, L, extra = {}) => { if (G[id]) runs.push({ id, x, y, z, dir, L, ...extra }); };
   for (const id of Object.keys(G)) { const f = G[id].from;
     if (id.startsWith('kicker_air')) { const t = G[id].to; add(id, f[0], 0, f[2], Math.atan2(t[0] - f[0], t[2] - f[2]), 5); }
-    if (id.startsWith('qp_air')) add(id, f[0], 0, -21, PI, 6);
+    if (id.startsWith('qp_air')) { add(id, f[0] + 1.2, 0, -21, PI + 0.26, 6, { note: '15 deg one way' }); add(id, f[0] - 1.2, 0, -21, PI - 0.26, 6, { note: '15 deg the other' }); }
 if (id === 'qp_transfer') {   // from a metre and a half inside the near edge: straight up, or with 15 degrees of lean
-      add(id, f[0] + 2.9, 0, -21, PI, 6, { drift: 'KeyA', note: 'straight, hold A' }); add(id, f[0] + 2.4, 0, -21, PI - 0.26, 6, { drift: 'KeyA', note: '15 deg, hold A' }); add(id, f[0] + 2.4, 0, -21, PI - 0.26, 6, { note: '15 deg, no steering' }); }
+      add(id, f[0] + 2.4, 0, -21, PI - 0.26, 6, { note: '15 deg' }); add(id, f[0] + 2.0, 0, -21, PI - 0.4, 6, { note: '23 deg' }); }
     if (id.startsWith('mezz')) add(id, f[0], 4.2, 9.4, PI, 5); }
   add('pool_drop_in', 33.0, 2.4, -3.5, PI / 2, 5, { y0: null });
   add('deep_end_air', 41, 0, -13.6, PI, 7); add('duct_air_n', -41, 0, 12.4, 0, 7); add('duct_air_s', -41, 0, -18.4, PI, 7);

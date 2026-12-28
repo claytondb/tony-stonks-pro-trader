@@ -2494,7 +2494,7 @@ export class TrickAnimator {
     const w = this.squash * (1 - this.bailSm);
     if (Math.abs(w) > 0.005) {
       this.addRot(HIPS, 0.14 * w, 0, 0);
-      this.addRot(SPINE, 0.36 * w, 0, 0); this.addRot(CHEST, 0.55 * w, 0, 0); this.addRot(UPCHEST, 0.55 * w, 0, 0);
+      this.addRot(SPINE, 0.46 * w, 0, 0); this.addRot(CHEST, 0.70 * w, 0, 0); this.addRot(UPCHEST, 0.66 * w, 0, 0);
       this.addRot(HEAD, 0.55 * w - 0.75 * this.headLag, 0, 0);     // eyes stay on the road, a beat behind the body
       this.hipOff.y -= 0.115 * w;
       this.hipOff.z -= 0.035 * Math.max(0, w);

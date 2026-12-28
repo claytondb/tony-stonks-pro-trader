@@ -207,6 +207,7 @@ export class CameraController {
   private hasCamYaw = false;
   private vertYaw = 0;
   private vertWas = false;
+  private vertY = 0; private vertFall = 0;
   /** Heading of the way the rider is actually travelling, smoothed. */
   private lineYaw = 0;
   private prevPos = new THREE.Vector3();
@@ -707,21 +708,23 @@ export class CameraController {
     this.vertBlend += ((this.vertActive ? 1 : 0) - this.vertBlend) * damp(this.vertActive ? 7.0 : 3.2, dt);
     if (this.vertBlend > 0.002) {
       const n = this.vertNormal, t = this.target.position, b = this.vertBlend * this.vertBlend * (3 - 2 * this.vertBlend);
-      if (!this.vertWas) { this.vertYaw = this.camYaw; this.vertWas = true; }
+      if (!this.vertWas) { this.vertYaw = this.camYaw; this.vertWas = true; this.vertY = t.y; this.vertFall = 0; }
+      // Falling: the lens starts for the way out early, so the room is in the picture before the wheels are down.
+      this.vertFall += (Math.min(1, Math.max(0, (this.vertY - t.y) / Math.max(dt, 1e-3) / 5)) - this.vertFall) * damp(5, dt); this.vertY = t.y;
       // Turn with him, but not all the way: past about a right angle the lens would be backing into the building. It
       // stops at the side of the wall, looking along the ramp and down at where he will land, and the ordinary chase
       // picks him up from there. Short hops are watched from half way up, big airs from higher.
-      const out = Math.atan2(n.x, n.z), side = angleDelta(this.vertYaw, out), LIMIT = 1.05;
+      const out = Math.atan2(n.x, n.z), side = angleDelta(this.vertYaw, out), LIMIT = 1.05 - 0.5 * this.vertFall;
       let turn = angleDelta(riderYaw, out);
       if (Math.abs(turn) < LIMIT) turn = LIMIT * (Math.sign(Math.abs(side) > 0.2 ? side : turn) || 1);
       this.vertYaw += angleDelta(out + turn, this.vertYaw) * damp(6.5, dt);
       const high = Math.min(1, Math.max(0, t.y - this.vertCoping.y - 0.5) / 2.5);
-      const D = 4.45 * this.zoomScale, steep = 0.80 + 0.26 * high, back = D * Math.cos(steep);
+      const D = 4.45 * this.zoomScale, steep = 0.80 + 0.26 * high - 0.24 * this.vertFall, back = D * Math.cos(steep);
       this._vertPos.set(t.x - Math.sin(this.vertYaw) * back, t.y + D * Math.sin(steep), t.z - Math.cos(this.vertYaw) * back);
       // The building is right behind the coping: slide the lens out of it, into the room.
       const gap = (this._vertPos.x - this.vertCoping.x) * n.x + (this._vertPos.z - this.vertCoping.z) * n.z;
       if (gap < 0.1) this._vertPos.addScaledVector(n, 0.1 - gap);
-      this._vertLook.copy(t).addScaledVector(n, 0.75); this._vertLook.y -= 0.35;      // room on the side he is coming down
+      this._vertLook.copy(t).addScaledVector(n, 0.75 + 1.1 * this.vertFall); this._vertLook.y -= 0.35;      // room on the side he is coming down
       this._desiredPos.lerp(this._vertPos, b);
       this._desiredLookAt.lerp(this._vertLook, b);
       posFollow = Math.max(posFollow, 16 * b);

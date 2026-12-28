@@ -31,11 +31,13 @@ const CSS = `
         background:radial-gradient(ellipse at 50% 30%, rgba(10,14,22,0.72), rgba(6,8,13,0.92)); }
   .ss-wrap { width:min(980px,100%); display:flex; flex-direction:column; gap:18px; }
   .ss-kicker { font-size:13px; font-weight:700; letter-spacing:0.2em; color:#3BE38B; text-transform:uppercase; }
-  .ss h1 { margin:2px 0 0; font-size:44px; line-height:1; font-weight:900; letter-spacing:0.01em; }
+  /* The front end's hand: a green spine, slanted capitals, square panels with a coloured edge. */
+  .ss::before { content:''; position:fixed; left:0; top:0; bottom:0; width:46px; background:#0E8F57; border-right:4px solid #FFC01E; transform:skewX(-6deg) translateX(-42%); }
+  .ss h1 { margin:2px 0 0; font-size:46px; line-height:1; font-weight:900; font-style:italic; text-transform:uppercase; }
   .ss-cols { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:16px; }
   @media (max-width:760px) { .ss-cols { grid-template-columns:1fr; } }
-  .ss-panel { background:linear-gradient(180deg, rgba(26,29,38,0.94), rgba(12,14,19,0.96)); border:2px solid rgba(255,255,255,0.18);
-              border-radius:12px; padding:16px 18px; }
+  .ss-panel { background:linear-gradient(180deg, rgba(26,29,38,0.94), rgba(12,14,19,0.96)); border:0; border-left:4px solid #3BE38B;
+              padding:16px 18px; }
   .ss-label { font-size:12px; font-weight:800; letter-spacing:0.14em; color:rgba(255,255,255,0.55); text-transform:uppercase; }
   .ss-score { font-size:58px; line-height:1.05; font-weight:900; font-variant-numeric:tabular-nums; }
   .ss-best { font-size:15px; color:rgba(255,255,255,0.7); }
@@ -57,10 +59,10 @@ const CSS = `
   .ss-gap { font-size:13px; padding:2px 9px; border-radius:99px; border:1px solid rgba(255,255,255,0.22); color:rgba(255,255,255,0.72); }
   .ss-gap.done { border-color:#3BE38B; color:#3BE38B; }
   .ss-actions { display:flex; flex-wrap:wrap; gap:10px; }
-  .ss-btn { font:800 17px 'Kanit',sans-serif; color:#fff; background:rgba(34,38,49,0.96); border:2px solid rgba(255,255,255,0.24); border-radius:10px;
+  .ss-btn { font:italic 800 18px 'Kanit',sans-serif; text-transform:uppercase; color:#fff; background:rgba(34,38,49,0.96); border:0; border-right:4px solid rgba(255,255,255,0.35); transform:skewX(-10deg);
             padding:12px 26px; cursor:pointer; transition:background 0.12s ease-out, border-color 0.12s ease-out; }
   .ss-btn:hover { background:rgba(58,64,82,0.98); border-color:rgba(255,255,255,0.5); }
-  .ss-btn[data-primary] { background:#0E8F57; border-color:#3BE38B; } .ss-btn[data-primary]:hover { background:#12A968; }
+  .ss-btn[data-primary] { background:#0E8F57; border-color:#FFC01E; } .ss-btn[data-primary]:hover { background:#12A968; }
 </style>`;
 
 const tier = (g: GoalProgress) => `

@@ -7,7 +7,7 @@
 export interface LineState { points: number; multiplier: number; tricks: string[] }
 
 const CSS = `
-.trick-line { position: absolute; left: 50%; bottom: 11.5%; transform: translateX(-50%); width: min(70vw, calc(var(--u) * 56)); text-align: center; opacity: 0; transition: opacity .18s; pointer-events: none;
+.trick-line { position: absolute; left: 50%; bottom: 5.5%; transform: translateX(-50%); width: min(70vw, calc(var(--u) * 56)); text-align: center; opacity: 0; transition: opacity .18s; pointer-events: none;
   -webkit-text-stroke: calc(var(--u) * .34) #0B0F14; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * .1) calc(var(--u) * .5) rgba(0,0,0,.7); }
 .trick-line.on { opacity: 1; }
 .trick-line b { display: block; font-size: calc(var(--u) * 2.15); line-height: 1.05; font-weight: 800; color: #FFC233; font-variant-numeric: tabular-nums; }
@@ -43,6 +43,7 @@ export class LineReadout {
   }
   banked(total: number, tricks: string[]): void { this.close('banked', total.toLocaleString('en-US'), tricks, 2400); }
   lost(total: number, tricks: string[]): void { this.close('lost', total.toLocaleString('en-US'), tricks, 1700); }
+  get showing(): boolean { return this.state !== 'off'; }
   reset(): void { this.holdUntil = 0; this.set('off'); }
 
   private close(state: 'banked' | 'lost', text: string, tricks: string[], ms: number): void {
