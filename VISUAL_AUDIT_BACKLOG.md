@@ -25,15 +25,15 @@ Viewpoints: `tools/golden.mjs`. Numbers: `tools/visual-audit.mjs` on the owner's
 
 ## Budget scorecard
 
-"Sandbox" is this project's test machine, which draws in software: counts and memory are exact there, times are not. Anything
-marked UNVERIFIED needs the owner's card with nothing else using it (`tools/quiet-audit.mjs` waits for that by itself).
+"Sandbox" is this project's test machine, which draws in software: counts and memory are exact there, times are not. Times
+are from the owner's card with nothing else using it (`tools/quiet-audit.mjs` waits for that by itself).
 
 | Budget | Limit | Before | After |
 |---|---|---|---|
-| Worst graphics frame, 1440p High | 12 ms | FAIL: typical frame 2.5 to 5.5 ms, 95th percentile 4.0 to 10.9, worst 9.8 to 18.7 away from the freezes below | **OPEN**: typical frame is the same (2.8 to 5.7 ms) but the slow ones are slower: 95th percentile 5.6 to 14.0, worst 8.1 to 49. Cause not known yet; being timed again frame by frame |
-| Frame rate | 60 fps | FAIL: 95 frames in 100 inside 16.7 ms, but it froze on entering each level (see Hitches) | 95 frames in 100 inside 16.7 ms in every area, 1440p (worst 14.0 ms) and 1600 lines (worst 16.1 ms). Final verdict waits for the row above |
-| Hitches in play | none over 50 ms | **FAIL**: first frame held the processor 36 ms (atrium), 152 (pool), 1,280 (garage), 1,096 (downtown), sandbox. Owner's card: 3.8 to 7.0 s on the first frame of the garage and downtown, 0.2 to 0.5 s three times in the office | PASS in the sandbox, OPEN on the owner's card: worst single frame 9.8 ms over the five areas (14.9 ms in the hall after its rebuild), no stalls. The work moved behind the loading screen: 2 to 13 s there in software, on the owner's card 3.6 to 4.5 s for the office and 1.0 to 1.3 s for the garage and downtown. Owner's card, build a37f0ad: one 27 ms frame in the office, and 1.8 s on one cold run, when the landing ring first appeared; warmed since (b80ef36), being timed again |
-| Video memory, whole process | 6.8 GB | PASS: 1.1 to 1.5 GB on the owner's card | PASS: 1.0 to 1.5 GB on the owner's card |
+| Worst graphics frame, 1440p High | 12 ms | **FAIL**: 11.1 to 15.5 ms in the pool and server room, 0.4 to 4.2 s in the other three (the freezes below); 95th percentile 5.3 to 13.3 | PASS, narrowly: worst 7.6 to 12.0 ms, 95th percentile 5.6 to 8.6, over two passes. Card awake, running flat out |
+| Frame rate | 60 fps | **FAIL**: 57 fps in the office, about 32 over the first seconds of the garage and downtown | PASS: 60 fps in every area at 1440p and on the 4K screen (1600 lines), none missed in 9,341 frames |
+| Hitches in play | none over 50 ms | **FAIL**: on the owner's card 4.2 s entering the garage, 3.9 s entering downtown, 0.2 to 0.3 s two or three times in the first seconds of the office | PASS: none in any area on the owner's card. `npm run check` fails if anything reaches the card for the first time in play. The price is behind the loading screen: 4.9 s for the first level of a session, 1.1 to 1.3 s for the garage or downtown after it |
+| Video memory, whole process | 6.8 GB | PASS: 1.1 to 1.3 GB | PASS: 0.9 to 1.4 GB |
 | Textures | 2.5 GB | PASS: 154 to 205 MB, growing with each level | PASS: 227 MB office (47 MB more than before: sharper murals, and all of it loaded up front), 69 garage, 49 downtown |
 | Pictures left behind per lap of the levels | 0 | **FAIL**: 25 more every time the garage loads | PASS: none over three laps (`tools/level-memory.mjs`) |
 | Triangles in view | 6 M | PASS: 0.31 M worst | PASS: 0.31 M worst |
@@ -70,6 +70,29 @@ Stability (pixels that swing by 24 of 255 while the lens drifts one pixel):
 | server-1 | 5.96% | 5.15% |
 | garage-1 | 7.05% | 2.2% |
 | downtown-1 | 7.26% | 4.99% |
+
+### How the times were taken, and what went wrong first
+
+Final build `50f28d0`, RTX 4060 Ti, nothing else on the card, 2026-12-28. Two measurements, because each hides something:
+
+- **Flat out** (`visual-audit.mjs`): every frame as fast as it will go. Says what a frame costs.
+- **Played** (`visual-audit.mjs --paced 15`): the game's own loop at 60 a second. Says what the player gets. The card slows its own
+  clock down here to save power, to as little as 0.8 GHz of 3, so single frames read 12 to 18 ms and now and then 40. None reached the screen late.
+
+An earlier version of this table had the new build's slow frames at up to 14 ms (95th percentile) and one at 49. That was the
+measurement: the tool paused four seconds between areas, the card went to sleep, and the first dozen frames timed it waking up
+(24 to 44 ms for a picture that takes 4 to 7). It wakes the card first now; `--wake-test` shows the difference.
+
+Playing at the screen's pace then found what flat out had not:
+
+| Freeze | Cause | Fix |
+|---|---|---|
+| 0.13 to 0.33 s at the first smashed whiteboard, paper, plant, cone or box | the pieces' materials did not exist until something broke | made with the level (`Destructibles.readyDebris`) |
+| a shadow shader built in play, depending on what was knocked over | one shared material with 18 versions, built in drawing order | all 18 asked for at load (`ShadowSamples.ts`) |
+| 0.1 to 0.2 s at the first points banked | the browser building the gradient of the HIGH SCORE bar | the display is put through its states at load (`WarmDisplay.ts`) |
+
+Not measured: the installed app in its own window on the screen. The checks keep that window hidden so as not to take the screen
+over, and Windows runs a hidden window at one frame a second. Same engine, same files.
 
 ## Issues, ranked
 
