@@ -67,6 +67,29 @@ export function addCarpetTiles(mat: THREE.MeshStandardMaterial, size = 1.0): voi
   });
 }
 
+/** Where the rider is, in the world. Set once a frame by Game. */
+export const HERO_AT = { value: new THREE.Vector3(0, -999, 0) };
+
+/**
+ * REVEAL: a person who runs in between the lens and the rider dissolves just where he covers him, and nowhere else. The
+ * guards chase from behind, which is exactly where the camera is: without this one could hide the rider for seconds.
+ */
+export function addReveal(mat: THREE.Material, radius = 0.85): void {
+  patchMaterial(mat, `reveal:${radius}`, (shader) => {
+    shader.uniforms.uHeroAt = HERO_AT;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHeroAt;').replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
+	{
+		vec3 hv = ( viewMatrix * vec4( uHeroAt, 1.0 ) ).xyz, pv = - vViewPosition;
+		float along = dot( pv, hv ) / max( dot( hv, hv ), 0.01 );
+		if ( along > 0.0 && along < 0.94 ) {
+			float r = ${radius.toFixed(2)} * along, off = length( pv - hv * along );
+			float keep = max( smoothstep( r * 0.8, r * 1.35, off ), max( 0.12, smoothstep( 0.86, 0.94, along ) ) );
+			if ( fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) > keep ) discard;
+		}
+	}`);
+  });
+}
+
 /** NEAR FADE: whatever gets between the lens and the player melts away in a fine screen-door pattern, solid at `far` metres, gone at `near`. */
 export function addNearFade(mat: THREE.Material, near = 1.7, far = 3.0): void {
   patchMaterial(mat, `near:${near},${far}`, (shader) => {

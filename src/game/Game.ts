@@ -45,7 +45,7 @@ import { installSoftShadows } from '../rendering/SoftShadows';
 import { Sunbeam } from '../rendering/Sunbeam';
 import { DustMotes } from '../vfx/DustMotes';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
-import { addWear } from '../materials/MaterialPatch';
+import { addWear, HERO_AT } from '../materials/MaterialPatch';
 import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
 import { buildOfficeInterior, disposeOfficeInterior, officeMoverY, type OfficeInterior, type OfficeMover } from '../world/OfficeLevel';
@@ -2949,7 +2949,7 @@ export class Game {
       depth: 46,
       height: 8.0,
       seed: 20260813,
-      lightBudget: 8,
+      lightBudget: 14,
       // The level data owns the spine and cross-arm props (floor rails, kickers, fun box);
       // keep the floorplate's own perimeter dressing off them.
       keepClear: [
@@ -4140,7 +4140,7 @@ export class Game {
       const v = this.physics.getVelocity(this.chairBody);
       const speed = Math.sqrt(v.x * v.x + v.z * v.z);
       // Same response curve as the speed streaks, so lens and streaks ramp together.
-      this.postFX.hero.copy(this.chair.position);
+      this.postFX.hero.copy(this.chair.position); HERO_AT.value.copy(this.chair.position); HERO_AT.value.y += 0.35;
       this.postFX.setMood(this.moodHere());
       const f = this.lampFocus.set(0, 0, -5).applyQuaternion(this.camera.quaternion); f.y = 0;
       this.lamps.update(f.add(this.chair.position));

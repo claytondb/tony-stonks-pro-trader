@@ -45,7 +45,7 @@
 
 import * as THREE from 'three';
 import { addSubsurface } from '../materials/Subsurface';
-import { addNearFade } from '../materials/MaterialPatch';
+import { addNearFade, addReveal } from '../materials/MaterialPatch';
 import { MaterialLibrary, type MaterialId } from '../materials/MaterialLibrary';
 import { batchRig, type RigBatch } from '../rendering/RigBatch';
 import {
@@ -250,7 +250,7 @@ function officerMats(): OfficerMats {
     m.flatShading = true;
     applyRimLight(m, { color: 0xa8c0e6, power: 2.7, strength: rim });
     m.needsUpdate = true;
-    addNearFade(m);
+    addNearFade(m); addReveal(m);
     pairs.push([m, src]);
     return m;
   };
@@ -1278,6 +1278,14 @@ export class PoliceSquad {
         const lead = clamp(o.dist / Math.max(1, o.cfg.runSpeed), 0, 1.5);
         o.goal.set(anchor.x + vel.x * lead, anchor.y, anchor.z + vel.z * lead);
 
+        // Nobody can hold a chair at speed, so the nearest one runs at its shoulder, on whichever side he already is,
+        // until it slows. Straight after it he ran inside the rider's back, between him and the camera.
+        if (o.slot === 0 && o.sees && this.playerSpeed >= CATCH_SPEED) {
+          _a.set(vel.x, 0, vel.z).normalize(); _b.crossVectors(UP, _a);
+          const side = (o.pos.x - anchor.x) * _b.x + (o.pos.z - anchor.z) * _b.z >= 0 ? 1 : -1;
+          o.goal.addScaledVector(_b, side * 1.9).addScaledVector(_a, 0.5);
+        }
+
         if (o.slot > 0) {
           _a.set(vel.x, 0, vel.z);
           if (_a.lengthSq() < 0.25) {
@@ -1380,6 +1388,11 @@ export class PoliceSquad {
       if (d2 > SEPARATION_RADIUS * SEPARATION_RADIUS || d2 < 1e-6) continue;
       const d = Math.sqrt(d2);
       _a.addScaledVector(_b.multiplyScalar(1 / d), (1 - d / SEPARATION_RADIUS) * 1.1);
+    }
+    // And from the rider himself while he is too fast to be caught.
+    if (o.state === 'chasing' && this.playerSpeed >= CATCH_SPEED) {
+      _b.set(o.pos.x - this.playerPos.x, 0, o.pos.z - this.playerPos.z); const d = _b.length();
+      if (d > 1e-3 && d < 1.7) _a.addScaledVector(_b.multiplyScalar(1 / d), (1 - d / 1.7) * 2.4);
     }
     const al = _a.length();
     if (al > 1e-4) _a.multiplyScalar(1 / al);

@@ -48,6 +48,7 @@ const CSS = `
   .ss-stats { display:grid; grid-template-columns:1fr 1fr; gap:6px 18px; margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12); font-size:15px; }
   .ss-stats div { display:flex; justify-content:space-between; gap:10px; } .ss-stats b { font-variant-numeric:tabular-nums; }
   .ss-stats span { color:rgba(255,255,255,0.66); }
+  .ss-stats div:has(small) { flex-wrap:wrap; } .ss-stats small { flex-basis:100%; text-align:right; font-size:13px; color:rgba(255,255,255,0.66); margin-top:-6px; }
   .ss-goal { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:8px; padding:3px 0; font-size:15px; align-items:baseline; }
   .ss-goal small { color:rgba(255,255,255,0.55); font-size:13px; font-variant-numeric:tabular-nums; text-align:right; }
   .ss-goal.done { color:#3BE38B; } .ss-goal.done small { color:#3BE38B; opacity:0.8; }
@@ -104,7 +105,7 @@ export function resultsMarkup(d: RunDetails | null, r: {
       ${d ? d.goals.filter((g) => g.kind === 'scoreTier').map(tier).join('') : ''}
       ${s ? `<div class="ss-stats"><div><span>Best line</span><b>${money(s.bestCombo)}</b></div><div><span>Best multiplier</span><b>x${s.bestMultiplier.toFixed(1)}</b></div>
         <div><span>Lines landed</span><b>${s.landedCombos}</b></div><div><span>Longest grind</span><b>${s.longestGrind.toFixed(1)} s</b></div>
-        <div><span>Bails</span><b>${s.bails}</b></div><div><span>Banked</span><b>${money(s.sessionEarned)}</b></div></div>` : ''}</div>
+        <div><span>Bails</span><b>${s.bails}</b></div><div><span>Paid out</span><b>${money(s.sessionEarned)}</b>${s.sessionEarned > r.score ? `<small>score plus ${money(s.sessionEarned - r.score)} for goals</small>` : ''}</div></div>` : ''}</div>
       ${d ? checklist(d) : `<div class="ss-panel"><div class="ss-label">Goals</div><div class="ss-score">${r.goalsCompleted} / ${r.totalGoals}</div></div>`}</div>
     <div class="ss-actions">${btn('retry', 'Skate again', true)}${d?.timedOut ? btn('freeSkate', 'Keep skating') : btn('next', 'Next level')}${btn('menu', 'Menu')}</div>
   </div></div>`;

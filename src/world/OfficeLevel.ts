@@ -1336,6 +1336,13 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   deckSlab(LX1, halfW, VOID_Z0, STAIR_Z1);
   deckSlab(-halfW, halfW, STAIR_Z1, halfD);
 
+  // Lights in the ceiling under the balcony: the sun never gets there, and until these went in nothing else did either.
+  for (const px of [-20.4, -14, -0.2, 6, 13.4, 20.4]) for (const pz of [7.6, 13.4, 19.4]) {
+    if (px > LX0 - 1.2 && px < LX1 + 1.2 && pz > LZ0 - 0.8 && pz < LZ1 + 0.8) continue;
+    place(acc, makeFluorescentPanel({ variant: 1, seed: Math.round(px * 7 + pz * 3) }), px, DECK_Y - DECK_T, pz, Math.PI / 2,
+      { collide: false, lights: pz === 13.4 && Math.abs(px) > 5, lightPriority: 2 });
+  }
+
   // Soffit over the slice of ground floor the deck does not reach but the atrium ceiling
   // should not either: none. The atrium runs full height from z = -23 to z = 4.
 

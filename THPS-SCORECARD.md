@@ -41,4 +41,39 @@ need (a licensed soundtrack, motion capture, an artist), at their true score. **
 
 ## Scores
 
-None yet. THPS 1+2 must be played first, or its column would be guesswork.
+Two independent judges an aspect, averaged. THPS 1+2 / ours. Not blind: the menus show the titles. Pictures and measurements only; nobody heard either game.
+
+| Aspect | Weight | THPS (round 2) | Ours, round 1 | Ours, round 2 | Gap now |
+|---|---|---|---|---|---|
+| Controls | 12 | 9 | 7.75 | 7.25 | 1.75 |
+| Handling | 14 | 9 | 7.25 | 7.5 | 1.5 |
+| Grinds and balance | 8 | 8.5 | 6.75 | 7.75 | 0.75 |
+| Vert and linking | 10 | 8.5 (one judge; the other: not shown) | 6 | 7 (one judge) | 1.5 |
+| Camera | 10 | 8.5 | 7 | 7 | 1.5 |
+| Animation | 10 | 8.75 | 5.25 | 6.25 | 2.5 |
+| Scoring, special | 6 | 9 | 6.75 | 7.5 | 1.5 |
+| Goals, session | 6 | 9 | 6.75 | 7 | 2 |
+| Level flow | 8 | 8.75 | 5.5 | 6.5 | 2.25 |
+| Visuals | 8 | 9 | 5.5 | 6.25 | 2.75 |
+| Sound | 4 | 9 (one judge) | 3.5, on a wrong fact sheet | 5.5 (one judge; the other: not shown) | 3.5 |
+| HUD, menus | 4 | 8.75 | 6 | 7 | 1.75 |
+| **Weighted** | 100 | **8.8** | **6.4** | **7.0** | **1.8** |
+
+### What round 2 asked for
+
+| Asked by | Fix |
+|---|---|
+| 4 of 4 | The grind prompt covers the trick name as it banks |
+| 3 | The fallen rider lies inside the box ramp |
+| 2 | Left and right should spin in ramp air; drift only when he left the lip at an angle |
+| 2 | Grind pose leans with the needle, 25 to 35 degrees at the red end |
+| 2 | Landings need a visible squash |
+| 2 | Special meter on the same dark plate as the score, taller, outlined |
+| 2 | More than one song, with its name on screen |
+| 2 | Rails or ledges on the bare carpet between the centre and the long ramp, no more than 7 m apart |
+| 2 | Hard sun and window-bar shadows across the floor, less ceiling fill |
+| 1 each | Flip should fill the air; turn him side-on for grabs and manuals; less roll in the vert camera; a gap must not pay for a stall; a prompt for the revert; pause and results in the front end's slanted style |
+
+### Not reachable in code
+
+Motion capture, a roster of real skaters, licensed songs and voices, and the sheer amount of content (19 levels, hundreds of challenges). These keep Animation, Goals and Sound below THPS whatever else is done.
