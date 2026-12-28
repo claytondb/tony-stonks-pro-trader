@@ -5,6 +5,7 @@ const STEPS = [
   ['build', 'npm', ['run', 'build']], ['unit tests', 'npx', ['vitest', 'run']],
   ['button combos', 'node', ['tools/moves.mjs']], ['options', 'node', ['tools/options.mjs']],
   ['session and saves', 'node', ['tools/session-end.mjs'], /FAIL/], ['every level loads', 'node', ['tools/smoke-levels.mjs'], /FAIL/],
+  ['matches THPS', 'node', ['tools/parity.mjs'], null, /(\d+) of \1 within/],
   ['feel', 'node', ['tools/feel.mjs'], null, /FEEL VERDICTS: none/], ['getting stuck', 'node', ['tools/stucktest.mjs'], null, /"trappedCount": 0/],
 ];
 let bad = 0;

@@ -1332,10 +1332,10 @@ register({
   levelId: 'story_1_office',
   levelName: 'Office Escape',
   highScore: 10000,
-  proScore: 90000,
-  sickScore: 190000,
+  proScore: 60000,
+  sickScore: 125000,
   goals: [
-    ...scoreTierGoals(10000, 90000, 190000, { high: 1500, pro: 4000, sick: 10000 }),
+    ...scoreTierGoals(10000, 60000, 125000, { high: 1500, pro: 4000, sick: 10000 }),
 
     lettersGoal(letters(OFFICE_LETTERS), 3000),
 
@@ -1353,7 +1353,7 @@ register({
       2000
     ),
 
-    comboGoal(40000, 3000),
+    comboGoal(12500, 3000),
 
     gapListGoal(OFFICE_GAPS, 2500),
 
@@ -1381,10 +1381,10 @@ register({
   levelId: 'story_2_stairwell',
   levelName: 'Stairwell Descent',
   highScore: 12000,
-  proScore: 95000,
-  sickScore: 195000,
+  proScore: 62500,
+  sickScore: 130000,
   goals: [
-    ...scoreTierGoals(12000, 95000, 195000, { high: 1750, pro: 4500, sick: 11000 }),
+    ...scoreTierGoals(12000, 62500, 130000, { high: 1750, pro: 4500, sick: 11000 }),
 
     lettersGoal(letters(STAIR_LETTERS), 3500),
 
@@ -1402,7 +1402,7 @@ register({
       2500
     ),
 
-    comboGoal(70000, 3500),
+    comboGoal(20000, 3500),
 
     gapListGoal(STAIR_GAPS, 3000),
 
@@ -1426,10 +1426,10 @@ register({
   levelId: 'story_3_lobby',
   levelName: 'Lobby Showdown',
   highScore: 15000,
-  proScore: 120000,
-  sickScore: 225000,
+  proScore: 80000,
+  sickScore: 150000,
   goals: [
-    ...scoreTierGoals(15000, 120000, 225000, { high: 2000, pro: 5000, sick: 12500 }),
+    ...scoreTierGoals(15000, 80000, 150000, { high: 2000, pro: 5000, sick: 12500 }),
 
     lettersGoal(
       letters([
@@ -1465,14 +1465,14 @@ register({
       2500
     ),
 
-    comboGoal(80000, 4000),
+    comboGoal(25000, 4000),
 
     gapListGoal(
       [
-        { id: 'fountain_gap', name: 'Fountain Gap', bonus: 1000, from: [-7, 0, 0], to: [7, 0, 0], radius: 5 },
-        { id: 'reception_gap', name: 'Over The Desk', bonus: 900, from: [0, 0, -30], to: [0, 0, -20], radius: 5 },
-        { id: 'bench_to_bench', name: 'Bench To Bench', bonus: 750, from: [-10, 0, -10], to: [-10, 0, 10], radius: 5 },
-        { id: 'glass_doors', name: 'Glass Door Gap', bonus: 2500, from: [0, 0, 30], to: [0, 0, 42], radius: 8 },
+        { id: 'fountain_gap', name: 'Fountain Gap', bonus: 300, from: [-7, 0, 0], to: [7, 0, 0], radius: 5 },
+        { id: 'reception_gap', name: 'Over The Desk', bonus: 250, from: [0, 0, -30], to: [0, 0, -20], radius: 5 },
+        { id: 'bench_to_bench', name: 'Bench To Bench', bonus: 200, from: [-10, 0, -10], to: [-10, 0, 10], radius: 5 },
+        { id: 'glass_doors', name: 'Glass Door Gap', bonus: 750, from: [0, 0, 30], to: [0, 0, 42], radius: 8 },
       ],
       3500
     ),
@@ -1501,10 +1501,10 @@ register({
   levelId: 'story_4_highway',
   levelName: 'Highway Havoc',
   highScore: 18000,
-  proScore: 145000,
-  sickScore: 260000,
+  proScore: 97500,
+  sickScore: 175000,
   goals: [
-    ...scoreTierGoals(18000, 145000, 260000, { high: 2250, pro: 6000, sick: 15000 }),
+    ...scoreTierGoals(18000, 97500, 175000, { high: 2250, pro: 6000, sick: 15000 }),
 
     lettersGoal(
       letters([
@@ -1538,14 +1538,14 @@ register({
       3000
     ),
 
-    comboGoal(90000, 4500),
+    comboGoal(27500, 4500),
 
     gapListGoal(
       [
-        { id: 'traffic_gap_w', name: 'Traffic Jam Gap', bonus: 1000, from: [-45, 0, -8], to: [-35, 0, -8], radius: 5 },
-        { id: 'median_gap', name: 'Median Gap', bonus: 1200, from: [0, 0, -12], to: [0, 0, 8], radius: 6 },
-        { id: 'construction_gap', name: 'Construction Gap', bonus: 1500, from: [-12, 0, 0], to: [12, 0, 0], radius: 6 },
-        { id: 'offramp_gap', name: 'Off-Ramp Gap', bonus: 2500, from: [82, 0, 0], to: [93, 0, 0], radius: 7 },
+        { id: 'traffic_gap_w', name: 'Traffic Jam Gap', bonus: 300, from: [-45, 0, -8], to: [-35, 0, -8], radius: 5 },
+        { id: 'median_gap', name: 'Median Gap', bonus: 350, from: [0, 0, -12], to: [0, 0, 8], radius: 6 },
+        { id: 'construction_gap', name: 'Construction Gap', bonus: 450, from: [-12, 0, 0], to: [12, 0, 0], radius: 6 },
+        { id: 'offramp_gap', name: 'Off-Ramp Gap', bonus: 750, from: [82, 0, 0], to: [93, 0, 0], radius: 7 },
       ],
       4000
     ),
@@ -1570,10 +1570,10 @@ register({
   levelId: 'story_5_home',
   levelName: 'Home Sweet Home... Not',
   highScore: 16000,
-  proScore: 125000,
-  sickScore: 240000,
+  proScore: 82500,
+  sickScore: 160000,
   goals: [
-    ...scoreTierGoals(16000, 125000, 240000, { high: 2000, pro: 5500, sick: 13500 }),
+    ...scoreTierGoals(16000, 82500, 160000, { high: 2000, pro: 5500, sick: 13500 }),
 
     lettersGoal(
       letters([
@@ -1605,13 +1605,13 @@ register({
       2500
     ),
 
-    comboGoal(70000, 4000),
+    comboGoal(20000, 4000),
 
     gapListGoal(
       [
-        { id: 'suv_gap', name: 'Roadblock Gap', bonus: 1200, from: [0, 0, 4], to: [0, 0, 16], radius: 5 },
-        { id: 'hedge_gap', name: 'Hedge Hop', bonus: 800, from: [-25, 0, 6], to: [-25, 0, 24], radius: 5 },
-        { id: 'backyard_gap', name: 'Backyard Gap', bonus: 1500, from: [-15, 0, 27], to: [15, 0, 27], radius: 7 },
+        { id: 'suv_gap', name: 'Roadblock Gap', bonus: 350, from: [0, 0, 4], to: [0, 0, 16], radius: 5 },
+        { id: 'hedge_gap', name: 'Hedge Hop', bonus: 250, from: [-25, 0, 6], to: [-25, 0, 24], radius: 5 },
+        { id: 'backyard_gap', name: 'Backyard Gap', bonus: 450, from: [-15, 0, 27], to: [15, 0, 27], radius: 7 },
       ],
       3000
     ),
@@ -1637,10 +1637,10 @@ register({
   levelId: 'story_6_forest',
   levelName: 'Forest Chase',
   highScore: 22000,
-  proScore: 175000,
-  sickScore: 310000,
+  proScore: 115000,
+  sickScore: 205000,
   goals: [
-    ...scoreTierGoals(22000, 175000, 310000, { high: 2750, pro: 7000, sick: 17500 }),
+    ...scoreTierGoals(22000, 115000, 205000, { high: 2750, pro: 7000, sick: 17500 }),
 
     lettersGoal(
       letters([
@@ -1674,14 +1674,14 @@ register({
       3000
     ),
 
-    comboGoal(100000, 5000),
+    comboGoal(30000, 5000),
 
     gapListGoal(
       [
-        { id: 'creek_gap', name: 'Creek Gap', bonus: 1500, from: [14, 0, 0], to: [26, 0, 0], radius: 6 },
-        { id: 'log_to_log', name: 'Log To Log', bonus: 1200, from: [-45, 0, 0], to: [-20, 0, 10], radius: 6 },
-        { id: 'ravine_gap', name: 'Ravine Gap', bonus: 1800, from: [-15, 0, -20], to: [5, 0, -8], radius: 6 },
-        { id: 'thicket_gap', name: 'Thicket Gap', bonus: 2000, from: [35, 0, -18], to: [55, 0, -3], radius: 7 },
+        { id: 'creek_gap', name: 'Creek Gap', bonus: 450, from: [14, 0, 0], to: [26, 0, 0], radius: 6 },
+        { id: 'log_to_log', name: 'Log To Log', bonus: 350, from: [-45, 0, 0], to: [-20, 0, 10], radius: 6 },
+        { id: 'ravine_gap', name: 'Ravine Gap', bonus: 550, from: [-15, 0, -20], to: [5, 0, -8], radius: 6 },
+        { id: 'thicket_gap', name: 'Thicket Gap', bonus: 600, from: [35, 0, -18], to: [55, 0, -3], radius: 7 },
       ],
       4500
     ),
@@ -1706,10 +1706,10 @@ register({
   levelId: 'story_7_trainyard',
   levelName: 'Train Yard Takeoff',
   highScore: 26000,
-  proScore: 205000,
-  sickScore: 375000,
+  proScore: 135000,
+  sickScore: 250000,
   goals: [
-    ...scoreTierGoals(26000, 205000, 375000, { high: 3250, pro: 8500, sick: 21000 }),
+    ...scoreTierGoals(26000, 135000, 250000, { high: 3250, pro: 8500, sick: 21000 }),
 
     lettersGoal(
       letters([
@@ -1741,14 +1741,14 @@ register({
       3500
     ),
 
-    comboGoal(120000, 6000),
+    comboGoal(35000, 6000),
 
     gapListGoal(
       [
-        { id: 'track_gap_1', name: 'Track To Track', bonus: 1200, from: [-40, 0, -30], to: [-40, 0, -20], radius: 5 },
-        { id: 'boxcar_gap', name: 'Boxcar Gap', bonus: 2000, from: [-60, 3, -25], to: [-35, 3, -25], radius: 7 },
-        { id: 'crossing_gap', name: 'Level Crossing Gap', bonus: 1500, from: [-30, 0, 0], to: [30, 0, 0], radius: 8 },
-        { id: 'freight_gap', name: 'Catch The Freight', bonus: 4000, from: [70, 0, 0], to: [80, 4, 0], radius: 8 },
+        { id: 'track_gap_1', name: 'Track To Track', bonus: 350, from: [-40, 0, -30], to: [-40, 0, -20], radius: 5 },
+        { id: 'boxcar_gap', name: 'Boxcar Gap', bonus: 600, from: [-60, 3, -25], to: [-35, 3, -25], radius: 7 },
+        { id: 'crossing_gap', name: 'Level Crossing Gap', bonus: 450, from: [-30, 0, 0], to: [30, 0, 0], radius: 8 },
+        { id: 'freight_gap', name: 'Catch The Freight', bonus: 1200, from: [70, 0, 0], to: [80, 4, 0], radius: 8 },
       ],
       5000
     ),
@@ -1775,10 +1775,10 @@ register({
   levelId: 'story_8_rooftops',
   levelName: 'Rooftop Run',
   highScore: 32000,
-  proScore: 255000,
-  sickScore: 450000,
+  proScore: 170000,
+  sickScore: 300000,
   goals: [
-    ...scoreTierGoals(32000, 255000, 450000, { high: 4000, pro: 10000, sick: 25000 }),
+    ...scoreTierGoals(32000, 170000, 300000, { high: 4000, pro: 10000, sick: 25000 }),
 
     lettersGoal(
       letters([
@@ -1809,15 +1809,15 @@ register({
       4000
     ),
 
-    comboGoal(140000, 7000),
+    comboGoal(42500, 7000),
 
     gapListGoal(
       [
-        { id: 'alley_gap_1', name: 'Alley Gap', bonus: 2000, from: [-60, 18, 0], to: [-50, 20, -20], radius: 7 },
-        { id: 'alley_gap_2', name: 'Fire Escape Gap', bonus: 2200, from: [-38, 22, 15], to: [-25, 23, 0], radius: 7 },
-        { id: 'boulevard_gap', name: 'Boulevard Gap', bonus: 3000, from: [-12, 23, 0], to: [0, 25, -15], radius: 8 },
-        { id: 'skyline_gap', name: 'Skyline Gap', bonus: 3500, from: [12, 25, 10], to: [30, 26, 0], radius: 8 },
-        { id: 'helipad_gap', name: 'Helipad Gap', bonus: 5000, from: [70, 28, 5], to: [80, 30, 0], radius: 9 },
+        { id: 'alley_gap_1', name: 'Alley Gap', bonus: 600, from: [-60, 18, 0], to: [-50, 20, -20], radius: 7 },
+        { id: 'alley_gap_2', name: 'Fire Escape Gap', bonus: 650, from: [-38, 22, 15], to: [-25, 23, 0], radius: 7 },
+        { id: 'boulevard_gap', name: 'Boulevard Gap', bonus: 900, from: [-12, 23, 0], to: [0, 25, -15], radius: 8 },
+        { id: 'skyline_gap', name: 'Skyline Gap', bonus: 1000, from: [12, 25, 10], to: [30, 26, 0], radius: 8 },
+        { id: 'helipad_gap', name: 'Helipad Gap', bonus: 1500, from: [70, 28, 5], to: [80, 30, 0], radius: 9 },
       ],
       6000
     ),
@@ -1841,10 +1841,10 @@ register({
   levelId: 'story_9_finale',
   levelName: 'The Great Escape',
   highScore: 40000,
-  proScore: 300000,
-  sickScore: 625000,
+  proScore: 200000,
+  sickScore: 415000,
   goals: [
-    ...scoreTierGoals(40000, 300000, 625000, { high: 5000, pro: 12500, sick: 35000 }),
+    ...scoreTierGoals(40000, 200000, 415000, { high: 5000, pro: 12500, sick: 35000 }),
 
     lettersGoal(
       letters([
@@ -1879,14 +1879,14 @@ register({
       8000
     ),
 
-    comboGoal(200000, 8000),
+    comboGoal(60000, 8000),
 
     gapListGoal(
       [
-        { id: 'cruiser_gap', name: 'Cruiser Gap', bonus: 2000, from: [-45, 0, -15], to: [-45, 0, 15], radius: 7 },
-        { id: 'rail_transfer', name: 'Rail Transfer', bonus: 2500, from: [-20, 0, -20], to: [-20, 0, 0], radius: 7 },
-        { id: 'gauntlet_gap', name: 'Gauntlet Gap', bonus: 3000, from: [12, 0, 0], to: [28, 0, 0], radius: 8 },
-        { id: 'liftoff_gap', name: 'Liftoff Gap', bonus: 6000, from: [50, 2, 0], to: [60, 4, 0], radius: 9 },
+        { id: 'cruiser_gap', name: 'Cruiser Gap', bonus: 600, from: [-45, 0, -15], to: [-45, 0, 15], radius: 7 },
+        { id: 'rail_transfer', name: 'Rail Transfer', bonus: 750, from: [-20, 0, -20], to: [-20, 0, 0], radius: 7 },
+        { id: 'gauntlet_gap', name: 'Gauntlet Gap', bonus: 900, from: [12, 0, 0], to: [28, 0, 0], radius: 8 },
+        { id: 'liftoff_gap', name: 'Liftoff Gap', bonus: 1800, from: [50, 2, 0], to: [60, 4, 0], radius: 9 },
       ],
       7500
     ),
@@ -1920,9 +1920,9 @@ register({
 register({
   levelId: 'ch1_office',
   levelName: 'Cubicle Chaos',
-  highScore: 8000,
-  proScore: 75000,
-  sickScore: 150000,
+  highScore: 10000,
+  proScore: 50000,
+  sickScore: 100000,
   goals: [
     trickAtGoal(
       'grind_desk_rails',
@@ -1936,17 +1936,17 @@ register({
     ),
     // Teaches the wallride (hold E in the air beside a wall). No zone: any wall counts.
     { id: 'wallrides', kind: 'trickAt', description: 'Wallride 3 times', target: 3, reward: 1500, trickIds: ['wallride'] },
-    scoreTierGoal('high', 8000, 2000),
+    scoreTierGoal('high', 10000, 2000),
     smashGoal('Smash both water coolers', 2, 1000,
       OFFICE_COOLERS.map((p, i) => ({ id: i === 0 ? 'cooler_nw' : 'cooler_se', label: 'Water Cooler', position: p }))),
     gapListGoal(OFFICE_GAPS, 1500),
     lettersGoal(letters(OFFICE_LETTERS), 2000),
     cashGoal('office_papers', 'Collect all shredded documents', 2000,
       OFFICE_CASH.map((c, i) => ({ id: `doc_${i}`, label: 'Shredded Document', position: c.pos, value: c.value }))),
-    comboGoal(25000, 4000, 'Land a $25,000 combo in one line'),
-    scoreTierGoal('pro', 75000, 6000),
+    comboGoal(7500, 4000, 'Land a $7,500 combo in one line'),
+    scoreTierGoal('pro', 50000, 6000),
     hiddenFileGoal(OFFICE_HIDDEN, 3000, 'ride the longest grind out to its very end'),
-    scoreTierGoal('sick', 150000, 15000),
+    scoreTierGoal('sick', 100000, 15000),
     timeGoal('survive', 120, 1500, 'Skate the full 2 minute session'),
   ],
 });
@@ -1960,10 +1960,10 @@ register({
   levelId: 'ch1_garage',
   levelName: 'Parking Lot Panic',
   highScore: 12000,
-  proScore: 105000,
-  sickScore: 200000,
+  proScore: 70000,
+  sickScore: 135000,
   goals: [
-    ...scoreTierGoals(12000, 105000, 200000, { high: 1750, pro: 4500, sick: 11000 }),
+    ...scoreTierGoals(12000, 70000, 135000, { high: 1750, pro: 4500, sick: 11000 }),
 
     lettersGoal(letters(GARAGE_LETTERS), 2500),
 
@@ -1984,7 +1984,7 @@ register({
 
     { id: 'garage_wallrides', kind: 'trickAt', description: 'Wallride 3 times', target: 3, reward: 1500, trickIds: ['wallride'] },
 
-    comboGoal(40000, 2500),
+    comboGoal(12500, 2500),
 
     gapListGoal(GARAGE_GAPS, 2500),
 
@@ -2008,10 +2008,10 @@ register({
   levelId: 'ch2_downtown',
   levelName: 'Street Smart',
   highScore: 20000,
-  proScore: 165000,
-  sickScore: 300000,
+  proScore: 110000,
+  sickScore: 200000,
   goals: [
-    ...scoreTierGoals(20000, 165000, 300000, { high: 2500, pro: 6500, sick: 16000 }),
+    ...scoreTierGoals(20000, 110000, 200000, { high: 2500, pro: 6500, sick: 16000 }),
 
     lettersGoal(
       letters([
@@ -2054,14 +2054,14 @@ register({
       2000
     ),
 
-    comboGoal(50000, 3000),
+    comboGoal(15000, 3000),
 
     gapListGoal(
       [
-        { id: 'stair_gap', name: 'Nine Stair Gap', bonus: 1500, from: [0, 0, -55], to: [0, 0, -45], radius: 6 },
-        { id: 'bench_gap', name: 'Bench To Bench', bonus: 900, from: [-15, 0, -40], to: [-15, 0, -20], radius: 5 },
-        { id: 'plaza_gap', name: 'Plaza Gap', bonus: 1200, from: [-15, 0, 0], to: [15, 0, 0], radius: 7 },
-        { id: 'pipe_gap', name: 'Half Pipe Channel', bonus: 2000, from: [-7, 0, 30], to: [7, 0, 30], radius: 6 },
+        { id: 'stair_gap', name: 'Nine Stair Gap', bonus: 450, from: [0, 0, -55], to: [0, 0, -45], radius: 6 },
+        { id: 'bench_gap', name: 'Bench To Bench', bonus: 250, from: [-15, 0, -40], to: [-15, 0, -20], radius: 5 },
+        { id: 'plaza_gap', name: 'Plaza Gap', bonus: 350, from: [-15, 0, 0], to: [15, 0, 0], radius: 7 },
+        { id: 'pipe_gap', name: 'Half Pipe Channel', bonus: 600, from: [-7, 0, 30], to: [7, 0, 30], radius: 6 },
       ],
       3500
     ),
@@ -2103,7 +2103,7 @@ export function defaultGoalSetFor(levelId: string): LevelGoalSet {
     sickScore: sick,
     goals: [
       ...scoreTierGoals(high, pro, sick, { high: 1500, pro: 4000, sick: 10000 }),
-      comboGoal(40000, 2500),
+      comboGoal(12500, 2500),
       {
         id: 'grind_anything',
         kind: 'trickAt',

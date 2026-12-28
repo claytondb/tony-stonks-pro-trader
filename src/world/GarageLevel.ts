@@ -48,10 +48,10 @@ const AISLE_E_X = +(G.ISLAND_HALF + G.AISLE_W / 2);   // +10
 
 /** Gaps for GoalSystem. */
 export const GARAGE_GAPS = [
-  { id: 'kicker_w', name: 'Level P1 Gap', bonus: 800, from: [AISLE_W_X, 0, -13] as [number, number, number], to: [AISLE_W_X, 0, -4] as [number, number, number], radius: 3.5 },
-  { id: 'kicker_e', name: 'Ticket Line Gap', bonus: 800, from: [AISLE_E_X, 0, 13] as [number, number, number], to: [AISLE_E_X, 0, 4] as [number, number, number], radius: 3.5 },
-  { id: 'north_bank', name: 'Bank Transfer', bonus: 1200, from: [-12, 0, 31] as [number, number, number], to: [12, 0, 31] as [number, number, number], radius: 6 },
-  { id: 'exit_drop', name: 'Exit Ramp Ollie', bonus: 1200, from: [0, 2.9, -47] as [number, number, number], to: [0, 0.8, -37.5] as [number, number, number], radius: 4.5 },
+  { id: 'kicker_w', name: 'Level P1 Gap', bonus: 250, from: [AISLE_W_X, 0, -13] as [number, number, number], to: [AISLE_W_X, 0, -4] as [number, number, number], radius: 3.5 },
+  { id: 'kicker_e', name: 'Ticket Line Gap', bonus: 250, from: [AISLE_E_X, 0, 13] as [number, number, number], to: [AISLE_E_X, 0, 4] as [number, number, number], radius: 3.5 },
+  { id: 'north_bank', name: 'Bank Transfer', bonus: 350, from: [-12, 0, 31] as [number, number, number], to: [12, 0, 31] as [number, number, number], radius: 6 },
+  { id: 'exit_drop', name: 'Exit Ramp Ollie', bonus: 350, from: [0, 2.9, -47] as [number, number, number], to: [0, 0.8, -37.5] as [number, number, number], radius: 4.5 },
 ];
 
 /** Six letters round the loop: kicker air, ledge, bank, booth, exit. */

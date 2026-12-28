@@ -103,45 +103,36 @@ interface Framing {
 }
 
 /**
- * The framing table. These are the whole look of the game's camera; everything else in
- * this file is machinery for getting between them without popping.
+ * The framing table, set from THPS 1+2 (measured 2026-12-27; THPS-REFERENCE.md): a 54 degree lens that does not
+ * change with speed, 2.0 m above the floor and 4.15 m behind, rider dead centre with his head on the horizon, looking
+ * down 9 degrees. In the air the camera goes UP with him and tips down some 8 degrees more, so you see where you will
+ * land, and it takes about 0.4 s to come back down after the landing. (Ours used to drop and look up, which showed the
+ * trick and hid the floor.) It trails a turn by about a third of a second, and leans into it slightly.
  */
 const FRAMING: Record<RideState, Framing> = {
-  // The baseline. 58 deg vertical fov (~85 horizontal) is a skate lens, not a fisheye;
-  // a look-at ~1.05 m below the camera over a 3.4 m boom is ~17 deg of downward pitch,
-  // which puts the ceiling line in the top ~20% of frame instead of giving away 40% of
-  // the screen to untextured tile.
   cruise: {
-    dist: 3.40, height: 1.70, lateral: 0.50,
-    lookHeight: 0.66, lookLateral: 0.16, lookAhead: 0.50,
-    // Tightened for the "floaty" report: the boom follows harder and trails less.
-    yawFollow: 10.0, yawLag: 0.50, yawCatch: 1.0, yawLead: 0.60, posFollow: 22,
-    fovBias: 0, rollScale: 1.0, speedShape: 1.0,
+    dist: 4.20, height: 1.55, lateral: 0,
+    lookHeight: 0.98, lookLateral: 0, lookAhead: 0.30,
+    yawFollow: 3.4, yawLag: 0.75, yawCatch: 0.25, yawLead: 0, posFollow: 24,
+    fovBias: 0, rollScale: 1.0, speedShape: 0,
   },
-  // Back and down. The drop is the important half: from below the chair's own height the
-  // rider breaks the ceiling line and a flip reads as a silhouette instead of a smudge.
-  // Yaw follow is loosened a lot because a spin should sweep the world past the lens.
   air: {
-    dist: 4.15, height: 1.24, lateral: 0.34,
-    lookHeight: 0.98, lookLateral: 0.10, lookAhead: 0.12,
-    yawFollow: 5.5, yawLag: 0.85, yawCatch: 0.0, yawLead: 0.0, posFollow: 17,
-    fovBias: 3.0, rollScale: 0.15, speedShape: 0.35,
+    dist: 4.20, height: 2.15, lateral: 0,
+    lookHeight: 0.62, lookLateral: 0, lookAhead: 0.30,
+    yawFollow: 3.4, yawLag: 0.85, yawCatch: 0, yawLead: 0, posFollow: 20,
+    fovBias: 0, rollScale: 0.3, speedShape: 0,
   },
-  // Swung out and aimed down the line. `lookAhead` is what makes a grind readable: the
-  // subject of the shot is the rest of the rail, not the chair sitting on it.
   grind: {
-    dist: 3.75, height: 1.46, lateral: 0.98,
-    lookHeight: 0.72, lookLateral: 0.34, lookAhead: 1.35,
-    yawFollow: 5.0, yawLag: 0.78, yawCatch: 0.6, yawLead: 0.35, posFollow: 15,
-    fovBias: -1.5, rollScale: 0.7, speedShape: 0.6,
+    dist: 4.10, height: 1.65, lateral: 0.30,
+    lookHeight: 0.86, lookLateral: 0.10, lookAhead: 0.70,
+    yawFollow: 4.0, yawLag: 0.78, yawCatch: 0.4, yawLead: 0, posFollow: 18,
+    fovBias: 0, rollScale: 0.7, speedShape: 0,
   },
-  // In, low, and tight. The balance meter is on the HUD but the read the player actually
-  // uses is the chair's pitch against the floor, so put the floor in frame.
   manual: {
-    dist: 2.95, height: 1.22, lateral: 0.42,
-    lookHeight: 0.58, lookLateral: 0.14, lookAhead: 0.95,
-    yawFollow: 9.0, yawLag: 0.42, yawCatch: 1.0, yawLead: 0.55, posFollow: 20,
-    fovBias: 1.5, rollScale: 1.1, speedShape: 1.0,
+    dist: 4.10, height: 1.50, lateral: 0,
+    lookHeight: 0.90, lookLateral: 0, lookAhead: 0.40,
+    yawFollow: 3.6, yawLag: 0.70, yawCatch: 0.25, yawLead: 0, posFollow: 22,
+    fovBias: 0, rollScale: 1.0, speedShape: 0,
   },
 };
 
@@ -214,6 +205,12 @@ export class CameraController {
   // rises: 34 deg -> 24 deg of lag, 8 -> 10.3 of follow rate.
   private camYaw = 0;
   private hasCamYaw = false;
+  private vertYaw = 0;
+  private vertWas = false;
+  /** Heading of the way the rider is actually travelling, smoothed. */
+  private lineYaw = 0;
+  private prevPos = new THREE.Vector3();
+  private hasPrevPos = false;
 
   // ---- FOV ------------------------------------------------------------------
   // A speed-coupled FOV ramp is a lens artefact, not world motion. 58 -> 72 deg was a
@@ -222,11 +219,11 @@ export class CameraController {
   // screen" report. The ramp is kept — a little breathing at the lens is a real cue — but
   // it is now small (5 deg total) and it SATURATES at 12 m/s, below the game's realistic
   // 14 m/s push ceiling, so the last third of the speed range adds no lens motion at all.
-  private baseFOV = 58;      // vertical; ~85 deg horizontal at 16:9
-  private maxFOV = 63;       // FOV once the (early-saturating) speed ramp is full
+  private baseFOV = 54;      // vertical; ~85 deg horizontal at 16:9
+  private maxFOV = 55.5;       // FOV once the (early-saturating) speed ramp is full
   private readonly fovFullSpeed = 12;   // m/s at which the ramp is done
-  private currentFOV = 58;
-  private targetFOV = 58;
+  private currentFOV = 54;
+  private targetFOV = 54;
   // Slower than the old 6: with a shallower ramp the risk is no longer lag, it is the FOV
   // pumping visibly every time the speed wobbles. 3.5 makes it a drift, not a breath.
   private fovSmoothSpeed = 3.5;
@@ -565,7 +562,7 @@ export class CameraController {
 
     // Deeper air = further back. Hangtime is the reward, so let the shot open up with it.
     const airDepth = this.airborne ? Math.min(this.airTimeSec / 0.55, 1) : 0;
-    const airPull = airDepth * airDepth * 0.55;
+    const airPull = airDepth * airDepth * 0.35;
 
     // ---- 2. speed shaping ----------------------------------------------------
     // "Low and close at speed." The camera drops and tucks in, and the aim point runs
@@ -594,7 +591,16 @@ export class CameraController {
     const yawFollow = this.frame.yawFollow * (1 + 0.35 * sr);
     const yawLag = this.frame.yawLag * (1 - 0.35 * sr);
 
-    const targetRotationY = this._euler.setFromQuaternion(this.target.quaternion, 'YXZ').y;
+    // Behind the LINE, not behind the rider: in the air he spins and the shot must not, and after landing a 180 he is
+    // still swivelling round to face the way he is already going.
+    const p = this.target.position, riderYaw = this._euler.setFromQuaternion(this.target.quaternion, 'YXZ').y;
+    if (this.hasPrevPos) {
+      const vx = (p.x - this.prevPos.x) / dt, vz = (p.z - this.prevPos.z) / dt, v = Math.hypot(vx, vz);
+      if (v > 2 && v < 40) this.lineYaw += angleDelta(Math.atan2(vx, vz), this.lineYaw) * damp(20, dt); else if (v <= 2) this.lineYaw = riderYaw;
+    } else this.lineYaw = riderYaw;
+    this.prevPos.copy(p); this.hasPrevPos = true;
+    const offLine = Math.abs(angleDelta(riderYaw, this.lineYaw));
+    const targetRotationY = (this.airborne && !this.vertActive) || offLine > 0.9 ? this.lineYaw : riderYaw;
 
     if (!this.hasCamYaw) {
       this.camYaw = targetRotationY;
@@ -682,8 +688,8 @@ export class CameraController {
     this._followPos.copy(this._pivot).addScaledVector(this._boomVec, this.boomScale);
 
     // ---- 6. look-at ----------------------------------------------------------
-    this._forward.set(0, 0, 1).applyQuaternion(this.target.quaternion);
-    this._right.set(1, 0, 0).applyQuaternion(this.target.quaternion);
+    this._forward.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+    this._right.set(this._forward.z, 0, -this._forward.x);
     this._followLookAt.copy(this.target.position)
       .addScaledVector(UP_AXIS, lookHeight)
       .addScaledVector(this._right, this.frame.lookLateral)
@@ -692,34 +698,27 @@ export class CameraController {
     // ---- 7. the bail overlay -------------------------------------------------
     let posFollow = this.updateBail(dt);
 
-    // ---- 7b. vert air: over the coping, looking back ----------------------------
-    // Owner: "the camera should flip around to view them from the top of the ramp while
-    // they are in the air." Up a vert wall the chase cam sees the rider's back and a wall;
-    // THPS lifts the camera over the lip and looks back down past the rider into the park,
-    // so you can see the ramp you are coming back into — and the one next to it, for a
-    // transfer. Blended in and out, so it is a swing, not a cut.
-    this.vertBlend += ((this.vertActive ? 1 : 0) - this.vertBlend) * damp(this.vertActive ? 6.0 : 3.0, dt);
+    // ---- 7b. vert air: over the top of him -------------------------------------
+    // Owner: "the camera should flip around to view them from the top of the ramp while they are in the air." That is
+    // THPS exactly, and filming it showed how: the camera never leaves him. It climbs until it looks almost straight
+    // down, turns with him as he turns round, and tips back up behind him on the way out, always the same distance
+    // off, so he stays the same size in the middle of the frame the whole way through.
+    this.vertBlend += ((this.vertActive ? 1 : 0) - this.vertBlend) * damp(this.vertActive ? 7.0 : 3.2, dt);
     if (this.vertBlend > 0.002) {
-      const n = this.vertNormal;
-      // Just in front of the building wall, above the rider: the rider sits low in the
-      // frame with the ramp and the room opening out below them.
-      // Along the wall by 1.8 m so the lens is ~3 m from the rider rather than on top of them
-      // (the building wall leaves no room to back off any further).
-      this._vertPos.copy(this.vertCoping).addScaledVector(n, -0.5);
-      this._vertPos.x += -n.z * 1.8;
-      this._vertPos.z += n.x * 1.8;
-      this._vertPos.y = Math.max(this.vertCoping.y + 2.4, this.target.position.y + 2.3);
-      this._vertLook.copy(this.target.position).addScaledVector(n, 1.6);
-      this._vertLook.y = this.target.position.y - 1.0;
-      const b = this.vertBlend * this.vertBlend * (3 - 2 * this.vertBlend);   // smoothstep
+      const n = this.vertNormal, t = this.target.position, b = this.vertBlend * this.vertBlend * (3 - 2 * this.vertBlend);
+      if (!this.vertWas) { this.vertYaw = this.camYaw; this.vertWas = true; }
+      this.vertYaw += angleDelta(riderYaw, this.vertYaw) * damp(6.5, dt);
+      const D = 4.35 * this.zoomScale, steep = 1.18, back = D * Math.cos(steep);
+      this._vertPos.set(t.x - Math.sin(this.vertYaw) * back, t.y + D * Math.sin(steep), t.z - Math.cos(this.vertYaw) * back);
+      // The building is right behind the coping: slide the lens out of it, into the room.
+      const gap = (this._vertPos.x - this.vertCoping.x) * n.x + (this._vertPos.z - this.vertCoping.z) * n.z;
+      if (gap < 0.1) this._vertPos.addScaledVector(n, 0.1 - gap);
+      this._vertLook.copy(t).addScaledVector(n, 0.35); this._vertLook.y -= 0.15;
       this._desiredPos.lerp(this._vertPos, b);
       this._desiredLookAt.lerp(this._vertLook, b);
-      posFollow = Math.max(posFollow, 10);
-      // Keep the boom's yaw in step with where the lens now is, so the hand-back after the
-      // landing (the rider now faces the room) is behind them rather than a 180 swing.
-      const toward = Math.atan2(n.x, n.z);
-      this.camYaw += angleDelta(toward, this.camYaw) * damp(3, dt) * this.vertBlend;
-    }
+      posFollow = Math.max(posFollow, 16 * b);
+      this.camYaw += angleDelta(this.vertYaw, this.camYaw) * damp(9, dt) * b;
+    } else this.vertWas = false;
 
     // ---- 7c. wallride: the chase boom sits almost in the wall; step it out into the room.
     this.wallBlend += ((this.wallActive ? 1 : 0) - this.wallBlend) * damp(this.wallActive ? 7.0 : 3.0, dt);

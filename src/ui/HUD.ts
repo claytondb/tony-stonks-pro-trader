@@ -23,21 +23,12 @@
 import * as THREE from 'three';
 import type { ComboState, ScoreEvent } from '../gameplay/ScoreSystem';
 import type { GoalProgress } from '../gameplay/GoalSystem';
-import { TrickType } from '../tricks/TrickRegistry';
-
-// Color mapping for trick types
-const TRICK_TYPE_COLORS: Record<TrickType, string> = {
-  flip: '#5FE3FF',    // Cyan
-  grab: '#FFC01E',    // Gold
-  grind: '#FF8C00',   // Orange
-  manual: '#3BE38B',  // Lime
-  special: '#FF6BE8', // Magenta
-};
+import { LineReadout } from './LineReadout';
+import { BalanceArcs } from './BalanceArc';
 
 const STORAGE_KEY_HAS_PLAYED = 'tonyStonks_hasPlayed';
 
-/** Number of segments in the bottom bars. */
-const SPEED_SEGMENTS = 12;
+/** Segments in the special bar. */
 const BOOST_SEGMENTS = 8;
 /** WANTED is a four-star system, driven by PoliceSquad.heatLevel (0..1). */
 const WANTED_STARS = 4;
@@ -58,15 +49,11 @@ const WANTED_STARS = 4;
 const CALM_START = 8;    // m/s
 const CALM_FULL = 11;    // m/s
 /** How far the reference panels recede at full calm. */
-const GOALS_MIN_OPACITY = 0.15;
-const MAP_MIN_OPACITY = 0.35;
+const GOALS_MIN_OPACITY = 0;      // a ghost of a list is clutter; it comes back when you slow down
+const MAP_MIN_OPACITY = 0.7;
 const HINT_MIN_OPACITY = 0.18;
 /** Above this the transient popups go terse: points only, shorter, rate-limited. */
 const BUSY_SPEED = 12;   // m/s
-const POPUP_HOLD_CALM = 1500;   // ms
-const POPUP_HOLD_BUSY = 700;    // ms
-/** Two popups may never occupy the same space, so they queue behind this gap. */
-const POPUP_MIN_GAP = 600;      // ms
 const BANNER_HOLD_CALM = 2000;  // ms
 const BANNER_HOLD_BUSY = 1100;  // ms
 const DELTA_HOLD_CALM = 1500;   // ms
@@ -79,11 +66,6 @@ const DELTA_HOLD_BUSY = 700;    // ms
  */
 type StageOwner = 'none' | 'spin' | 'trick' | 'banner';
 
-/**
- * Unrealised-stonks thresholds for the combo readout's tension tiers.
- * Lines in ch1_office top out around 155k, so tier 4 is genuinely rare and genuinely loud.
- */
-const COMBO_TENSION_STEPS = [6_000, 20_000, 60_000, 120_000];
 
 /** Minimap backing-store size in device pixels. */
 const MAP_W = 340;
@@ -138,39 +120,13 @@ export class HUD {
   private mapMarkers: MinimapMarker[] = [];
   private mapCops: { x: number; z: number }[] = [];
 
-  private comboWrap!: HTMLElement;
-  private comboCount!: HTMLElement;
-  private comboClock!: HTMLElement;
-  private comboTricks!: HTMLElement;
-  private comboTricksOld!: HTMLElement;
-  private comboTricksNew!: HTMLElement;
-  private comboScore!: HTMLElement;
-  private comboMult!: HTMLElement;
-  private comboRisk!: HTMLElement;
-  private comboRiskValue!: HTMLElement;
-  private comboTimerFill!: HTMLElement;
-
-  private trickPopup!: HTMLElement;
-  private trickName!: HTMLElement;
-  private trickPoints!: HTMLElement;
+  private line!: LineReadout;
+  private arcs!: BalanceArcs;
   private specialMeter!: HTMLElement;
   private specialSegments: HTMLElement[] = [];
 
-  private balanceH!: HTMLElement;
-  private balanceHArrow!: HTMLElement;
-  private balanceHLeft!: HTMLElement;
-  private balanceHRight!: HTMLElement;
-  private balanceHLabel!: HTMLElement;
-  private balanceV!: HTMLElement;
-  private balanceVArrow!: HTMLElement;
-  private balanceVUp!: HTMLElement;
-  private balanceVDown!: HTMLElement;
-  private balanceVLabel!: HTMLElement;
-
   private controlsHint!: HTMLElement;
   private spinCounterElement!: HTMLElement;
-  private speedChartElement!: HTMLElement;
-  private speedBars: HTMLElement[] = [];
   private goalsElement!: HTMLElement;
   private goalsCount!: HTMLElement;
   private goalsTiers!: HTMLElement;
@@ -190,7 +146,6 @@ export class HUD {
   private currentScore = 0;
   private displayedScore = 0;
   private specialAmount = 0;
-  private lastMultiplier = 1;
   private controlsHidden = false;
   private goalRows = new Map<string, GoalRow>();
   private goalOrderSig = '';
@@ -201,15 +156,6 @@ export class HUD {
   /** True until the first real setScore(), so the opening balance is not reported as a gain. */
   private suppressDelta = true;
 
-  // combo render caches — setComboState runs every frame, so nothing touches the DOM
-  // unless the value it renders actually changed.
-  private comboSig = '';
-  private comboTier = -1;
-  private comboScoreText = '';
-  private comboMultText = '';
-  private comboRiskText = '';
-  private comboClockText = '';
-  private comboUrgent = false;
   private balanceMode: HUDBalanceMode = 'none';
   private balanceVisible = false;
 
@@ -225,9 +171,7 @@ export class HUD {
   /** Centre-stage arbitration. Exactly one tenant may be visible. */
   private stageOwner: StageOwner = 'none';
   private spinWanted = false;
-  private trickUntil = 0;
   private bannerUntil = 0;
-  private lastTrickAt = -1e9;
   /** A bank/bail banner already states the number; the ticker must not repeat it. */
   private skipNextDelta = false;
   /** Is a combo line open right now — the card is already naming every trick. */
@@ -563,327 +507,22 @@ export class HUD {
       .hud-goal.failed .hud-goal-detail { color: #FF7A66; opacity: 0.6; text-decoration: line-through; }
       .hud-goal.secret .hud-goal-text { color: rgba(255,255,255,0.45); letter-spacing: 0.15em; }
 
-      /* ---- COMBO (top-centre) — the hero readout -------------------------- */
-      .hud-combo {
-        position: absolute;
-        top: calc(var(--u) * 0.9);
-        left: 50%;
-        transform: translateX(-50%);
-        width: min(48vw, calc(var(--u) * 40));
-        opacity: 0;
-        transition: opacity 0.16s ease-out;
-      }
-      .hud-combo.active { opacity: 1; }
-      .hud-combo-card {
-        padding: calc(var(--u) * 0.42) calc(var(--u) * 0.9) calc(var(--u) * 0.55);
-        transform: scale(0.94);
-        transition: transform 0.18s ease-out, border-color 0.25s ease-out, box-shadow 0.25s ease-out;
-        border-color: rgba(255,255,255,0.26);
-      }
-      .hud-combo.active .hud-combo-card { transform: scale(1); }
-
-      /* meta row: what it is / how long is left */
-      .hud-combo-meta {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: calc(var(--u) * 0.6);
-        margin-bottom: calc(var(--u) * 0.14);
-      }
-      .hud-combo-count {
-        font-size: calc(var(--u) * 0.66);
-        font-weight: 900;
-        letter-spacing: calc(var(--u) * 0.15);
-        color: rgba(255,255,255,0.55);
-        white-space: nowrap;
-      }
-      .hud-combo-hint {
-        font-size: calc(var(--u) * 0.7);
-        font-weight: 900;
-        letter-spacing: calc(var(--u) * 0.12);
-        color: var(--gold);
-        opacity: 0;
-        transition: opacity 0.2s;
-        white-space: nowrap;
-      }
-      .hud-combo-clock {
-        font-size: calc(var(--u) * 0.78);
-        font-weight: 900;
-        color: rgba(255,255,255,0.7);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-      .hud-combo-clock.urgent { color: var(--red); }
-
-      /* the trick string: history dims out to the left, the newest trick is bright */
-      .hud-combo-tricks {
-        font-size: calc(var(--u) * 0.92);
-        font-weight: 700;
-        line-height: 1.2;
-        white-space: nowrap;
-        overflow: hidden;
-        direction: rtl;
-        text-align: left;
-        -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%);
-        mask-image: linear-gradient(90deg, transparent 0%, #000 14%);
-      }
-      .hud-combo-tricks > span { direction: ltr; unicode-bidi: embed; }
-      .hud-combo-old { color: rgba(140,214,255,0.62); }
-      .hud-combo-new { color: #A9F0FF; text-shadow: 0 0 calc(var(--u) * 0.5) rgba(95,227,255,0.55), 0 2px 3px rgba(0,0,0,0.9); }
-
-      .hud-combo-main {
-        display: flex;
-        align-items: baseline;
-        justify-content: center;
-        gap: calc(var(--u) * 0.75);
-        margin-top: calc(var(--u) * 0.06);
-      }
-      .hud-combo-score {
-        font-size: calc(var(--u) * 2.35);
-        font-weight: 900;
-        color: #FFFFFF;
-        font-variant-numeric: tabular-nums;
-        letter-spacing: calc(var(--u) * -0.01);
-        text-shadow: 0 0 calc(var(--u) * 0.8) rgba(255,255,255,0.35), 0 2px 4px rgba(0,0,0,0.9);
-        transition: color 0.25s ease-out, text-shadow 0.25s ease-out;
-      }
-      .hud-combo-multiplier {
-        font-size: calc(var(--u) * 1.6);
-        font-weight: 900;
-        color: #0B0D12;
-        background: linear-gradient(180deg, #7BFFC2, #21C97C);
-        border-radius: calc(var(--u) * 0.4);
-        padding: 0 calc(var(--u) * 0.42) calc(var(--u) * 0.06);
-        font-variant-numeric: tabular-nums;
-        text-shadow: none;
-        box-shadow: 0 calc(var(--u) * 0.12) calc(var(--u) * 0.35) rgba(0,0,0,0.6);
-      }
-      .hud-combo-multiplier.pulse { animation: multiplierPulse 0.32s ease-out; }
-      @keyframes multiplierPulse {
-        0% { transform: scale(1); }
-        45% { transform: scale(1.32); background: linear-gradient(180deg, #FFF6B0, #FFC01E); }
-        100% { transform: scale(1); }
-      }
-
-      /* what a bail costs right now — appears only once it actually hurts */
-      .hud-combo-risk {
-        display: flex;
-        align-items: baseline;
-        justify-content: center;
-        gap: calc(var(--u) * 0.4);
-        height: 0;
-        overflow: hidden;
-        opacity: 0;
-        transition: opacity 0.2s ease-out;
-      }
-      .hud-combo-risk.show { height: auto; opacity: 1; margin-top: calc(var(--u) * 0.06); }
-      .hud-combo-risk-label {
-        font-size: calc(var(--u) * 0.64);
-        font-weight: 900;
-        letter-spacing: calc(var(--u) * 0.14);
-        color: rgba(255,140,110,0.85);
-      }
-      .hud-combo-risk-value {
-        font-size: calc(var(--u) * 0.92);
-        font-weight: 900;
-        color: #FF7A66;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .hud-combo-timer {
-        height: calc(var(--u) * 0.46);
-        margin-top: calc(var(--u) * 0.34);
-        background: rgba(0,0,0,0.65);
-        border-radius: 99px;
-        overflow: hidden;
-        box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14);
-      }
-      .hud-combo-timer-fill {
-        height: 100%;
-        width: 100%;
-        border-radius: 99px;
-        background: linear-gradient(90deg, #17A96A, #3BE38B);
-        transition: width 0.05s linear, background 0.3s linear;
-      }
-      .hud-combo-timer-fill.urgent {
-        background: linear-gradient(90deg, #C81E00, #FF5A3C);
-        animation: timerUrgent 0.3s infinite;
-      }
-      @keyframes timerUrgent {
-        0%, 100% { filter: brightness(1); }
-        50% { filter: brightness(1.9); }
-      }
-
-      /* --- tension tiers: the bigger the open position, the louder the panel --- */
-      .hud-combo.t1 .hud-combo-card { border-color: rgba(255,192,30,0.6); }
-      .hud-combo.t1 .hud-combo-score { color: #FFE9A8; }
-
-      .hud-combo.t2 .hud-combo-card {
-        border-color: rgba(255,150,20,0.85);
-        box-shadow: 0 0 calc(var(--u) * 1.1) rgba(255,150,20,0.4),
-                    0 calc(var(--u) * 0.25) calc(var(--u) * 0.9) rgba(0,0,0,0.55),
-                    inset 0 calc(var(--u) * 0.09) 0 rgba(255,255,255,0.14);
-      }
-      .hud-combo.t2 .hud-combo-score {
-        color: var(--gold);
-        text-shadow: 0 0 calc(var(--u) * 0.9) rgba(255,192,30,0.55), 0 2px 4px rgba(0,0,0,0.9);
-      }
-      .hud-combo.t2.active .hud-combo-card { transform: scale(1.035); }
-
-      .hud-combo.t3 .hud-combo-card {
-        border-color: rgba(255,110,50,0.95);
-        animation: comboBreath 0.85s ease-in-out infinite;
-      }
-      .hud-combo.t3 .hud-combo-score {
-        color: #FFB13C;
-        text-shadow: 0 0 calc(var(--u) * 1.1) rgba(255,140,0,0.75), 0 2px 4px rgba(0,0,0,0.9);
-      }
-      .hud-combo.t3.active .hud-combo-card { transform: scale(1.07); }
-      .hud-combo.t3 .hud-combo-hint { opacity: 1; }
-
-      .hud-combo.t4 .hud-combo-card {
-        border-color: #FF3B20;
-        animation: comboBreath 0.45s ease-in-out infinite;
-      }
-      .hud-combo.t4 .hud-combo-score {
-        color: #FF8B5E;
-        text-shadow: 0 0 calc(var(--u) * 1.5) rgba(255,60,20,0.9), 0 2px 4px rgba(0,0,0,0.9);
-      }
-      .hud-combo.t4.active .hud-combo-card { transform: scale(1.1); }
-      .hud-combo.t4 .hud-combo-hint { opacity: 1; animation: wantedPulse 0.4s infinite; }
-      .hud-combo.t4 .hud-combo-tricks { -webkit-mask-image: none; mask-image: none; }
-
-      @keyframes comboBreath {
-        0%, 100% { box-shadow: 0 0 calc(var(--u) * 0.8) rgba(255,90,40,0.45),
-                               0 calc(var(--u) * 0.25) calc(var(--u) * 0.9) rgba(0,0,0,0.55),
-                               inset 0 calc(var(--u) * 0.09) 0 rgba(255,255,255,0.14); }
-        50%      { box-shadow: 0 0 calc(var(--u) * 2.2) rgba(255,90,40,0.95),
-                               0 calc(var(--u) * 0.25) calc(var(--u) * 0.9) rgba(0,0,0,0.55),
-                               inset 0 calc(var(--u) * 0.09) 0 rgba(255,255,255,0.14); }
-      }
-
-      /* ---- BALANCE METERS ------------------------------------------------- */
-      /* Two separate widgets, and which one you get IS the instruction:
-         a horizontal bar for grinds (corrected with A / D) and a vertical bar for
-         manuals (corrected with W / S). The key you must press lights up. */
-      .hud-bal {
-        position: absolute;
-        opacity: 0;
-        transition: opacity 0.15s ease-out, transform 0.15s ease-out;
-        pointer-events: none;
-      }
-      .hud-bal-label {
-        font-size: calc(var(--u) * 0.7);
-        font-weight: 900;
-        letter-spacing: calc(var(--u) * 0.16);
-        color: var(--gold);
-        text-align: center;
-      }
-      .hud-bal-key {
-        font-size: calc(var(--u) * 1.25);
-        font-weight: 900;
-        line-height: 1;
-        color: rgba(255,255,255,0.26);
-        transition: color 0.1s linear, text-shadow 0.1s linear, transform 0.1s ease-out;
-        flex: 0 0 auto;
-      }
-      .hud-bal-key.press {
-        color: #FFFFFF;
-        text-shadow: 0 0 calc(var(--u) * 0.7) rgba(255,255,255,0.95);
-        transform: scale(1.25);
-      }
-      .hud-bal-zone-bad { background: linear-gradient(90deg, #C81E00, #FF7A3C); }
-      .hud-bal-zone-ok { background: linear-gradient(180deg, #57F0A2, #17A96A); }
-      .hud-bal-pip {
-        position: absolute;
-        background: #FFFFFF;
-        border-radius: calc(var(--u) * 0.2);
-        box-shadow: 0 0 calc(var(--u) * 0.5) rgba(0,0,0,0.95), 0 0 calc(var(--u) * 0.45) rgba(255,255,255,0.9);
-        transition: left 0.05s linear, bottom 0.05s linear;
-      }
-      .hud-bal.danger .hud-bal-label { color: var(--red); animation: wantedPulse 0.35s infinite; }
-
-      /* grind: horizontal, bottom-centre above the map */
-      .hud-bal-h {
-        bottom: calc(var(--u) * 4.7);
-        left: 50%;
-        transform: translateX(-50%) scale(0.95);
-        width: calc(var(--u) * 24);
-        padding: calc(var(--u) * 0.32) calc(var(--u) * 0.55) calc(var(--u) * 0.42);
-      }
-      .hud-bal-h.active { opacity: 1; transform: translateX(-50%) scale(1); }
-      .hud-bal-h-row {
-        display: flex;
-        align-items: center;
-        gap: calc(var(--u) * 0.45);
-        margin-top: calc(var(--u) * 0.22);
-      }
-      .hud-bal-h-track {
-        position: relative;
-        flex: 1;
-        display: flex;
-        height: calc(var(--u) * 1.0);
-        border-radius: calc(var(--u) * 0.5);
-        overflow: hidden;
-        box-shadow: inset 0 0 0 1px rgba(0,0,0,0.65);
-      }
-      .hud-bal-h-track .hud-bal-zone-bad { width: 17%; }
-      .hud-bal-h-track .hud-bal-zone-ok { flex: 1; }
-      .hud-bal-h .hud-bal-pip {
-        top: 0;
-        height: 100%;
-        width: calc(var(--u) * 0.42);
-        margin-left: calc(var(--u) * -0.21);
-      }
-
-      /* manual: vertical, right of centre */
-      .hud-bal-v {
-        top: 50%;
-        right: calc(var(--u) * 3.2);
-        transform: translateY(-50%) scale(0.95);
-        padding: calc(var(--u) * 0.42) calc(var(--u) * 0.42) calc(var(--u) * 0.34);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: calc(var(--u) * 0.28);
-      }
-      .hud-bal-v.active { opacity: 1; transform: translateY(-50%) scale(1); }
-      .hud-bal-v-track {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        width: calc(var(--u) * 1.0);
-        height: calc(var(--u) * 9);
-        border-radius: calc(var(--u) * 0.5);
-        overflow: hidden;
-        box-shadow: inset 0 0 0 1px rgba(0,0,0,0.65);
-      }
-      .hud-bal-v-track .hud-bal-zone-bad { height: 17%; background: linear-gradient(180deg, #C81E00, #FF7A3C); }
-      .hud-bal-v-track .hud-bal-zone-ok { flex: 1; }
-      .hud-bal-v .hud-bal-pip {
-        left: 0;
-        width: 100%;
-        height: calc(var(--u) * 0.42);
-        margin-bottom: calc(var(--u) * -0.21);
-      }
-      .hud-bal-v .hud-bal-label { writing-mode: horizontal-tb; }
-
       /* ---- MINIMAP (bottom-centre) ---------------------------------------- */
       /* Bottom right, over the BOOST bar. It used to sit bottom centre with the grind prompt
          stacked on top of it: a panel exactly where the chair is and where it comes down. */
       .hud-map {
         position: absolute;
-        bottom: calc(var(--u) * 4.4);
+        bottom: calc(var(--u) * 1.1);
         right: calc(var(--u) * 1.1);
-        padding: calc(var(--u) * 0.3);
+        padding: calc(var(--u) * 0.25);
         opacity: 0;
         transition: opacity 0.4s ease-out;
       }
       .hud-map.active { opacity: 1; }
       .hud-map canvas {
         display: block;
-        width: calc(var(--u) * 14.5);
-        height: calc(var(--u) * 10);
+        width: calc(var(--u) * 11.5);
+        height: calc(var(--u) * 8);
         border-radius: calc(var(--u) * 0.5);
         background: rgba(0,0,0,0.42);
       }
@@ -929,24 +568,6 @@ export class HUD {
         100% { transform: translateX(-50%) scale(1); }
       }
 
-      .hud-trick-popup {
-        text-align: center;
-        opacity: 0;
-        transition: opacity 0.3s;
-      }
-      .hud-trick-popup.show { opacity: 1; animation: trickPop 0.5s ease-out; }
-      @keyframes trickPop {
-        0% { transform: translateX(-50%) scale(0.5); opacity: 0; }
-        50% { transform: translateX(-50%) scale(1.18); }
-        100% { transform: translateX(-50%) scale(1); opacity: 1; }
-      }
-      .hud-trick-name { font-size: calc(var(--u) * 1.85); font-weight: 900; color: #5FE3FF; }
-      .hud-trick-points { font-size: calc(var(--u) * 1.3); font-weight: 800; color: var(--green); }
-      /* At speed the name line goes away: the combo card is already printing the
-         trick string, so the popup was saying it twice in two places. */
-      .hud-trick-popup.terse .hud-trick-name { display: none; }
-      .hud-trick-popup.terse .hud-trick-points { font-size: calc(var(--u) * 1.55); }
-
       .hud-goal-popup {
         font-size: calc(var(--u) * 2.1);
         font-weight: 900;
@@ -966,30 +587,13 @@ export class HUD {
         margin-top: calc(var(--u) * 0.2);
       }
 
-      /* ---- bottom bars (SPEED left, BOOST right) -------------------------- */
+      /* ---- SPECIAL, under the score ---------------------------------------- */
       .hud-bar {
         position: absolute;
-        bottom: calc(var(--u) * 1.1);
-        display: flex;
-        align-items: center;
-        gap: calc(var(--u) * 0.6);
-        padding: calc(var(--u) * 0.38) calc(var(--u) * 0.75);
+        top: calc(var(--u) * 6.7);
+        left: calc(var(--u) * 1.1);
+        padding: calc(var(--u) * 0.32) calc(var(--u) * 0.6) calc(var(--u) * 0.42);
       }
-      .hud-bar.left { left: calc(var(--u) * 1.1); }
-      .hud-bar.right { right: calc(var(--u) * 1.1); }
-      .hud-bar-icon {
-        width: calc(var(--u) * 1.7);
-        height: calc(var(--u) * 1.7);
-        flex: 0 0 auto;
-        border-radius: calc(var(--u) * 0.35);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(var(--u) * 1.0);
-        text-shadow: none;
-      }
-      .hud-bar-icon.speed { background: linear-gradient(180deg, #57F0A2, #17A96A); }
-      .hud-bar-icon.boost { background: linear-gradient(180deg, #7BFFC2, #21C97C); }
       .hud-bar-label {
         font-size: calc(var(--u) * 0.85);
         font-weight: 900;
@@ -1102,80 +706,8 @@ export class HUD {
     this.goalsList = this.goalsElement.querySelector('.hud-goals-list') as HTMLElement;
     hud.appendChild(this.goalsElement);
 
-    // ---- Combo (top-centre) ---------------------------------------------
-    this.comboWrap = document.createElement('div');
-    this.comboWrap.className = 'hud-combo';
-    this.comboWrap.innerHTML = `
-      <div class="hud-combo-card hud-panel">
-        <div class="hud-combo-meta">
-          <div class="hud-combo-count">COMBO</div>
-          <div class="hud-combo-hint">BANK IT</div>
-          <div class="hud-combo-clock">0.0s</div>
-        </div>
-        <div class="hud-combo-tricks"><span class="hud-combo-old"></span><span class="hud-combo-new"></span></div>
-        <div class="hud-combo-main">
-          <div class="hud-combo-score">$0</div>
-          <div class="hud-combo-multiplier">x1.0</div>
-        </div>
-        <div class="hud-combo-risk">
-          <div class="hud-combo-risk-label">BAIL COSTS</div>
-          <div class="hud-combo-risk-value"></div>
-        </div>
-        <div class="hud-combo-timer"><div class="hud-combo-timer-fill"></div></div>
-      </div>
-    `;
-    this.comboCount = this.comboWrap.querySelector('.hud-combo-count') as HTMLElement;
-    this.comboClock = this.comboWrap.querySelector('.hud-combo-clock') as HTMLElement;
-    this.comboTricks = this.comboWrap.querySelector('.hud-combo-tricks') as HTMLElement;
-    this.comboTricksOld = this.comboWrap.querySelector('.hud-combo-old') as HTMLElement;
-    this.comboTricksNew = this.comboWrap.querySelector('.hud-combo-new') as HTMLElement;
-    this.comboScore = this.comboWrap.querySelector('.hud-combo-score') as HTMLElement;
-    this.comboMult = this.comboWrap.querySelector('.hud-combo-multiplier') as HTMLElement;
-    this.comboRisk = this.comboWrap.querySelector('.hud-combo-risk') as HTMLElement;
-    this.comboRiskValue = this.comboWrap.querySelector('.hud-combo-risk-value') as HTMLElement;
-    this.comboTimerFill = this.comboWrap.querySelector('.hud-combo-timer-fill') as HTMLElement;
-    hud.appendChild(this.comboWrap);
-
-    // ---- Balance meters --------------------------------------------------
-    this.balanceH = document.createElement('div');
-    this.balanceH.className = 'hud-bal hud-bal-h hud-panel';
-    this.balanceH.innerHTML = `
-      <div class="hud-bal-label">GRIND BALANCE</div>
-      <div class="hud-bal-h-row">
-        <div class="hud-bal-key hud-bal-left">A</div>
-        <div class="hud-bal-h-track">
-          <div class="hud-bal-zone-bad"></div>
-          <div class="hud-bal-zone-ok"></div>
-          <div class="hud-bal-zone-bad"></div>
-          <div class="hud-bal-pip"></div>
-        </div>
-        <div class="hud-bal-key hud-bal-right">D</div>
-      </div>
-    `;
-    this.balanceHLabel = this.balanceH.querySelector('.hud-bal-label') as HTMLElement;
-    this.balanceHArrow = this.balanceH.querySelector('.hud-bal-pip') as HTMLElement;
-    this.balanceHLeft = this.balanceH.querySelector('.hud-bal-left') as HTMLElement;
-    this.balanceHRight = this.balanceH.querySelector('.hud-bal-right') as HTMLElement;
-    hud.appendChild(this.balanceH);
-
-    this.balanceV = document.createElement('div');
-    this.balanceV.className = 'hud-bal hud-bal-v hud-panel';
-    this.balanceV.innerHTML = `
-      <div class="hud-bal-key hud-bal-up">W</div>
-      <div class="hud-bal-v-track">
-        <div class="hud-bal-zone-bad"></div>
-        <div class="hud-bal-zone-ok"></div>
-        <div class="hud-bal-zone-bad"></div>
-        <div class="hud-bal-pip"></div>
-      </div>
-      <div class="hud-bal-key hud-bal-down">S</div>
-      <div class="hud-bal-label">MANUAL</div>
-    `;
-    this.balanceVLabel = this.balanceV.querySelector('.hud-bal-label') as HTMLElement;
-    this.balanceVArrow = this.balanceV.querySelector('.hud-bal-pip') as HTMLElement;
-    this.balanceVUp = this.balanceV.querySelector('.hud-bal-up') as HTMLElement;
-    this.balanceVDown = this.balanceV.querySelector('.hud-bal-down') as HTMLElement;
-    hud.appendChild(this.balanceV);
+    this.line = new LineReadout(hud);
+    this.arcs = new BalanceArcs(hud);
 
     // ---- Minimap (bottom-centre) ----------------------------------------
     this.mapWrap = document.createElement('div');
@@ -1196,51 +728,19 @@ export class HUD {
     this.spinCounterElement.className = 'hud-spin-counter';
     stage.appendChild(this.spinCounterElement);
 
-    this.trickPopup = document.createElement('div');
-    this.trickPopup.className = 'hud-trick-popup';
-    this.trickPopup.innerHTML = `
-      <div class="hud-trick-name"></div>
-      <div class="hud-trick-points"></div>
-    `;
-    this.trickName = this.trickPopup.querySelector('.hud-trick-name') as HTMLElement;
-    this.trickPoints = this.trickPopup.querySelector('.hud-trick-points') as HTMLElement;
-    stage.appendChild(this.trickPopup);
-
     this.goalPopup = document.createElement('div');
     this.goalPopup.className = 'hud-goal-popup';
     stage.appendChild(this.goalPopup);
 
     hud.appendChild(stage);
 
-    // ---- SPEED bar (bottom-left) ----------------------------------------
-    this.speedChartElement = document.createElement('div');
-    this.speedChartElement.className = 'hud-bar left hud-panel';
-    this.speedChartElement.appendChild(makeBarIcon('speed', '⚡'));
-    const speedCol = document.createElement('div');
-    const speedLabel = document.createElement('div');
-    speedLabel.className = 'hud-bar-label';
-    speedLabel.textContent = 'SPEED';
-    const speedTrack = document.createElement('div');
-    speedTrack.className = 'hud-bar-track';
-    for (let i = 0; i < SPEED_SEGMENTS; i++) {
-      const seg = document.createElement('div');
-      seg.className = 'hud-seg';
-      speedTrack.appendChild(seg);
-      this.speedBars.push(seg);
-    }
-    speedCol.appendChild(speedLabel);
-    speedCol.appendChild(speedTrack);
-    this.speedChartElement.appendChild(speedCol);
-    hud.appendChild(this.speedChartElement);
-
-    // ---- BOOST / SPECIAL bar (bottom-right) ------------------------------
+    // ---- SPECIAL bar (top left, under the score) ------------------------------
     this.specialMeter = document.createElement('div');
-    this.specialMeter.className = 'hud-bar right hud-panel';
-    this.specialMeter.appendChild(makeBarIcon('boost', '⚡'));
+    this.specialMeter.className = 'hud-bar';
     const boostCol = document.createElement('div');
     const boostLabel = document.createElement('div');
     boostLabel.className = 'hud-bar-label';
-    boostLabel.textContent = 'BOOST';
+    boostLabel.textContent = 'SPECIAL';
     const boostTrack = document.createElement('div');
     boostTrack.className = 'hud-bar-track';
     for (let i = 0; i < BOOST_SEGMENTS; i++) {
@@ -1338,17 +838,6 @@ export class HUD {
    * @param speed - current speed (0–20 typical)
    */
   setSpeed(speed: number): void {
-    const maxSpeed = 20;
-    const normalized = Math.max(0, Math.min(1, speed / maxSpeed));
-    const lit = Math.round(normalized * SPEED_SEGMENTS);
-    for (let i = 0; i < this.speedBars.length; i++) {
-      const seg = this.speedBars[i];
-      const on = i < lit;
-      const frac = (i + 1) / SPEED_SEGMENTS;
-      const cls = 'hud-seg' + (on ? ' on' + (frac > 0.85 ? ' hot' : frac > 0.65 ? ' warm' : '') : '');
-      if (seg.className !== cls) seg.className = cls;
-    }
-
     this.speed = Number.isFinite(speed) ? speed : 0;
     this.calm = Math.max(0, Math.min(1, (this.speed - CALM_START) / (CALM_FULL - CALM_START)));
     this.applyCalm();
@@ -1438,39 +927,6 @@ export class HUD {
     }
   }
 
-  /**
-   * Show trick popup with color based on trick type.
-   *
-   * Rate-limited and terse at speed. Measured on a realistic line, trick popups
-   * fire at 0.60/s above 14.5 m/s against 0.12/s at cruise — five times as much
-   * text arriving exactly when the player has the least attention to spare, and
-   * every word of it is ALREADY on screen in the combo card's trick string. So
-   * above BUSY_SPEED (or any time a combo is open) the name line is dropped, the
-   * hold is more than halved, and a second popup can never land on top of the
-   * one still fading.
-   */
-  showTrick(name: string, points: number, multiplier: number, trickType?: TrickType): void {
-    const now = performance.now();
-    const terse = this.speed > BUSY_SPEED || this.comboOpenNow;
-    if (terse && now - this.lastTrickAt < POPUP_MIN_GAP) return;
-    this.lastTrickAt = now;
-
-    this.trickName.textContent = name;
-    this.trickName.style.color = trickType ? TRICK_TYPE_COLORS[trickType] : '#5FE3FF';
-    this.trickPoints.textContent = terse
-      ? `+${Math.round(points).toLocaleString()}`
-      : `+${points} × ${multiplier}`;
-    // Terse keeps the trick TYPE by colour, which survives a glance; the name is
-    // the part the combo card is already showing.
-    this.trickPoints.style.color = terse && trickType ? TRICK_TYPE_COLORS[trickType] : '';
-    this.trickPopup.classList.toggle('terse', terse);
-
-    const hold = terse ? POPUP_HOLD_BUSY : POPUP_HOLD_CALM;
-    this.trickUntil = now + hold;
-    this.renderStage();
-    setTimeout(() => this.renderStage(), hold + 20);
-  }
-
   // -------------------------------------------------------------------------
   // The centre stage
   // -------------------------------------------------------------------------
@@ -1488,117 +944,20 @@ export class HUD {
     const now = performance.now();
     const owner: StageOwner =
       now < this.bannerUntil ? 'banner'
-        : now < this.trickUntil ? 'trick'
-          : this.spinWanted ? 'spin'
-            : 'none';
+        : this.spinWanted ? 'spin'
+          : 'none';
     if (owner === this.stageOwner) return;
     this.stageOwner = owner;
 
     this.goalPopup.classList.toggle('show', owner === 'banner');
-    this.trickPopup.classList.toggle('show', owner === 'trick');
     this.spinCounterElement.classList.toggle('active', owner === 'spin');
   }
 
-  /**
-   * Update combo timer bar
-   * @param timeRemaining - Time left in ms to extend combo
-   * @param maxTime - Maximum combo time in ms
-   */
-  updateComboTimer(timeRemaining: number, maxTime: number): void {
-    const percent = Math.max(0, Math.min(100, (timeRemaining / maxTime) * 100));
-    this.comboTimerFill.style.width = `${percent}%`;
-    this.setTimerUrgent(percent < 30 && percent > 0);
-  }
-
-  private setTimerUrgent(on: boolean): void {
-    if (on === this.comboUrgent) return;
-    this.comboUrgent = on;
-    this.comboTimerFill.classList.toggle('urgent', on);
-    this.comboClock.classList.toggle('urgent', on);
-  }
-
-  /**
-   * Render the live combo from ScoreSystem's ComboState. Display only — this never
-   * touches the banked score.
-   *
-   * Runs every frame, so every write is guarded behind a cached value: on a settled frame
-   * this touches the DOM exactly twice (timer width + nothing else).
-   */
+  /** The open line, straight from ScoreSystem. Display only: this never touches the banked score. */
   setComboState(state: ComboState | null): void {
-    if (!state || !state.open || state.tricks.length === 0) {
-      if (this.comboWrap.classList.contains('active')) {
-        this.comboWrap.classList.remove('active');
-        this.comboSig = '';
-      }
-      this.lastMultiplier = 1;
-      if (this.comboOpenNow) { this.comboOpenNow = false; this.applyCalm(); }
-      return;
-    }
-
-    this.comboWrap.classList.add('active');
-    if (!this.comboOpenNow) { this.comboOpenNow = true; this.applyCalm(); }
-
-    // --- trick string: dim history, bright newest -------------------------
-    const n = state.tricks.length;
-    const last = state.tricks[n - 1].name;
-    const sig = n + '|' + last;
-    if (sig !== this.comboSig) {
-      this.comboSig = sig;
-      const shown = state.tricks.slice(Math.max(0, n - 7), n - 1).map((t) => t.name);
-      const prefix = n - 1 > shown.length ? '… ' : '';
-      this.comboTricksOld.textContent = shown.length ? prefix + shown.join('  +  ') + '  +  ' : prefix;
-      this.comboTricksNew.textContent = last;
-      // rtl container keeps the tail visible; nudge the scroll home for browsers that don't.
-      this.comboTricks.scrollLeft = 0;
-
-      const label = n === 1 ? 'COMBO · 1 TRICK' : `COMBO · ${n} TRICKS`;
-      if (this.comboCount.textContent !== label) this.comboCount.textContent = label;
-    }
-
-    // --- the numbers ------------------------------------------------------
-    if (state.formattedUnrealised !== this.comboScoreText) {
-      this.comboScoreText = state.formattedUnrealised;
-      this.comboScore.textContent = state.formattedUnrealised;
-    }
-    if (state.formattedMultiplier !== this.comboMultText) {
-      this.comboMultText = state.formattedMultiplier;
-      this.comboMult.textContent = state.formattedMultiplier;
-    }
-    if (state.multiplier > this.lastMultiplier + 0.001) {
-      this.comboMult.classList.remove('pulse');
-      void this.comboMult.offsetWidth;
-      this.comboMult.classList.add('pulse');
-    }
-    this.lastMultiplier = state.multiplier;
-
-    // --- tension: how loud should this thing be? --------------------------
-    const tier = tensionTier(state.unrealised);
-    if (tier !== this.comboTier) {
-      this.comboTier = tier;
-      this.comboWrap.className = 'hud-combo active' + (tier > 0 ? ' t' + tier : '');
-    }
-
-    // --- what a bail costs right now --------------------------------------
-    const atRisk = Math.round(state.atRisk);
-    const showRisk = atRisk >= 2000;
-    const riskText = showRisk ? '−$' + atRisk.toLocaleString() : '';
-    if (riskText !== this.comboRiskText) {
-      this.comboRiskText = riskText;
-      this.comboRiskValue.textContent = riskText;
-      this.comboRisk.classList.toggle('show', showRisk);
-    }
-
-    // --- the clock --------------------------------------------------------
-    const pct = Math.max(0, Math.min(1, state.timeFraction)) * 100;
-    this.comboTimerFill.style.width = `${pct}%`;
-    this.setTimerUrgent(pct < 30);
-
-    const secs = Math.max(0, state.timeRemaining) / 1000;
-    const clockText = secs.toFixed(1) + 's';
-    if (clockText !== this.comboClockText) {
-      this.comboClockText = clockText;
-      this.comboClock.textContent = clockText;
-    }
+    const open = !!state && state.open && state.tricks.length > 0;
+    this.line.live(open ? { points: state!.base, multiplier: state!.multiplier, tricks: state!.tricks.map((t) => t.name) } : null);
+    if (open !== this.comboOpenNow) { this.comboOpenNow = open; this.applyCalm(); }
   }
 
   /**
@@ -1608,21 +967,14 @@ export class HUD {
   onScoreEvent(event: ScoreEvent): void {
     switch (event.type) {
       case 'trick':
-        this.showTrick(event.trick.name, event.points, event.multiplier, trickTypeFor(event.trick.kind));
         break;
 
       case 'land':
-        this.closeCombo();
-        if (event.gained > 0) {
-          this.showGoalBanner('BANKED', `${event.formattedGain}  ·  ${event.tricks.length} tricks`, '#3BE38B');
-          this.skipNextDelta = true;
-        }
+        if (event.gained > 0) { this.line.banked(event.gained, event.tricks.map((t) => t.name)); this.skipNextDelta = true; }
         break;
 
       case 'bail':
-        this.closeCombo();
-        this.showGoalBanner(event.headline, `${event.formattedForfeit}  ·  ${event.formattedLoss} banked`, '#FF5A3C');
-        this.skipNextDelta = true;
+        this.line.lost(event.forfeited, event.tricks?.map((t) => t.name) ?? []);
         break;
 
       case 'tierReached':
@@ -1632,13 +984,6 @@ export class HUD {
       case 'balanceChanged':
         break;
     }
-  }
-
-  private closeCombo(): void {
-    this.comboWrap.className = 'hud-combo';
-    this.comboSig = '';
-    this.comboTier = -1;
-    this.lastMultiplier = 1;
   }
 
   // -------------------------------------------------------------------------
@@ -1844,7 +1189,6 @@ export class HUD {
     // slot also evicts whatever trick popup was still fading there.
     const hold = this.speed > BUSY_SPEED ? BANNER_HOLD_BUSY : BANNER_HOLD_CALM;
     this.bannerUntil = performance.now() + hold;
-    this.trickUntil = 0;
     this.goalPopup.classList.remove('show');
     void this.goalPopup.offsetWidth;   // restart the entry transition on a re-fire
     this.stageOwner = 'none';
@@ -1912,10 +1256,6 @@ export class HUD {
     if (mode === this.balanceMode) return;
     this.balanceMode = mode;
 
-    const vertical = mode === 'manual' || mode === 'noseManual';
-    const horizontal = mode === 'grind' || mode === 'lip';
-    if (vertical) this.balanceVLabel.textContent = mode === 'noseManual' ? 'NOSE MANUAL' : 'MANUAL';
-    if (horizontal) this.balanceHLabel.textContent = mode === 'lip' ? 'LIP BALANCE' : 'GRIND BALANCE';
 
     this.applyBalanceVisibility();
   }
@@ -1931,36 +1271,11 @@ export class HUD {
     this.applyCalm();
   }
 
-  private applyBalanceVisibility(): void {
-    const vertical = this.balanceMode === 'manual' || this.balanceMode === 'noseManual';
-    this.balanceV.classList.toggle('active', this.balanceVisible && vertical);
-    this.balanceH.classList.toggle('active', this.balanceVisible && !vertical);
-  }
+  private get upright(): boolean { return this.balanceMode === 'manual' || this.balanceMode === 'noseManual'; }
+  private applyBalanceVisibility(): void { this.arcs.show(!this.balanceVisible ? null : this.upright ? 'beside' : 'over'); }
 
-  /**
-   * Update balance position. 0 = left / nose-down edge, 0.5 = centre, 1 = right / tail-down edge.
-   * The end arrow the player must PRESS lights up — you correct by leaning the other way.
-   */
-  setBalance(position: number): void {
-    const p = Math.min(1, Math.max(0, position));
-    const off = p - 0.5;
-    const danger = Math.abs(off) > 0.34;
-    const pressLow = off > 0.06;   // drifting to the +1 end -> press ◀ / ▼
-    const pressHigh = off < -0.06; // drifting to the 0 end  -> press ▶ / ▲
-
-    if (this.balanceMode === 'manual' || this.balanceMode === 'noseManual') {
-      // Vertical track: 1 = tail down (pip at the top), 0 = nose down (pip at the bottom).
-      this.balanceVArrow.style.bottom = `${p * 100}%`;
-      this.balanceV.classList.toggle('danger', danger);
-      this.balanceVDown.classList.toggle('press', pressLow);
-      this.balanceVUp.classList.toggle('press', pressHigh);
-    } else {
-      this.balanceHArrow.style.left = `${p * 100}%`;
-      this.balanceH.classList.toggle('danger', danger);
-      this.balanceHLeft.classList.toggle('press', pressLow);
-      this.balanceHRight.classList.toggle('press', pressHigh);
-    }
-  }
+  /** 0 = left / nose-down edge, 0.5 = centre, 1 = right / tail-down edge. */
+  setBalance(position: number): void { this.arcs.set(position, this.upright); }
 
   // -------------------------------------------------------------------------
   // Minimap
@@ -2113,15 +1428,7 @@ export class HUD {
     this.setSpeed(0);
     this.setSpecial(0);
 
-    this.closeCombo();
-    this.comboTimerFill.style.width = '100%';
-    this.comboUrgent = true;
-    this.setTimerUrgent(false);
-    this.comboScoreText = '';
-    this.comboMultText = '';
-    this.comboRiskText = '';
-    this.comboClockText = '';
-    this.comboRisk.classList.remove('show');
+    this.line.reset();
     this.comboOpenNow = false;
 
     this.speed = 0;
@@ -2129,22 +1436,14 @@ export class HUD {
     this.appliedCalm = -1;
     this.skipNextDelta = false;
     this.spinWanted = false;
-    this.trickUntil = 0;
     this.bannerUntil = 0;
-    this.lastTrickAt = -1e9;
     this.stageOwner = 'none';
-    this.trickPopup.classList.remove('show', 'terse');
     this.goalPopup.classList.remove('show');
     this.spinCounterElement.classList.remove('active');
 
     this.balanceVisible = false;
     this.balanceMode = 'none';
-    this.balanceH.classList.remove('active', 'danger');
-    this.balanceV.classList.remove('active', 'danger');
-    this.balanceHLeft.classList.remove('press');
-    this.balanceHRight.classList.remove('press');
-    this.balanceVUp.classList.remove('press');
-    this.balanceVDown.classList.remove('press');
+    this.arcs.show(null);
 
     this.spinCounterElement.classList.remove('active');
     this.spinCounterElement.textContent = '';
@@ -2196,7 +1495,7 @@ export class HUD {
    * Called on first input to remember the player knows the controls
    */
   private grindPrompt?: HTMLElement;
-  private grindPromptMode: 'none' | 'ollie' | 'grind' | 'wall' = 'none';
+  private grindPromptMode: 'none' | 'ollie' | 'grind' | 'wall' | 'out' = 'none';
   private grindPromptGlyph = 'E';
   /**
    * Contextual "how do I grind" coaching, shown near a rail until the player has landed a
@@ -2217,7 +1516,7 @@ export class HUD {
     `;
   }
 
-  setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall', glyph = 'E'): void {
+  setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall' | 'out', glyph = 'E'): void {
     if (mode === this.grindPromptMode && glyph === this.grindPromptGlyph) return;
     this.grindPromptMode = mode;
     this.grindPromptGlyph = glyph;
@@ -2238,6 +1537,7 @@ export class HUD {
     if (mode === 'ollie') this.grindPrompt.innerHTML = `Press ${key(glyph)} to hop on the rail`;
     else if (mode === 'grind') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to GRIND`;
     else if (mode === 'wall') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to WALLRIDE`;
+    else if (mode === 'out') this.grindPrompt.innerHTML = `Press ${key(glyph)} to ride out over the edge`;
     this.grindPrompt.style.opacity = mode === 'none' ? '0' : '1';
   }
 
@@ -2297,31 +1597,4 @@ export function minimapFootprints(objects: THREE.Object3D[]): MinimapFootprint[]
     });
   }
   return out;
-}
-
-/** How loud the combo panel should be, from the size of the open position. */
-function tensionTier(unrealised: number): number {
-  let t = 0;
-  for (let i = 0; i < COMBO_TENSION_STEPS.length; i++) {
-    if (unrealised >= COMBO_TENSION_STEPS[i]) t = i + 1;
-  }
-  return t;
-}
-
-function makeBarIcon(kind: 'speed' | 'boost', glyph: string): HTMLElement {
-  const el = document.createElement('div');
-  el.className = `hud-bar-icon ${kind}`;
-  el.textContent = glyph;
-  return el;
-}
-
-/** ScoreSystem's TrickKind -> the registry's TrickType, for popup colouring. */
-function trickTypeFor(kind: string): TrickType {
-  switch (kind) {
-    case 'grab': return 'grab';
-    case 'grind': return 'grind';
-    case 'manual': return 'manual';
-    case 'special': return 'special';
-    default: return 'flip';
-  }
 }

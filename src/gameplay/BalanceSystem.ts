@@ -317,7 +317,7 @@ export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
     // A single rail ridden on its own is still free (median episode 0.50 s, and the first balance
     // of a line keeps its 0.35 s grace); a CHAIN of them is not, because the carry slot makes a
     // chain one balance problem rather than one per rail.
-    instability: 4.0,
+    instability: 8.4,     // was 4.0: THPS 1+2 tips an untouched grind in 1.6 s, ours took 2.6
     damping: 4.0,
     torque: 5.6,
     correctionRate: 1.1,

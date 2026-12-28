@@ -8,6 +8,8 @@ export interface GameplaySettings {
   camera: 'near' | 'medium' | 'far';
   /** Right stick up looks down. */
   invertLook: boolean;
+  /** Keep pushing without holding forward, as THPS does. Off by default: letting go of W coasts to a stop. */
+  autoPush: boolean;
   /** Assists. Any one of these being on keeps the score off the record board. */
   perfectBalance: boolean;
   noBails: boolean;
@@ -15,7 +17,7 @@ export interface GameplaySettings {
 }
 
 export const DEFAULT_GAMEPLAY: GameplaySettings = {
-  keys: 'letters', camera: 'medium', invertLook: false, perfectBalance: false, noBails: false, alwaysSpecial: false,
+  keys: 'letters', camera: 'medium', invertLook: false, autoPush: false, perfectBalance: false, noBails: false, alwaysSpecial: false,
 };
 
 export const CAMERA_ZOOM: Record<GameplaySettings['camera'], number> = { near: 0.82, medium: 1, far: 1.28 };
@@ -28,6 +30,7 @@ const ON_OFF: [boolean, string][] = [[true, 'On'], [false, 'Off']];
 export const CONTROL_ROWS: Row[] = [
   { key: 'keys', label: 'Trick keys', note: 'Letters: Q flip, R grab, E grind, Z and C spin. Arrows: left flip, right grab, up grind, Q and E spin.', choices: [['letters', 'Letters'], ['arrows', 'Arrows']] },
   { key: 'camera', label: 'Camera distance', choices: [['near', 'Near'], ['medium', 'Medium'], ['far', 'Far']] },
+  { key: 'autoPush', label: 'Keep pushing', note: 'On: he pushes by himself, as in THPS. Off: let go of W and he rolls to a stop.', choices: ON_OFF },
   { key: 'invertLook', label: 'Invert camera up and down', choices: ON_OFF },
 ];
 export const ASSIST_ROWS: Row[] = [

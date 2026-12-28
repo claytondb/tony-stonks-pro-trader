@@ -58,8 +58,8 @@ const ROW_Z = [[-15.2, -8.3], [1.3, 9.2]] as const;   // row runs (south block, 
 
 /** Named gaps for GoalSystem. */
 export const SERVER_GAPS = [
-  { id: 'duct_air_n', name: 'Cooling Duct Air', bonus: 800, from: [-41.0, 0, 9.0] as [number, number, number], to: [-41.0, 0, 9.0] as [number, number, number], radius: 6.0 },
-  { id: 'duct_air_s', name: 'Cold Aisle Air', bonus: 800, from: [-41.0, 0, -15.0] as [number, number, number], to: [-41.0, 0, -15.0] as [number, number, number], radius: 6.0 },
+  { id: 'duct_air_n', name: 'Cooling Duct Air', bonus: 250, from: [-41.0, 0, 9.0] as [number, number, number], to: [-41.0, 0, 9.0] as [number, number, number], radius: 6.0 },
+  { id: 'duct_air_s', name: 'Cold Aisle Air', bonus: 250, from: [-41.0, 0, -15.0] as [number, number, number], to: [-41.0, 0, -15.0] as [number, number, number], radius: 6.0 },
 ];
 
 export function buildServerWing(): ServerWing {

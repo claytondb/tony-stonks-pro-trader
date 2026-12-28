@@ -12,6 +12,8 @@ import { PhysicsWorld, CHAIR_FOOT_OFFSET, CHAIR_RADIUS } from '../physics/Physic
 import { GrindSystem } from '../physics/GrindSystem';
 import { CameraController } from '../rendering/CameraController';
 import { assistsOn, CAMERA_ZOOM, DEFAULT_GAMEPLAY, type GameplaySettings } from '../ui/GameplaySettings';
+import { ChairStunts } from '../gameplay/ChairStunts';
+import { LandingMarker } from '../vfx/LandingMarker';
 import type { PlayerTrickState } from '../tricks/PlayerTrickState';
 import { TrickRegistry, TrickDefinition } from '../tricks/TrickRegistry';
 import { ScoreSystem, yawDeltaDegrees, type BailReason, type ScoreEvent, type TrickKind } from '../gameplay/ScoreSystem';
@@ -161,10 +163,6 @@ export class Game {
   private readonly TRICK_CONTACT_GRACE_MS = 300;
   /** A pop pressed this long before touchdown is remembered and fired on contact. */
   private readonly OLLIE_BUFFER_MS = 170;
-  /** Upward acceleration applied while the ollie button stays held after the pop. */
-  private readonly OLLIE_LIFT = 12;
-  /** How long that lift lasts — the cap beyond which holding buys nothing more. */
-  private readonly OLLIE_LIFT_SECONDS = 0.28;
   /**
    * The floor of vertical speed a pop guarantees ON TOP of whatever the chair already had.
    * `Math.max(v.y, impulse)` alone made a pop off a ramp lip, or inside the coyote window
@@ -181,7 +179,7 @@ export class Game {
   // --- hang time -------------------------------------------------------------------
   // Gravity is bled off around the apex so a pop lasts long enough to read a trick. This
   // was a hard band (|v.y| < 4.5 -> full assist) and the hard edge was a real defect: the
-  // hold-for-height lift and this assist are both +OLLIE_LIFT, so a lift frame that
+  // old hold-for-height lift and this assist were the same number, so a lift frame that
   // pushed v.y from just under 4.5 to exactly 4.5 bought the extra speed and lost the
   // assist in the same step, for a net gain of zero. Holding one frame longer measurably
   // did nothing at 5, 7, 10, 13 and 15 frames of hold. The assist is now a continuous
@@ -257,6 +255,8 @@ export class Game {
    * cannot pitch or roll itself, so BalanceSystem's visual lean is applied HERE.
    */
   private chairTilt!: THREE.Group;
+  private stunts: ChairStunts | null = null;
+  private landingMarker: LandingMarker | null = null;
   private chairBody!: RAPIER.RigidBody;
   private useGLBModel = true; // Set to false to use primitive shapes
   private wheelMeshes: THREE.Object3D[] = []; // Chair wheel meshes for spin animation
@@ -286,11 +286,10 @@ export class Game {
   private specialMeter = 0;
   /** Live balance readout, 0..1 with 0.5 centred. Written by BalanceSystem, read by the HUD. */
   private balanceState: BalanceState | null = null;
-  private spinRotation = 0;
 
   // --- trick bookkeeping -----------------------------------------------------------------
   /** The air trick currently being played, for the animator and the held-grab bail check. */
-  private activeTrick: { id: string; kind: TrickKind; name: string; until: number } | null = null;
+  private activeTrick: { id: string; kind: TrickKind; name: string; until: number; doneAt: number } | null = null;   // until, doneAt: simTime
   /** Set while a grab is being HELD. Landing with it still held is a bail. */
   private heldGrabId: string | null = null;
   /** The named grind currently being scored, from TrickDetector.detectGrindType(). */
@@ -306,11 +305,14 @@ export class Game {
   /** simTime of the last pop applyMovement fired, for the re-pop lockout. */
   private lastOlliePopAt = -Infinity;
   /** Seconds of hold-to-go-higher lift still owed to the current pop. */
-  private ollieLiftLeft = 0;
   /** simTime of the step on which the grind path already spent this frame's pop. */
   private olliePopHandledAt = -Infinity;
   /** Seconds of grace after a bail during which the player cannot score. */
   private bailRecovery = 0;
+  /** When he last got up; security gives him a moment. */
+  private upSince = -Infinity;
+  /** THPS keeps you down for about two and a half seconds. Press ollie to get up sooner. */
+  private readonly BAIL_SECONDS = 2.0;
   /** Guards against a second bail landing in the same instant from a different source. */
   private lastBailTime = -Infinity;
   /** Seconds since the goal HUD was last rebuilt. */
@@ -399,6 +401,13 @@ export class Game {
   private vertAir = false;
   /** Left the wall on purpose this air: still turning round to face the room. */
   private breakingOut = false;
+  private breakOutYaw = 0;
+  /** Is there somewhere to stand beyond the lip we have just left? Answered once per air. */
+  private deckCache: { x: number; z: number; deck: boolean; y: number } | null = null;
+  /** The push out over a deck, held back until he has risen clear of its edge. */
+  private overEdge: { x: number; z: number; y: number } | null = null;
+  private breakOutTold = 0;
+  private outPrompt = false;
   private vertTurnDir = 0;
   // WALLRIDE state (see updateWallride).
   private wallriding = false;
@@ -433,12 +442,26 @@ export class Game {
   // ---- THPS ground feel -------------------------------------------------------------
   /** Monotonic simulated seconds. The only clock gameplay is allowed to read. */
   private simTime = 0;
-  /** Comfortable cruise the push alone will carry you to. */
-  private readonly CRUISE_SPEED = 13.5;
+  /**
+   * What the push alone carries you to. THPS 1+2, measured: 11.2 m/s for a middling skater, reached from
+   * a standstill in about a second and then held; pushing harder buys nothing. Ours settles at 12.
+   */
+  private readonly CRUISE_SPEED = 12.2;
+  /** A full special meter also makes you quicker, as there. */
+  private readonly SPECIAL_SPEED = 1.1;
+  /** How much of the cruise a full-lock carve costs (THPS: 11.2 down to 9). */
+  private readonly CARVE_COST = 0.22;
   /** Hard ceiling; only ramps, grind pops and downhills get you here. */
   private readonly MAX_SPEED = 20;
-  /** Push acceleration at a standstill, m/s^2. Eases off toward CRUISE_SPEED. */
-  private readonly PUSH_ACCEL = 16;
+  /** Push acceleration, m/s^2: full until two thirds of the cruise, then fading to nothing at it. */
+  private readonly PUSH_ACCEL = 17;
+  private readonly BRAKE_DECEL = 25;
+  /** Air rotation, rad/s: the shoulder buttons, and plain left / right (THPS: about 415 and 300 degrees a second). */
+  private readonly SPIN_FAST = 7.2;
+  private readonly SPIN_TURN = 5.2;
+  private spinVel = 0;
+  /** A landing further than this off your line, either way round, is a bail. Radians. */
+  private readonly LAND_TOLERANCE = 1.05;
   /**
    * Rolling resistance while coasting, m/s^2. Deliberately tiny — coasting is the game.
    * The constant term is what eventually brings a stationary-ish chair to rest; the
@@ -525,18 +548,19 @@ export class Game {
   private collisionSuspectFrames = 0;
   /** Sim time at which a landing banks its position, unless the player saves it first. */
   private pendingBankAt = 0;
+  private lastGap = { id: '', at: -Infinity };
   /**
-   * How long after touchdown a manual, revert or the next feature may still rescue the combo.
-   *
-   * This is NOT an independent number: it is the combo window itself. A fixed 0.4 s here was a
-   * second, shorter combo clock racing the real one, and it always won — harness instrumentation
-   * showed every combo in a 24 s run closing on an explicit land() 0.6-0.7 s after the rail ended,
-   * never on a lapsed combo clock, while the measured gap between features runs to 1.35 s. One
-   * clock, owned by ScoreSystem, tuned against measured feature spacing.
+   * How long after touchdown a line stays open for a manual or a revert. THPS banks almost at once (a revert 0.15 s
+   * after landing was too late), and that is the point of manuals: rolling on the floor does not link anything. This
+   * used to be a two-second window that linked everything by itself. A manual or revert pressed just BEFORE landing
+   * counts too (MANUAL_BUFFER).
    */
   private get LANDING_GRACE(): number {
     return this.score.comboWindowSeconds;
   }
+  private readonly MANUAL_BUFFER = 0.35;
+  private manualWanted: { nose: boolean; at: number } | null = null;
+  private revertWantedAt = -Infinity;
 
   // Debug: animation cycling
   private debugAnimIndex = 0;
@@ -794,9 +818,9 @@ export class Game {
         // Only discrete tricks feed the special meter; a grind cannot fill it by existing.
         if (event.trick.kind !== 'special') {
           const prev = this.specialMeter;
-          this.specialMeter = Math.min(1, this.specialMeter + event.points / 6000);
+          this.specialMeter = Math.min(1, this.specialMeter + event.points / 3000);
           this.hud?.setSpecial(this.specialMeter);
-          this.controls?.setSpecialReady(this.specialMeter >= 1);
+          this.controls?.setSpecialReady(this.playerState.hasSpecial || this.specialMeter >= 1);
           if (prev < 1 && this.specialMeter >= 1) proceduralSounds.playSpecialReady();
         }
         this.goals?.notifyTrickAt(event.trick.id, this.zoneIdAtPlayer());
@@ -842,6 +866,11 @@ export class Game {
   }
 
   private static readonly SPECIAL_COST = 1;
+  /** Lip tricks by direction, like every other table: the eight stalls of THPS under our own names. */
+  private static readonly LIP_NAMES: Record<string, string> = {
+    '0,0': 'Executive Stall', '-1,0': 'Left on Read', '1,0': 'Right of Refusal', '0,1': 'Glass Ceiling', '0,-1': 'Bottom Rung',
+    '-1,1': 'Corner Office View', '1,1': 'Stalled Talks', '-1,-1': 'Hiring Freeze', '1,-1': 'Out of Office',
+  };
 
   /** ScoreSystem's TrickKind for a registry entry. */
   private static kindOf(t: TrickDefinition): TrickKind {
@@ -881,12 +910,13 @@ export class Game {
     // Cold white snap on every trick that registers — distinct from bank (green, rising)
     // and bail (red, falling), so the outcome is legible without reading the HUD.
     if (this.chair) this.landingParticles?.trickPop(this.chair.position, Math.min(1, def.basePoints / 900));
-    this.activeTrick = { id: def.id, kind, name: def.displayName, until: performance.now() + duration };
+    this.activeTrick = { id: def.id, kind, name: def.displayName, until: this.simTime + duration / 1000, doneAt: this.simTime + (duration / 1000) * 0.78 };
     // MILLISECONDS. `duration` is already in ms (TrickRegistry's unit) and playTrick converts;
     // passing `duration / 1000` here converted twice, so a 400 ms trick ran for 0.4 ms — the
     // envelope finished inside the frame it started and released, which is why not one of the
     // per-trick pose signatures had ever been seen on screen.
     this.trickAnimator?.playTrick(def.id, kind, duration);
+    if (held) this.stunts?.setGrab(def.id); else this.stunts?.startFlip(def.id, (duration / 1000) * 0.78);
     this.heldGrabId = held ? def.id : null;
   }
 
@@ -900,6 +930,7 @@ export class Game {
     // Releasing the grab button ends a held grab cleanly (no bail).
     if (this.heldGrabId && !intent.grabHeld) {
       this.heldGrabId = null;
+      this.stunts?.setGrab(null);
       this.trickAnimator?.releaseTrick();
     }
 
@@ -914,7 +945,7 @@ export class Game {
     // The same button again while the trick is still turning makes it the bigger version.
     const button = intent.flipEdge ? 'flip' : intent.grabEdge ? 'grab' : null;
     if (!button) return;
-    const now = this.activeTrick, bigger = now && now.kind === button && performance.now() < now.until + 60 ? TrickRegistry.get(DOUBLES[now.id] ?? '') : undefined;
+    const now = this.activeTrick, bigger = now && now.kind === button && this.simTime < now.until + 0.06 ? TrickRegistry.get(DOUBLES[now.id] ?? '') : undefined;
     if (now && bigger && this.score.upgradeTrick(now.id, { id: bigger.id, name: bigger.displayName, basePoints: bigger.basePoints, kind: button })) {
       this.startTrick(bigger, button === 'grab');
       return;
@@ -926,7 +957,7 @@ export class Game {
   /** Fire a special if the meter is full. The meter goes either way of landing it. */
   private spendSpecial(id: string): boolean {
     const def = TrickRegistry.get(id);
-    if (!def || this.specialMeter < Game.SPECIAL_COST || !this.performTrick(def, false)) return false;
+    if (!def || !this.playerState.hasSpecial || !this.performTrick(def, false)) return false;
     this.specialMeter = 0;
     this.hud?.setSpecial(0);
     this.controls.setSpecialReady(false);
@@ -987,7 +1018,8 @@ export class Game {
     this.heldGrabId = null;
     this.activeTrick = null;
     this.trickAnimator?.releaseTrick();
-    this.bailRecovery = 0.9;
+    this.bailRecovery = this.BAIL_SECONDS;
+    this.stunts?.startBail(Math.sin(this.simTime * 7.3));
     if (this.wallriding) { this.wallriding = false; this.wallRollTarget = 0; proceduralSounds.stopGrindLoop(); }
     this.lipping = false;
 
@@ -1306,6 +1338,7 @@ export class Game {
       this.playerState.isAirborne = false;
       this.score.resetCombo();
       this.balance.reset();
+    this.stunts?.reset();
       this.balanceState = null;
       this.activeTrick = null;
       this.heldGrabId = null;
@@ -1455,10 +1488,10 @@ export class Game {
       const parts = buildOfficeChair({ tier: 1, seed: 4 });
       // Rapier chair capsule (halfHeight 0.3 + radius 0.4) centres the body 0.7
       // above the contact patch, so drop the chair root by that much.
-      parts.root.position.y = -0.70;
       this.chairParts = parts;
       this.wheelMeshes = parts.casters;
-      this.chairTilt.add(parts.root);
+      this.stunts = new ChairStunts(parts.root, (on) => { this.chairTilt.visible = on; });
+      this.chairTilt.add(this.stunts.pivot);
       // Sparks come off the real caster contact patches, not off a single point.
       this.grindParticles?.setChairSource(parts.root, parts.wheelContactPoints);
       console.log(`Procedural chair built (${parts.root.userData.triangles} tris, ${parts.casters.length} casters)`);
@@ -2297,7 +2330,6 @@ export class Game {
     
     // Reset player state
     this.specialMeter = 0;
-    this.spinRotation = 0;
     this.activeTrick = null;
     this.heldGrabId = null;
     this.grindTrick = null;
@@ -2331,6 +2363,8 @@ export class Game {
     this.score.startRun();
     this.score.setBalance(storyProgress.getStonks(), 'Level load');
     this.balance.reset();
+    this.stunts?.reset();
+    this.overEdge = null;
     this.balanceState = null;
     if (this.chairTilt) this.chairTilt.rotation.set(0, 0, 0);
 
@@ -4081,7 +4115,13 @@ export class Game {
       this.hud?.hideControlsHint();
     }
 
-    if (this.bailRecovery > 0) this.bailRecovery = Math.max(0, this.bailRecovery - dt);
+    if (this.gameplay.autoPush && !intent.brake && this.playerState.isGrounded) intent.push = true;
+    if (this.bailRecovery > 0) {
+      this.bailRecovery = intent.olliePressed && this.bailRecovery < this.BAIL_SECONDS - 0.8 ? 0 : Math.max(0, this.bailRecovery - dt);
+      // Down is down: he slides to a stop, and nothing but getting up does anything.
+      intent.push = false; intent.turn = 0; intent.spin = 0; intent.brake = true; intent.olliePopped = false;
+      if (this.bailRecovery <= 0) { this.stunts?.getUp(); this.upSince = this.simTime; }
+    }
 
     // Moving platforms step BEFORE the player's ground test, so a rider on the lift is
     // resolved against where the platform is this frame, not where it was last frame.
@@ -4097,7 +4137,7 @@ export class Game {
     this.updateTricks();
 
     // Expire a finished one-shot trick so the animator returns to the ride pose.
-    if (this.activeTrick && !this.heldGrabId && performance.now() > this.activeTrick.until) {
+    if (this.activeTrick && !this.heldGrabId && this.simTime > this.activeTrick.until) {
       this.activeTrick = null;
       this.trickAnimator?.releaseTrick();
     }
@@ -4118,7 +4158,7 @@ export class Game {
       if (!this.score.isOpen) {
         this.pendingBankAt = 0;
       } else if (this.balance.isManualing || this.balance.revertTimeRemaining > 0
-                 || this.grindSystem.isGrinding() || this.playerState.isAirborne) {
+                 || this.grindSystem.isGrinding() || this.lipping || this.playerState.isAirborne) {
         this.pendingBankAt = 0;
       } else if (this.simTime >= this.pendingBankAt) {
         this.pendingBankAt = 0;
@@ -4144,10 +4184,6 @@ export class Game {
     const rot = this.physics.getRotation(this.chairBody);
     this.chair.position.copy(pos);
     this.chair.quaternion.copy(rot);
-
-    if (this.playerState.isAirborne && this.spinRotation !== 0) {
-      this.chair.rotateY(this.spinRotation * dt);
-    }
 
     // The rigid body is Y-locked, so BalanceSystem's pitch/roll go on the visual group.
     const bal = this.balanceState;
@@ -4184,8 +4220,10 @@ export class Game {
       this.ridePitch += (target - this.ridePitch) * (1 - Math.exp(-11 * dt));
 
       this.wallRoll += (this.wallRollTarget - this.wallRoll) * (1 - Math.exp(-14 * dt));
-      this.chairTilt.rotation.x = pitchRad + this.ridePitch;
-      this.chairTilt.rotation.z = rollRad + this.wallRoll;
+      const tilt = this.stunts?.tilt;
+      this.chairTilt.rotation.x = pitchRad + this.ridePitch + (tilt?.x ?? 0);
+      this.chairTilt.rotation.y = tilt?.y ?? 0;
+      this.chairTilt.rotation.z = rollRad + this.wallRoll + (tilt?.z ?? 0);
     }
 
     // ---- 9. SCORE TICK ----------------------------------------------------------------
@@ -4193,7 +4231,8 @@ export class Game {
     // Air rotation feeds the spin scorer, which turns it into 180/360/540 entries itself.
     if (this.playerState.isAirborne) {
       const yawNow = yawOf(this.chair.quaternion);
-      this.score.addSpin(yawDeltaDegrees(this.lastYaw, yawNow));
+      // Only the turning he asked for: the half turn off a quarter pipe is the ramp's, and THPS does not pay for it.
+      if (Math.abs(this.spinVel) > 0.05) this.score.addSpin(yawDeltaDegrees(this.lastYaw, yawNow));
       this.lastYaw = yawNow;
     } else {
       this.lastYaw = yawOf(this.chair.quaternion);
@@ -4257,11 +4296,17 @@ export class Game {
     }
 
     this.speedLines.update(dt, currentSpeed, this.playerState.isGrounded);
-    this.hud?.setSpeed(currentSpeed);
+    // The reference panels come back when he is standing about, not when a jump or a fall happens to be slow.
+    const committed = this.playerState.isAirborne || this.lipping || this.wallriding || this.bailRecovery > 0 || this.simTime - this.upSince < 2;
+    this.hud?.setSpeed(committed ? 20 : currentSpeed);
     this.hud?.setMinimapPlayer(this.chair.position.x, this.chair.position.z, yawOf(this.chair.quaternion));
     this.cameraController.updateFOVFromSpeed(currentSpeed, 18);
     this.cameraController.setTrickZoom(this.playerState.isAirborne, this.playerState.airTime);
     this.cameraController.setManualing(this.playerState.isManualing);
+    this.updateLandingMarker(dt);
+    // Taught where it is needed: over a lip with a deck behind it, until he has done it three times.
+    if (this.breakOutTold < 3 && this.vertAir && this.playerState.isAirborne && !this.lipping && this.deckBehind()) { this.hud?.setGrindPrompt('out', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('breakOut') : this.gameplay.keys === 'arrows' ? 'Shift' : 'X'); this.outPrompt = true; }
+    else if (this.outPrompt) { this.outPrompt = false; this.hud?.setGrindPrompt('none'); }
     this.cameraController.setVertAir(this.vertAir && this.playerState.isAirborne && !this.lipping, this.vertCoping, this.vertNormal);
     this.cameraController.setWallride(this.wallriding, this.wallN);
     this.cameraController.setLip(this.lipping, this.lipPos, this.vertNormal);
@@ -4300,7 +4345,7 @@ export class Game {
     if (this.police) {
       // Noise: how loud the player is. A grinding office chair is a siren.
       const noise = Math.min(1, currentSpeed / 14 + (this.playerState.isGrinding ? 0.45 : 0));
-      const catchable = this.playerState.isGrounded && !this.playerState.isGrinding
+      const catchable = this.bailRecovery <= 0 && this.simTime - this.upSince > 1.2 && this.playerState.isGrounded && !this.playerState.isGrinding
         && !this.wallriding && !this.lipping && this.bailRecovery <= 0;
       this.police.update(dt, this.chair.position, currentVel, noise, catchable);
       this.hud?.setHeat(this.police.heatLevel);
@@ -4414,7 +4459,7 @@ export class Game {
       const key = Game.dirKey(intent.trickDir), side = Math.abs(Math.sin(THREE.MathUtils.degToRad(approach)));
       // No direction: straight on is a straight grind, side-on a slide across it.
       const picked = key === '0,0' && side > 0.8 ? 'boardslide' : GRINDS[key] ?? GRINDS['0,0'];
-      const special = intent.special && this.specialMeter >= Game.SPECIAL_COST ? TrickRegistry.get(intent.special) : undefined;
+      const special = intent.special && this.playerState.hasSpecial ? TrickRegistry.get(intent.special) : undefined;
       const def = (special?.id === 'insider_trade' ? special : TrickRegistry.get(picked)) ?? null;
       if (special && def === special) { this.specialMeter = 0; this.hud?.setSpecial(0); this.controls.setSpecialReady(false); this.playerState.hasSpecial = false; proceduralSounds.playSpecialReady(); }
 
@@ -4453,7 +4498,6 @@ export class Game {
         // This step's pop is spent — applyMovement must not fire it again or buffer it —
         // but holding the button still buys height off a rail, same as off the floor.
         this.olliePopHandledAt = this.simTime;
-        this.ollieLiftLeft = this.OLLIE_LIFT_SECONDS;
       }
       return;
     }
@@ -4562,12 +4606,11 @@ export class Game {
       proceduralSounds.stopGrindLoop();
     };
     if (this.bailRecovery > 0) { end(0, 0, 0); return; }
-    if (intent.olliePopped) {
+    if (intent.olliePressed || intent.olliePopped) {
       // WALLIE: off the wall, up and away.
       const s = this.wallSpeed, n = this.wallN, t = this.wallT;
       end(t.x * s + n.x * 3.5, 8.5 * this.jumpMultiplier, t.z * s + n.z * 3.5);
       this.olliePopHandledAt = this.simTime;
-      this.ollieLiftLeft = this.OLLIE_LIFT_SECONDS;
       this.score.addTrick({ id: 'wallie', name: 'Wallie', basePoints: 250, kind: 'flip' });
       proceduralSounds.playOllie(1);
       return;
@@ -4621,8 +4664,9 @@ export class Game {
 
   /**
    * LIP TRICK — go straight up a quarter pipe, press E at the lip, and the chair stalls on the
-   * coping (Axle Stall) for as long as you hold it (up to 2.5 s). Let go of E, or press Space,
-   * and it drops back in facing down the ramp. Scored by the hold. Only for a STRAIGHT vert
+   * coping for as long as you hold it AND keep it balanced with A / D: about 1.25 s if you do
+   * nothing, as in THPS. Let go of E, or press Space, and it drops back in facing down the ramp.
+   * 250 points and 600 a second. The direction picks which stall. Only for a STRAIGHT vert
    * air: with speed along the wall, E catches the coping as a grind instead (updateGrind runs
    * first and wins).
    */
@@ -4644,15 +4688,18 @@ export class Game {
       this.physics.setRotationY(this.chairBody, face);
       this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
       this.turnRate = 0; this.turnCommand = 0;
-      this.score.addTrick({ id: 'axle_stall', name: 'Axle Stall', basePoints: 350, kind: 'grind' });
+      this.score.startGrind(Game.LIP_NAMES[Game.dirKey(intent.trickDir)] ?? 'Executive Stall', 250, 600);
+      this.balance.startLip();
       this.goals?.notifyTrickAt('axle_stall', this.zoneIdAtPlayer());
       this.trickAnimator?.playTrick('50_50', 'grind', 0);
       proceduralSounds.playGrindStart();
       return;
     }
     this.lipTime += dt;
-    const release = !intent.grindHeld || intent.olliePopped || this.lipTime > 2.5 || this.bailRecovery > 0;
+    const release = !intent.grindHeld || intent.olliePopped || this.bailRecovery > 0;
     if (!release) {
+      this.score.updateGrind(dt, this.balance.balance01);
+      proceduralSounds.updateBalanceWarning(this.balance.balance01);
       this.physics.setPosition(this.chairBody, this.lipPos);
       this.physics.setVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
       return;
@@ -4666,9 +4713,9 @@ export class Game {
     this.physics.setRotationY(this.chairBody, face);
     this.physics.setPosition(this.chairBody, new THREE.Vector3(this.lipPos.x + n.x * 0.35, this.lipPos.y, this.lipPos.z + n.z * 0.35));
     this.physics.setVelocity(this.chairBody, new THREE.Vector3(n.x * 2.0, -2.5, n.z * 2.0));
-    if (this.lipTime >= 0.4 && this.bailRecovery <= 0) {
-      this.score.addTrick({ id: 'lip_hold', name: `Held ${this.lipTime.toFixed(1)}s`, basePoints: Math.round(250 * this.lipTime), kind: 'grind' });
-    }
+    this.score.endGrind();
+    if (this.balance.state.mode === 'lip') this.balance.end();
+    proceduralSounds.stopBalanceWarning();
   }
 
   /**
@@ -4677,7 +4724,7 @@ export class Game {
    * against a wall becomes a trick that keeps the line going.
    */
   private tryWallplant(intent: ControlIntent): boolean {
-    if (!intent.olliePopped || !this.playerState.isAirborne || this.vertAir) return false;
+    if (!(intent.olliePressed || intent.olliePopped) || !this.playerState.isAirborne || this.vertAir) return false;
     if (this.grindSystem.isGrinding() || this.bailRecovery > 0 || this.wallCooldown > 0) return false;
     const pos = this.physics.getPosition(this.chairBody);
     const vel = this.physics.getVelocity(this.chairBody);
@@ -4701,12 +4748,32 @@ export class Game {
     this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
     this.turnRate = 0; this.turnCommand = 0;
     this.olliePopHandledAt = this.simTime;
-    this.ollieLiftLeft = this.OLLIE_LIFT_SECONDS;
     this.wallCooldown = 0.3;
     this.score.addTrick({ id: 'wallplant', name: 'Wallplant', basePoints: 300, kind: 'flip' });
     proceduralSounds.playOllie(1);
     if (this.chair) this.landingParticles?.trickPop(this.chair.position, 0.5);
     return true;
+  }
+
+  private deckBehind(): boolean {
+    const c = this.vertCoping, n = this.vertNormal;
+    if (this.deckCache && this.deckCache.x === c.x && this.deckCache.z === c.z) return this.deckCache.deck;
+    // Clear for 1.8 m past the lip at chest height, and floor within a step of it there.
+    const wall = this.physics.castRayNormal({ x: c.x, y: c.y + 0.9, z: c.z }, { x: -n.x, y: 0, z: -n.z }, 1.8, this.chairBody, true);
+    const floor = wall ? null : this.physics.raycastGround(new THREE.Vector3(c.x - n.x * 1.4, c.y + 0.9, c.z - n.z * 1.4), 2.6, this.chairBody);
+    this.deckCache = { x: c.x, z: c.z, deck: !wall && !!floor, y: floor ? floor.point.y : 0 };
+    return this.deckCache.deck;
+  }
+
+  /** Off a quarter pipe: a ring on the ramp where you will come down (THPS calls it the landing indicator). */
+  private updateLandingMarker(dt: number): void {
+    this.landingMarker ??= new LandingMarker(this.scene);
+    if (!(this.vertAir && this.playerState.isAirborne && !this.lipping && this.bailRecovery <= 0)) { this.landingMarker.update(dt, null, null); return; }
+    const p = this.physics.getPosition(this.chairBody), v = this.physics.getVelocity(this.chairBody), n = this.vertNormal, G = 24;
+    const drop = Math.max(0, p.y - this.vertCoping.y), t = (v.y + Math.sqrt(Math.max(0, v.y * v.y + 2 * G * drop))) / G;
+    const at = new THREE.Vector3(p.x + v.x * t + n.x * 0.55, this.vertCoping.y + 0.4, p.z + v.z * t + n.z * 0.55);
+    const hit = this.physics.castRayNormal(at, { x: 0, y: -1, z: 0 }, 4, this.chairBody, true);
+    this.landingMarker.update(dt, hit ? at.setY(at.y - hit.toi) : null, hit ? new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z) : null);
   }
 
   /** Close a grind without bailing. The combo stays open. */
@@ -4736,9 +4803,12 @@ export class Game {
     const contactForTrick = this.playerState.isGrounded
       || (this.simTime - this.lastGroundedTime) * 1000 < this.TRICK_CONTACT_GRACE_MS;
 
-    if (intent.manualEdge !== 'none' && this.bailRecovery <= 0) {
-      const nose = intent.manualEdge === 'noseManual';
+    if (intent.manualEdge !== 'none') this.manualWanted = { nose: intent.manualEdge === 'noseManual', at: this.simTime };
+    if (this.manualWanted && this.simTime - this.manualWanted.at > this.MANUAL_BUFFER) this.manualWanted = null;
+    if (this.manualWanted && this.bailRecovery <= 0 && contactForTrick) {
+      const nose = this.manualWanted.nose;
       if (this.balance.tryStartManual(nose, contactForTrick, speed)) {
+        this.manualWanted = null;
         this.score.startManual(nose);
         this.playerState.isManualing = true;
         const def = TrickRegistry.get(nose ? 'nose_manual' : 'manual');
@@ -4756,8 +4826,10 @@ export class Game {
     }
 
     // --- revert ---
-    if (intent.revertEdge && this.bailRecovery <= 0) {
+    if (intent.revertEdge) this.revertWantedAt = this.simTime;
+    if (this.simTime - this.revertWantedAt < 0.2 && this.playerState.isGrounded && this.bailRecovery <= 0) {
       if (this.balance.tryRevert(this.landedFromTransition)) {
+        this.revertWantedAt = -Infinity;
         this.score.revert();
         const def = TrickRegistry.get('manual');
         if (def) this.trickAnimator?.playTrick('revert', 'manual', 350);   // ms, not seconds
@@ -4792,6 +4864,7 @@ export class Game {
 
     if (this.trickAnimator) {
       const bal = this.balanceState;
+      this.stunts?.before();
       this.trickAnimator.update(dt, {
         grounded: this.playerState.isGrounded,
         airTime: this.playerState.airTime / 1000,
@@ -4807,6 +4880,7 @@ export class Game {
         bailing: this.bailRecovery > 0,
         pushing: intent.push && this.playerState.isGrounded,
       });
+      this.stunts?.after(dt, this.playerModel.getModel(), this.trickAnimator.riderHipHeight);
       return;
     }
 
@@ -5398,7 +5472,8 @@ export class Game {
           [this.takeoffPos.x, this.takeoffPos.y, this.takeoffPos.z],
           [pos.x, pos.y, pos.z],
         );
-        if (gap) {
+        if (gap && !(this.lastGap.id === gap.id && this.simTime - this.lastGap.at < 1.5)) {   // a bounce on the ramp is not a second air
+          this.lastGap = { id: gap.id, at: this.simTime };
           this.goals.notifyGap(gap.id, gap.bonus);
           this.saveGoals();
           this.score.addTrick({ id: `gap_${gap.id}`, name: gap.name, basePoints: gap.bonus, kind: 'gap' });
@@ -5409,8 +5484,12 @@ export class Game {
       // is measured from here even when the landing turns out to be a bail.
       this.balance.notifyLanded(this.landedFromTransition, Math.hypot(vel.x, vel.z));
 
-      // A grab still held at touchdown is a bail. That is the whole point of holding it.
-      if (this.heldGrabId) {
+      // A grab still held at touchdown is a bail. That is the whole point of holding it. So is a flip that has not come
+      // round yet, and a spin that leaves you across your own line: all three are how THPS makes height worth having.
+      const line = Math.hypot(vel.x, vel.z) > 2.5 ? Math.abs(wrapPi(Math.atan2(vel.x, vel.z) - yawOf(this.chair.quaternion))) : 0;
+      const across = this.cumulativeSpinDegrees > 50 && line > this.LAND_TOLERANCE && line < Math.PI - this.LAND_TOLERANCE;
+      const unfinished = this.activeTrick !== null && this.activeTrick.kind === 'flip' && this.simTime < this.activeTrick.doneAt;
+      if (this.heldGrabId || across || unfinished) {
         this.bail('landing');
       } else if (this.score.isOpen) {
         // Landing badly out of level (steep surface, huge sideways velocity) also bails.
@@ -5430,7 +5509,6 @@ export class Game {
       }
       this.postFX?.pulse(Math.min(1, 0.25 + landingIntensity * 0.75));
 
-      this.spinRotation = 0;
       this.cumulativeSpinDegrees = 0;
       this.activeTrick = null;
       this.trickAnimator?.releaseTrick();
@@ -5442,8 +5520,11 @@ export class Game {
     // The meter used to drain the instant it filled, which meant `specialMeter >= 1` was true
     // for exactly one frame and the four special tricks were unreachable in practice. It now
     // holds once full and is spent — either by firing a special, or by bailing.
+    // It leaks away while you are not in a line: about a percent a second, as in THPS.
+    if (this.specialMeter > 0 && !this.score.isOpen) { this.specialMeter = Math.max(0, this.specialMeter - 0.01 * dt); this.hud?.setSpecial(this.specialMeter); }
     if (this.gameplay.alwaysSpecial && this.specialMeter < Game.SPECIAL_COST) { this.specialMeter = Game.SPECIAL_COST; this.hud?.setSpecial(1); }
-    this.playerState.hasSpecial = this.specialMeter >= Game.SPECIAL_COST;
+    // Filled once, it stays lit until it has leaked down to half, is spent, or you bail.
+    this.playerState.hasSpecial = this.specialMeter >= (this.playerState.hasSpecial ? 0.5 : Game.SPECIAL_COST);
     this.controls?.setSpecialReady(this.playerState.hasSpecial);
 
     // The angle of the surface we were ON this frame, for the next one. Both the extended
@@ -5731,9 +5812,8 @@ export class Game {
     }
 
     // THPS-style physics - snappy and responsive. Upgrade multipliers from story mode.
-    const jumpImpulse = 14.5 * this.jumpMultiplier;
-    const spinTorque = 6 * this.spinMultiplier;
-    const cruiseSpeed = this.CRUISE_SPEED * this.speedMultiplier;
+    const jumpImpulse = 11.3 * this.jumpMultiplier;
+    const cruiseSpeed = this.CRUISE_SPEED * this.speedMultiplier * (this.playerState.hasSpecial ? this.SPECIAL_SPEED : 1);
     const maxSpeed = this.MAX_SPEED * this.speedMultiplier;
 
     // +Z is forward (away from camera), matching CameraController expectations
@@ -5977,6 +6057,8 @@ export class Game {
         speed = this.carriedSpeed * (contact ? 0.85 - 0.35 * bend : 0.93);
       }
       const speedAfterRestore = speed;
+      /** What this line can carry: the cruise, less for a held bend. */
+      const carve = cruiseSpeed * (1 - this.CARVE_COST * Math.min(1, Math.abs(intent.turn)));
 
       if (intent.push && reversing) {
         // Pushing while the chair is still travelling backwards out of a hit. Feeding the
@@ -5985,19 +6067,9 @@ export class Game {
         speed -= 10 * dt;
         if (speed < 0) speed = 0;
       } else if (intent.push) {
-        // Ease-off accel: full kick from a standstill, almost nothing left once you are
-        // cruising. The residual term used to be a flat 25% of PUSH_ACCEL — 4 m/s^2 that
-        // never faded, so simply holding forward on any clear straight dragged the player
-        // to MAX_SPEED and pinned them there. That made top speed uncontrollable and, worse,
-        // meant every coast started from a wall-scraping 18-20 m/s that no line ever
-        // actually earned. It now fades to zero as MAX_SPEED approaches, so the push alone
-        // settles a little above CRUISE_SPEED and the ceiling stays reserved for what is
-        // supposed to earn it: ramps, downhills and grind pops.
-        const headroom = Math.max(0, 1 - speed / Math.max(1, cruiseSpeed));
-        const overCruise = Math.max(0, Math.min(1,
-          (maxSpeed - speed) / Math.max(1, maxSpeed - cruiseSpeed)));
-        speed += this.PUSH_ACCEL * (0.12 * overCruise + 0.88 * headroom)
-          * this.speedMultiplier * dt;
+        // Full kick until you are two thirds of the way there, then easing off to nothing at the cruise. Anything
+        // faster than that has to be earned: ramps, downhills, a full special meter.
+        speed += this.PUSH_ACCEL * Math.max(0, Math.min(1, (1 - speed / Math.max(1, carve)) * 3)) * this.speedMultiplier * dt;
 
         const now = performance.now();
         if (now - this.lastPushSoundTime > 400) {
@@ -6005,7 +6077,7 @@ export class Game {
           this.lastPushSoundTime = now;
         }
       } else if (intent.brake) {
-        speed -= 14 * dt;
+        speed -= (this.bailRecovery > 0 ? 15 : this.BRAKE_DECEL) * dt;
         if (speed < 0) speed = 0;
       } else {
         // Coast. Tiny constant term so you eventually stop, tiny linear term so the top
@@ -6013,6 +6085,9 @@ export class Game {
         speed -= (this.ROLL_DRAG + this.ROLL_DRAG_K * speed) * dt;
         if (speed < 0) speed = 0;
       }
+
+      // A held carve costs speed, down to a floor: long bends are slower than straights.
+      if (Math.abs(intent.turn) > 0.3 && !onTransition && speed > carve) speed -= (speed - carve) * Math.min(1, 3.5 * dt);
 
       // Backwards travel scrubs. Whatever the input, a chair being dragged backwards on its
       // casters sheds that speed fast — so a hit that spins the line round costs the player
@@ -6222,8 +6297,9 @@ export class Game {
     // the hard guarantee that the original bug cannot come back through any input path
     // (including an analog stick slammed over): the commanded rate can never move more than
     // that in one frame, whatever the lead term asks for.
-    const turnSpeed = 3.0;      // rad/s, grounded (was 2.56: tightened, owner found it floaty)
-    const airTurnSpeed = 2.5;   // rad/s, airborne
+    // 5 m radius at the speed a carve settles to, as in THPS (104 deg/s at 9 m/s). In the air the wheels steer
+    // nothing: see SPIN.
+    const turnSpeed = 1.95;     // rad/s
     const TURN_CHASE = 30;      // 1/s, exponential approach while turning in
     const TURN_SETTLE = 20;     // 1/s, exponential return to straight on release
     const TURN_LEAD = 2.0;      // gap feed-forward: the bite
@@ -6231,7 +6307,7 @@ export class Game {
     const TURN_PEAK = 1.15;     // ceiling on the commanded rate, as a multiple of the max
     const TURN_MAX_STEP = 1.1;  // rad/s, most the command may move in one frame
 
-    const maxRate = this.playerState.isGrounded ? turnSpeed : airTurnSpeed;
+    const maxRate = this.playerState.isGrounded ? turnSpeed : 0;
     const targetRate = -intent.turn * maxRate;
 
     const holdingTurn = Math.abs(targetRate) >= Math.abs(this.turnRate);
@@ -6270,13 +6346,21 @@ export class Game {
     // VERT TRANSFER: in a vert air, A/D drift you along the wall (screen left/right from the
     // camera that is now looking back from over the coping), so you can come down in the
     // NEXT ramp. The rider still spins with the input; only the line is moved.
-    // BREAK OUT: leave the wall. The rider turns to the room and comes down out on the floor, past the
-    // foot of the ramp, instead of back into the transition: the way a vert air joins a line somewhere else.
+    // BREAK OUT: leave the ramp. With a deck behind the coping he levels out and rides on over it, which is how you
+    // leave a bowl; with a building there he comes down out in the room, past the foot of the ramp.
     if (this.playerState.isAirborne && this.vertAir && intent.breakOutEdge && !this.lipping) {
-      const av = this.physics.getVelocity(this.chairBody), out = this.BREAK_OUT_SPEED, n = this.vertNormal;
-      const along = av.x * -n.z + av.z * n.x;
-      this.physics.setVelocity(this.chairBody, new THREE.Vector3(n.x * out - n.z * along, Math.max(av.y, 1.5), n.z * out + n.x * along));
-      this.carriedSpeed = Math.max(this.carriedSpeed, out);
+      const av = this.physics.getVelocity(this.chairBody), n = this.vertNormal, deck = this.deckBehind();
+      const out = deck ? -this.BREAK_OUT_SPEED * 0.75 : this.BREAK_OUT_SPEED;
+      const along = (av.x * -n.z + av.z * n.x) * (deck ? 0.6 : 1);
+      const vx = n.x * out - n.z * along, vz = n.z * out + n.x * along;
+      if (deck) {
+        const lip = this.deckCache!.y + 0.8, rise = Math.max(0, lip - this.physics.getPosition(this.chairBody).y);
+        this.overEdge = { x: vx, z: vz, y: lip };
+        this.physics.setVelocity(this.chairBody, new THREE.Vector3(-n.z * along, Math.max(Math.min(av.y, 5), 2 + Math.sqrt(2 * 34 * rise)), n.x * along));
+      } else this.physics.setVelocity(this.chairBody, new THREE.Vector3(vx, Math.max(av.y, 1.5), vz));
+      this.carriedSpeed = Math.max(this.carriedSpeed, Math.abs(out));
+      if (deck) this.breakOutTold++;
+      this.breakOutYaw = Math.atan2(n.x * out, n.z * out);
       this.vertAir = false; this.breakingOut = true; this.transitionLaunch = 0;
       proceduralSounds.playOllie();
     } else if (this.playerState.isAirborne && this.vertAir && Math.abs(intent.turn) > 0.05) {
@@ -6286,34 +6370,17 @@ export class Game {
       const want = intent.turn * this.TRANSFER_MAX;
       const dv = Math.max(-this.TRANSFER_ACCEL * dt, Math.min(this.TRANSFER_ACCEL * dt, want - cur));
       this.physics.setVelocity(this.chairBody, new THREE.Vector3(av.x + tx * dv, av.y, av.z + tz * dv));
-    } else if (this.playerState.isAirborne && Math.abs(intent.turn) > 0.05
-        && Math.abs(intent.spin) < 0.05 && Math.abs(newRate) > 1e-3) {
-      const th = 0.6 * newRate * dt;
-      const av = this.physics.getVelocity(this.chairBody);
-      const c = Math.cos(th), sn = Math.sin(th);
-      const nv = new THREE.Vector3(av.x * c + av.z * sn, av.y, -av.x * sn + av.z * c);
-      this.physics.setVelocity(this.chairBody, nv);
-      // Steering may never turn the rider's back to the line. Against a wall the line
-      // can't follow the nose (the wall owns it), and holding the turn used to wind the
-      // chair round past 90 degrees while it slid along the wall. Past 70 degrees of
-      // crab, further turning AWAY from the line is simply refused; turning back is free.
-      if (Math.hypot(nv.x, nv.z) > 1.0) {
-        const err = wrapPi(Math.atan2(nv.x, nv.z) - Math.atan2(fwdFlat.x, fwdFlat.z));
-        if (Math.abs(err) > 1.22 && Math.sign(newRate) === -Math.sign(err)) {
-          this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
-        }
-      }
     }
 
-    // OLLIE — fires on the PRESS, then keeps lifting for as long as the button is held.
-    //
-    // The old shape charged on the button and fired on release, which meant the height a
-    // player got was decided by one sampled frame: press a hair after leaving a ledge and
-    // the pop was silently swallowed, release a hair after the wheels lost contact and it
-    // was swallowed again. Same input, different hop — nothing a player can learn. Now the
-    // launch is a fixed floor applied on the press and every extra held FIXED STEP adds a
-    // fixed slice of lift, so height is a smooth, monotonic, exactly repeatable function
-    // of how long you held, capped at OLLIE_LIFT_SECONDS.
+    if (this.overEdge) {
+      const p = this.physics.getPosition(this.chairBody), v = this.physics.getVelocity(this.chairBody);
+      if (this.playerState.isGrounded) this.overEdge = null;
+      else if (p.y > this.overEdge.y || v.y < 0.5) { this.physics.setVelocity(this.chairBody, new THREE.Vector3(this.overEdge.x, v.y, this.overEdge.z)); this.overEdge = null; }
+    }
+
+    // OLLIE. Hold to crouch, let go to pop (THPSControls turns the release into `olliePopped`). A release a
+    // hair after the wheels leave an edge still counts (COYOTE_TIME_MS), and one a hair before they land is
+    // remembered (OLLIE_BUFFER_MS), so a pop is never silently swallowed.
     if (this.playerState.isGrounded) this.ollieCoyoteUsed = false;
 
     const airborneMs = (this.simTime - this.lastGroundedTime) * 1000;
@@ -6345,7 +6412,6 @@ export class Game {
       this.ollieBufferedAt = -Infinity;
       if (!this.playerState.isGrounded) this.ollieCoyoteUsed = true;
       this.lastOlliePopAt = this.simTime;
-      this.ollieLiftLeft = this.OLLIE_LIFT_SECONDS;
 
       // A manual you pop out of ends cleanly; the combo survives.
       if (this.balance.isManualing) this.balance.end();
@@ -6359,25 +6425,7 @@ export class Game {
       // the impulse (off a ramp lip, or inside the coyote window on the way up), which is
       // the same button producing two different outcomes.
       newVel.y = Math.max(v.y + this.OLLIE_MIN_GAIN, jumpImpulse * this.ollieCharge);
-      newVel.x += fwdFlat.x * 1.5;
-      newVel.z += fwdFlat.z * 1.5;
       this.physics.setVelocity(this.chairBody, newVel);
-    }
-
-    // HOLD FOR HEIGHT — the pop's extra air lives here rather than in a charge sampled at
-    // release. Ends the moment the button goes, the moment you stop rising, or when the
-    // cap runs out, so holding longer is never worse and never unbounded.
-    if (this.ollieLiftLeft > 0) {
-      const v = this.physics.getVelocity(this.chairBody);
-      if (!intent.ollieHeld || v.y <= 0) {
-        this.ollieLiftLeft = 0;
-      } else {
-        const slice = Math.min(dt, this.ollieLiftLeft);
-        this.ollieLiftLeft -= slice;
-        this.physics.setVelocity(
-          this.chairBody, new THREE.Vector3(v.x, v.y + this.OLLIE_LIFT * slice, v.z),
-        );
-      }
     }
 
     // HANG TIME — bleed a third of gravity off around the apex. Without it a 30 m/s^2
@@ -6423,12 +6471,18 @@ export class Game {
       }
     }
 
-    // SPIN — shoulder buttons, air only.
-    if (this.playerState.isAirborne && Math.abs(intent.spin) > 0.05) {
-      this.spinRotation = -intent.spin * spinTorque;
-      this.physics.applyTorque(this.chairBody, new THREE.Vector3(0, this.spinRotation, 0));
-    } else if (this.playerState.isAirborne) {
-      this.spinRotation = 0;
+    // SPIN. In the air the line is ballistic and the buttons turn the RIDER: shoulders fast, plain left / right a
+    // little slower. Off a quarter pipe left / right carries you along the wall to the next ramp instead (see
+    // VERT TRANSFER), so only the shoulders spin there. This used to be a torque that the body's own damping ate:
+    // Z and C turned the chair ten degrees a second.
+    {
+      const free = this.playerState.isAirborne && !this.grindSystem.isGrinding();
+      const want = !free ? 0 : Math.abs(intent.spin) > 0.05 ? -intent.spin * this.SPIN_FAST : this.vertAir ? 0 : -intent.turn * this.SPIN_TURN;
+      this.spinVel = free ? this.spinVel + (want * this.spinMultiplier - this.spinVel) * (1 - Math.exp(-(want ? 22 : 16) * dt)) : 0;
+      if (Math.abs(this.spinVel) > 0.05) {
+        this.physics.setRotationY(this.chairBody, Math.atan2(fwdFlat.x, fwdFlat.z) + this.spinVel * dt);
+        this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
+      }
     }
 
     // AIR ALIGN — the chair flies the way it is pointed.
@@ -6453,9 +6507,9 @@ export class Game {
     // well before the coping. A/D keep drifting the line (transfer) but no longer twist the
     // rider against it. Not scored: it is the game's turn, not the player's.
     if (this.playerState.isAirborne && (this.vertAir || this.breakingOut) && !this.grindSystem.isGrinding()
-        && Math.abs(intent.spin) < 0.05 && this.cumulativeSpinDegrees < 45) {
+        && Math.abs(this.spinVel) < 0.05 && this.cumulativeSpinDegrees < 45) {
       const face = Math.atan2(fwdFlat.x, fwdFlat.z);
-      const target = Math.atan2(this.vertNormal.x, this.vertNormal.z);
+      const target = this.breakingOut ? this.breakOutYaw : Math.atan2(this.vertNormal.x, this.vertNormal.z);
       let err = wrapPi(target - face);
       if (Math.abs(err) > 2.6) {
         // Near-exact 180: turn the way the line is drifting (screen-right = (-n.z, n.x)).
@@ -6477,8 +6531,7 @@ export class Game {
     }
 
     if (this.playerState.isAirborne && !this.grindSystem.isGrinding() && !this.vertAir && !this.breakingOut
-        && Math.abs(intent.turn) < 0.05 && Math.abs(intent.spin) < 0.05
-        && this.cumulativeSpinDegrees < 45) {
+        && Math.abs(this.spinVel) < 0.05 && this.cumulativeSpinDegrees < 45) {
       const av = this.physics.getVelocity(this.chairBody);
       const hs = Math.hypot(av.x, av.z);
       if (hs > 2.0) {

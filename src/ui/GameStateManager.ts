@@ -71,7 +71,8 @@ function getDefaultSettings(): GameSettings {
 }
 
 // High score storage key
-const HIGH_SCORES_KEY = 'tony-stonks-highscores';
+// '-2': points were rescaled to match THPS on 2026-12-27, so older scores do not compare. They are left where they were.
+const HIGH_SCORES_KEY = 'tony-stonks-highscores-2';
 
 export interface HighScoreEntry {
   score: number;

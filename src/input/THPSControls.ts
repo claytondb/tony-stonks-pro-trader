@@ -58,26 +58,13 @@ export interface ControlIntent {
   /** Steering, -1 = left … +1 = right. Analog on a stick, smoothed on keys. */
   turn: number;
 
-  /**
-   * Ollie charge, 0..1. `ollieMinCharge` on the frame the button goes down (which is
-   * also the frame it pops) and ramping to 1 over `ollieChargeMs` for as long as it is
-   * held. Multiply the launch impulse by the value on the `olliePopped` frame; use the
-   * later, larger values to drive the hold-to-go-higher lift and the crouch pose.
-   * 0 when the ollie button is not involved.
-   */
+  /** Ollie charge, 0..1: `ollieMinCharge` for a tap, 1 after `ollieChargeMs` of holding. 0 when the button is not involved. */
   ollieCharge: number;
-  /**
-   * Edge: true for exactly one update, on the frame the ollie button goes DOWN.
-   *
-   * The pop deliberately fires on the press, not on the release. Charging on release
-   * costs the player the entire hold in input latency and makes the height depend on
-   * one sampled frame — which is what produced both the swallowed jumps and the
-   * height scatter the feel harness measured. Height now comes from `ollieHeld`
-   * being sustained after the pop, so it is an integral over frames the player can
-   * see and feel rather than a sample they cannot.
-   */
+  /** Edge: true for exactly one update, on the frame the ollie button is LET GO. That is the pop. */
   olliePopped: boolean;
-  /** Ollie button level — true from the press frame until it is let go. Drives the lift. */
+  /** Edge: the frame it goes down. For jumping off things you are already touching: wallrides and wallplants. */
+  olliePressed: boolean;
+  /** Ollie button level: crouched and ready. */
   ollieHeld: boolean;
 
   /** Flip button level. */
@@ -233,13 +220,10 @@ export interface THPSControlsConfig {
 }
 
 export const DEFAULT_CONFIG: THPSControlsConfig = {
-  // `ollieMinCharge` is now the height a TAP is worth, delivered on the press frame, and
-  // `ollieChargeMs` is how long holding keeps adding to it. At 0.45 the shortest possible
-  // pop cleared 34 cm and was over in a third of a second — not enough air for a trick to
-  // read, so the tap ollie was a dead button. 0.7 makes the quick pop useful and leaves
-  // the held pop as the difference between clearing a rail and clearing a gap.
-  ollieChargeMs: 340,
-  ollieMinCharge: 0.7,
+  // MEASURED IN THPS 1+2: holding crouches, letting go pops, and the charge is full after about 0.3 s.
+  // It is worth little (0.50 s of air for a tap, 0.54 s for a full one); the point is the timing.
+  ollieChargeMs: 300,
+  ollieMinCharge: 0.86,
   manualWindowMs: 250,
   manualCooldownMs: 220,
   specialWindowMs: 420,
@@ -706,13 +690,13 @@ export class THPSControls {
       if (!ollie.pressed) this.ollieChargeMs += dt * 1000;
       ollieCharge = this.options.chargeOllie ? this.chargeCurve(this.ollieChargeMs) : 1;
     }
-    if (ollie.pressed) {
-      // Pop on the press. Both profiles do this now; `chargeOllie` decides only whether
-      // holding afterwards buys extra height.
+    if (ollie.released) {
+      // THE POP IS THE RELEASE, as in THPS: hold to crouch, let go at the lip.
       olliePopped = true;
+      ollieCharge = this.options.chargeOllie ? this.chargeCurve(this.ollieChargeMs) : 1;
       this.nollieLatched = this.nollieArmed;
+      this.ollieChargeMs = 0;
     }
-    if (ollie.released) this.ollieChargeMs = 0;
 
     // --- 6. trick buttons ---------------------------------------------------
     const flipSig = sig('flip');
@@ -760,6 +744,7 @@ export class THPSControls {
       turn: this.turnValue,
       ollieCharge,
       olliePopped,
+      olliePressed: ollie.pressed,
       ollieHeld: ollie.down,
       flip: flipSig.down,
       flipEdge,
@@ -885,7 +870,7 @@ export class THPSControls {
       { action: 'Brake', keyboard: kb('brake'), gamepad: gp('brake') },
       { action: 'Steer', keyboard: `${kb('turnLeft')} / ${kb('turnRight')}`, gamepad: 'L-Stick / D-Pad ←→' },
       {
-        action: this.options.chargeOllie ? 'Ollie (hold for height)' : 'Ollie',
+        action: this.options.chargeOllie ? 'Ollie (hold to crouch, let go to pop)' : 'Ollie',
         keyboard: kb('ollie'),
         gamepad: gp('ollie'),
       },
@@ -894,7 +879,7 @@ export class THPSControls {
       { action: 'Grind (+ direction)', keyboard: `${kb('grind')} + ${dirKb}`, gamepad: `${gp('grind')} + D-Pad` },
       { action: 'Spin left / right', keyboard: `${kb('spinLeft')} / ${kb('spinRight')}`, gamepad: `${gp('spinLeft')} / ${gp('spinRight')}` },
       { action: 'Revert', keyboard: kb('revert'), gamepad: gp('revert') },
-      { action: 'Break out of a quarter pipe (in the air)', keyboard: kb('breakOut'), gamepad: gp('breakOut') },
+      { action: 'Ride out of a quarter pipe or bowl (in the air)', keyboard: kb('breakOut'), gamepad: gp('breakOut') },
       { action: 'Trick direction', keyboard: dirKb, gamepad: 'D-Pad / L-Stick' },
     ];
     if (this.options.manualEnabled) {
@@ -1279,6 +1264,7 @@ function makeEmptyIntent(): ControlIntent {
     turn: 0,
     ollieCharge: 0,
     olliePopped: false,
+    olliePressed: false,
     ollieHeld: false,
     flip: false,
     flipEdge: false,

@@ -31,8 +31,8 @@ import { makeReflective } from '../rendering/PlanarReflections';
 
 /** Named gaps in the wing, for GoalSystem: the drop-in off the corridor deck, and vert at the deep end. */
 export const WELLNESS_GAPS = [
-  { id: 'pool_drop_in', name: 'Pool Drop-In', bonus: 900, from: [35.2, 3.1, -3.5] as [number, number, number], to: [40.0, 0.7, -3.5] as [number, number, number], radius: 3.4, toRadius: 4.0 },
-  { id: 'deep_end_air', name: 'Deep End Air', bonus: 1000, from: [41.0, 0, -15.0] as [number, number, number], to: [41.0, 0, -15.0] as [number, number, number], radius: 4.0 },
+  { id: 'pool_drop_in', name: 'Pool Drop-In', bonus: 250, from: [35.2, 3.1, -3.5] as [number, number, number], to: [40.0, 0.7, -3.5] as [number, number, number], radius: 3.4, toRadius: 4.0 },
+  { id: 'deep_end_air', name: 'Deep End Air', bonus: 300, from: [41.0, 0, -15.0] as [number, number, number], to: [41.0, 0, -15.0] as [number, number, number], radius: 4.0 },
 ];
 
 export interface WingCollider {

@@ -1281,6 +1281,8 @@ export class TrickAnimator {
   private order: BoneEntry[] = [];
   private modelScale = 1;
   private hipHeight = 0.95;
+  /** Hips above the model's own origin, metres. */
+  get riderHipHeight(): number { return this.hipHeight; }
 
   // Pose accumulators (indexed by slot). Reset and refilled every frame; never reallocated.
   private aX = new Float32Array(SLOT_COUNT);

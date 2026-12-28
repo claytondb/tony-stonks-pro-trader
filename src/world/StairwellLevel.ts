@@ -54,10 +54,10 @@ export const STAIR_HIDDEN: V3 = [5.7, landingY(3) + 2.4, 17.6];
 export const STAIR_EXIT_ZONE = { center: [0, 1.0, -17.5] as V3, radius: 3.2, height: 4 };
 /** Well drops: off the west flight over the railing onto the east flight below. */
 export const STAIR_GAPS = [0, 2, 4].map((i, k) => ({
-  id: `well_drop_${k}`, name: k === 0 ? 'Well Drop' : `Well Drop ${k + 1}`, bonus: 900 + 300 * k,
+  id: `well_drop_${k}`, name: k === 0 ? 'Well Drop' : `Well Drop ${k + 1}`, bonus: 250 + 300 * k,
   from: [-2.6, flightY(i, 0) + 0.8, 0] as V3, to: [3.2, flightY(i + 1, 1.5) + 0.7, 1.5] as V3, radius: 4,
 })).concat([
-  { id: 'landing_gap', name: 'Landing Gap', bonus: 700, from: [flight(1).cx, landingY(2) + 1.2, -10.5] as V3, to: [0, landingY(2) + 0.7, -15.5] as V3, radius: 3.5 },
+  { id: 'landing_gap', name: 'Landing Gap', bonus: 200, from: [flight(1).cx, landingY(2) + 1.2, -10.5] as V3, to: [0, landingY(2) + 0.7, -15.5] as V3, radius: 3.5 },
 ]);
 
 export function buildStairwellInterior(): OfficeInterior {

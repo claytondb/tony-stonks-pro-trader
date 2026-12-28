@@ -783,9 +783,9 @@ async function runPass({ level }) {
       // the next fixed step, which is when the timer will have advanced one more frame.
       const clockAtPress = airborneMsNow();
       const stillUp = delay === 0 ? true : !grounded();
-      down('Space');
+      down('Space'); step(1); up('Space');      // the pop is the release
       const pressed = riseWhileAirborne(24);
-      up('Space'); up('KeyW'); step(1);
+      up('KeyW'); step(1);
 
       trials.push({
         delay, ok: stillUp,
@@ -838,7 +838,7 @@ async function runPass({ level }) {
           up('KeyW'); step(1);
           rollOff(delay);
           const yB = pos().y;
-          down('Space'); step(4);
+          down('Space'); step(1); up('Space');
           let pressed = 0;
           for (let i = 0; i < 16; i++) { step(); pressed = Math.max(pressed, pos().y - yB); }
           up('Space'); up('KeyW'); step(1);

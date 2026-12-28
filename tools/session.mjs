@@ -99,6 +99,8 @@ await page.evaluate(() => {
     const ax = x - Math.sin(dir) * L, az = z - Math.cos(dir) * L; const p = H.pos();
     let nav = H.path(p.x, p.y - 0.7, p.z, ax, y, az);
     if (!nav) { S.log.push({ t: +S.t.toFixed(1), ev: 'nopath', at: [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] }); const h = H.yaw(); H.follow(H.line(p.x, p.z, h, 8), { max: 1.6 }); const q = H.pos(); nav = H.path(q.x, q.y - 0.7, q.z, ax, y, az); }
+    // In a bowl there is no path out along the floor: ride at a wall and press the ride-out button over the lip, as the prompt says.
+    for (let k = 0; !nav && k < 5; k++) { H.down('KeyW'); for (let i = 0; i < 240; i++) { if (g.vertAir && !g.playerState.isGrounded) H.down('KeyX'); else H.up('KeyX'); frame(); const q = H.pos(); if (q.y > 2.7 && g.playerState.isGrounded && (g.surfaceAngle ?? 0) < 5) break; } H.up('KeyX'); H.up('KeyW'); const q = H.pos(); nav = H.path(q.x, q.y - 0.7, q.z, ax, y, az); }
     if (!nav) return 'nopath';
     const pts = smooth(nav); const n = Math.ceil(L / 0.5); for (let k = 1; k <= n; k++) pts.push([ax + Math.sin(dir) * L * k / n, az + Math.cos(dir) * L * k / n]);
     return H.follow(pts, { max: 16, ...opts });

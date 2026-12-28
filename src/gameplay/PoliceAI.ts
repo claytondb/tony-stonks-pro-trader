@@ -93,7 +93,7 @@ export interface SquadEvent {
 export const DEFAULT_OFFICER_CONFIG: OfficerConfig = {
   patrolPoints: [],
   walkSpeed: 2.4,
-  runSpeed: 7.2,
+  runSpeed: 6.0,      // half the rider's 12 m/s cruise, the ratio it was tuned at when he did 14
   fovDegrees: 105,
   viewDistance: 24,
   hearingRadius: 14,
@@ -158,9 +158,9 @@ const BACKUP_EVERY = 3.5;       // s
  * coping. Every arrest now is one the player can see coming and could have skated out of.
  */
 const CATCH_SPEED = 4.0;        // m/s — faster than this and nobody can hold on to you
-const GRAB_TIME = 0.45;         // s of contact before the grab lands
+const GRAB_TIME = 0.6;          // s of contact before the grab lands
 const CONTACT_HEIGHT = 1.3;     // m — a chair on a coping is not within a standing man's reach
-const CAUGHT_COOLDOWN = 7.0;    // s of head start after an arrest
+const CAUGHT_COOLDOWN = 10.0;   // s of head start after an arrest
 
 const KNOCK_SPEED = 5.0;        // m/s of player speed required to bowl an officer over
 const KNOCK_RADIUS = 1.15;

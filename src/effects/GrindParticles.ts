@@ -430,7 +430,7 @@ export class GrindParticles {
     }
 
     // The light is the part bloom cannot do: it puts orange on the ledge and the carpet.
-    this.light.intensity = e * 9.0;
+    this.light.intensity = e * 4.5;
     if (this.light.intensity > 0.001) this.light.position.copy(this.flarePos);
   }
 

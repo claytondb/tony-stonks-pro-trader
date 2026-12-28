@@ -60,8 +60,8 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
       try { g.endGrind?.(); } catch {}
       g.balance?.reset?.(); g.destructibles?.reset?.(); g.score?.resetCombo?.();
       g.wallriding = false; g.lipping = false; g.vertAir = false; g.wallCooldown = 0; g.wallRollTarget = 0;
-      g.carriedSpeed = 0; g.prevSpeed = 0; g.pinnedFor = 0; g.bailRecovery = 0; g.spinRotation = 0;
-      g.turnRate = 0; g.turnCommand = 0; g.ollieLiftLeft = 0; g.ollieBufferedAt = -Infinity; g.ollieCoyoteUsed = false;
+      g.carriedSpeed = 0; g.prevSpeed = 0; g.pinnedFor = 0; g.bailRecovery = 0; g.spinVel = 0; g.stunts?.reset?.();
+      g.turnRate = 0; g.turnCommand = 0; g.ollieBufferedAt = -Infinity; g.ollieCoyoteUsed = false;
       g.activeTrick = null; g.heldGrabId = null; g.grindTrick = null; g.cumulativeSpinDegrees = 0;
       g.playerState.isGrounded = true; g.playerState.isAirborne = false; g.playerState.isGrinding = false; g.playerState.isManualing = false; g.playerState.airTime = 0;
     };

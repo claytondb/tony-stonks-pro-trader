@@ -15,8 +15,8 @@
  * This file is deliberately self-contained: it imports NOTHING from the game, the renderer, THREE,
  * Rapier, the HUD or Game.ts. Everything it needs is passed in. Wire it from the outside.
  *
- * Point values are consistent with src/tricks/TrickRegistry.ts (flips 400-1000, grabs 400-800,
- * grinds 300-600, manuals 200-250, specials 3000-5000).
+ * Points, rates and the multiplier follow what THPS 1+2 shows on screen (THPS-REFERENCE.md): a flip 100, its double
+ * 500, a grab 300, grinds 843 a second, manuals 60 a second, x1 for the first trick in a line, x2 for the second.
  */
 import { TrickRegistry } from '../tricks/TrickRegistry';
 
@@ -313,10 +313,6 @@ export interface ScoreTuning {
    * open corners and the plaza — that stop being survivable late in a line.
    */
   comboWindowMinMs: number;
-  /** Repeating a trick id multiplies its points by this ^ repeatCount (THPS halves). */
-  repeatFalloff: number;
-  /** Repeats never fall below this fraction of base. */
-  minRepeatFactor: number;
 
   /** Multiplier added per DISTINCT trick id in the combo. */
   multiplierPerDistinctTrick: number;
@@ -402,17 +398,19 @@ export interface ScoreTuning {
   tickerMaxEntries: number;
 }
 
+/** What a trick is still worth the n-th time in a line: 100, 90, 75, 50, 25, then 10 per cent (reported for THPS). */
+const REPEAT_WORTH = [1, 0.9, 0.75, 0.5, 0.25];
+const repeatWorth = (n: number): number => REPEAT_WORTH[n] ?? 0.1;
+
 export const DEFAULT_SCORE_TUNING: ScoreTuning = {
   stonksPerPoint: 1,
   startingBalance: 0,
-  comboWindowMs: 2200,
+  comboWindowMs: 350,
   // entries  0, t= 0 s -> 2200 ms      entries 10, t= 7 s -> 1496 ms
   // entries  4, t= 3 s -> 1914 ms      entries 20, t=14 s ->  900 ms (floor, ~entry 18)
-  comboWindowDecayPerEntry: 55,
-  comboWindowDecayPerSecond: 22,
-  comboWindowMinMs: 900,
-  repeatFalloff: 0.5,
-  minRepeatFactor: 0.05,
+  comboWindowDecayPerEntry: 0,
+  comboWindowDecayPerSecond: 0,
+  comboWindowMinMs: 350,
 
   multiplierPerDistinctTrick: 1.0,
   // THPS counts EVERY trick in the line toward the multiplier; only the points fall off on a
@@ -420,10 +418,10 @@ export const DEFAULT_SCORE_TUNING: ScoreTuning = {
   // of 211 near-identical desk rails — was worth x2.75, so the correct play was to stop chaining
   // and start a fresh combo. At 0.5 it is worth x4.5 and chaining is always the better play, while
   // the 0.5^n falloff on the points still makes VARIETY worth more than spam.
-  multiplierPerRepeatTrick: 0.5,
-  multiplierPerSpecial: 1.0,
-  multiplierPerGrindSecond: 0.45,
-  multiplierPerManualSecond: 0.35,
+  multiplierPerRepeatTrick: 1.0,
+  multiplierPerSpecial: 0,
+  multiplierPerGrindSecond: 0,
+  multiplierPerManualSecond: 0,
   // Grind DURATION paying a multiplier is the least THPS part of this economy — in THPS a long
   // grind is worth points, but the multiplier comes from how many different things you linked.
   // A measured competent 60 s run banked 298,601 with this at 12, four times the intended top of
@@ -432,16 +430,17 @@ export const DEFAULT_SCORE_TUNING: ScoreTuning = {
   maxTimeMultiplier: 6,
   maxMultiplier: 99,
 
-  grindPointsPerSecond: 90,
+  // Read off the THPS 1+2 screen: 843 a second on a grind, 600 in a lip trick, 60 in a manual.
+  grindPointsPerSecond: 843,
   manualPointsPerSecond: 60,
   transferBonus: 300,
   transferWindowMs: 1200,
   transferMinGapMs: 150,
 
-  spin180Points: 100,
+  spin180Points: 150,
 
   revertPoints: 100,
-  revertHoldMs: 1200,
+  revertHoldMs: 500,
 
   // A tap ollie now clears ~0.6 s of hangtime, a kicker rather more. At the old 1.0 s threshold
   // Big Air only ever paid off a ramp launch; at 0.8 s an ollie'd gap over the aisle pays too,
@@ -617,6 +616,8 @@ export class ScoreSystem {
   private open = false;
   private entries: InternalEntry[] = [];
   private basePoints = 0;
+  /** Points a second for the grind or lip trick being held. */
+  private holdRate = 0;
   private timer = 0;              // ms left on the combo clock
   private comboStart = 0;         // sim ms when the combo opened
   private idCounts = new Map<string, number>();
@@ -635,7 +636,6 @@ export class ScoreSystem {
   private manualEntry: InternalEntry | null = null;
   private manualTime = 0;
   private manualTimeWeighted = 0;
-  private manualBase = 200;
 
   // --- spin tracking ---
   private spinEntry: InternalEntry | null = null;
@@ -715,10 +715,7 @@ export class ScoreSystem {
     const repeatCount = this.idCounts.get(t.id) ?? 0;
     this.idCounts.set(t.id, repeatCount + 1);
 
-    const factor = Math.max(
-      this.tuning.minRepeatFactor,
-      Math.pow(this.tuning.repeatFalloff, repeatCount)
-    );
+    const factor = repeatWorth(repeatCount);
     const points = Math.max(1, Math.floor(t.basePoints * factor));
 
     if (repeatCount === 0) this.distinctCount++;
@@ -777,7 +774,7 @@ export class ScoreSystem {
     const repeatCount = this.idCounts.get(id) ?? 0;
     this.idCounts.set(id, repeatCount + 1);
     if (repeatCount === 0) this.distinctCount++; else this.repeatEntryCount++;
-    const points = Math.max(1, Math.floor(base * Math.max(this.tuning.minRepeatFactor, Math.pow(this.tuning.repeatFalloff, repeatCount))));
+    const points = Math.max(1, Math.floor(base * repeatWorth(repeatCount)));
     const entry: InternalEntry = { id, name, kind, points, repeatCount, live: true };
     this.entries.push(entry); this.basePoints += points;
     if (kind === 'grind') this.grindEntry = entry; else this.manualEntry = entry;
@@ -800,7 +797,7 @@ export class ScoreSystem {
    * @param name  Display name from TrickRegistry (TrickDetector.detectGrindType gives you one).
    * @param basePoints Optional base value for the grind (defaults to 400, the registry mid-point).
    */
-  startGrind(name: string, basePoints = 400): void {
+  startGrind(name: string, basePoints = 100, perSecond = this.tuning.grindPointsPerSecond): void {
     if (this.grindEntry) this.endGrind();
 
     this.ensureOpen();
@@ -811,12 +808,10 @@ export class ScoreSystem {
     if (repeatCount === 0) this.distinctCount++;
     else this.repeatEntryCount++;
 
-    const factor = Math.max(
-      this.tuning.minRepeatFactor,
-      Math.pow(this.tuning.repeatFalloff, repeatCount)
-    );
+    const factor = repeatWorth(repeatCount);
 
     this.grindBasePoints = Math.max(50, basePoints);
+    this.holdRate = perSecond;
     const entryPoints = Math.max(1, Math.floor(this.grindBasePoints * factor));
 
     const entry: InternalEntry = {
@@ -849,7 +844,7 @@ export class ScoreSystem {
         1,
         Math.floor(
           this.tuning.transferBonus *
-            Math.max(this.tuning.minRepeatFactor, Math.pow(this.tuning.repeatFalloff, transfers))
+            repeatWorth(transfers)
         )
       );
       this.entries.push({
@@ -890,8 +885,7 @@ export class ScoreSystem {
     if (step <= 0 || !this.grindEntry) return;
 
     const quality = balanceQuality(balance01);
-    const scale = this.grindBasePoints / 400;
-    const gained = this.tuning.grindPointsPerSecond * scale * (0.5 + quality) * step;
+    const gained = this.holdRate * step;
 
     this.grindEntry.points += gained;
     this.basePoints += gained;
@@ -938,10 +932,7 @@ export class ScoreSystem {
     if (repeatCount === 0) this.distinctCount++;
     else this.repeatEntryCount++;
 
-    const factor = Math.max(
-      this.tuning.minRepeatFactor,
-      Math.pow(this.tuning.repeatFalloff, repeatCount)
-    );
+    const factor = repeatWorth(repeatCount);
     const entryPoints = Math.max(1, Math.floor(base * factor));
 
     const entry: InternalEntry = {
@@ -955,7 +946,6 @@ export class ScoreSystem {
     this.entries.push(entry);
     this.basePoints += entryPoints;
     this.manualEntry = entry;
-    this.manualBase = base;
     this.refreshTimer();
 
     const ev: TrickScoreEvent = {
@@ -982,8 +972,7 @@ export class ScoreSystem {
     if (step <= 0 || !this.manualEntry) return;
 
     const quality = balanceQuality(balance01);
-    const scale = this.manualBase / 200;
-    const gained = this.tuning.manualPointsPerSecond * scale * (0.5 + quality) * step;
+    const gained = this.tuning.manualPointsPerSecond * step;
 
     this.manualEntry.points += gained;
     this.basePoints += gained;
@@ -1034,7 +1023,7 @@ export class ScoreSystem {
     this.ensureOpen();
 
     const degrees = steps * 180;
-    const total = this.tuning.spin180Points * steps * steps;
+    const total = this.tuning.spin180Points * (steps + 1) / 2;       // THPS: 150 for a 180, 300 for a 540
     const name = formatSpinName(degrees);
 
     if (!this.spinEntry) {
@@ -1055,10 +1044,7 @@ export class ScoreSystem {
       this.entries.push(this.spinEntry);
     }
 
-    const repeatFactor = Math.max(
-      this.tuning.minRepeatFactor,
-      Math.pow(this.tuning.repeatFalloff, this.spinEntry.repeatCount)
-    );
+    const repeatFactor = repeatWorth(this.spinEntry.repeatCount);
     const scaled = Math.floor(total * repeatFactor);
     const delta = scaled - this.spinEntry.points;
 
@@ -1527,13 +1513,13 @@ export class ScoreSystem {
       this.grindTimeWeighted * this.tuning.multiplierPerGrindSecond +
         this.manualTimeWeighted * this.tuning.multiplierPerManualSecond
     );
+    // x1 for the first trick, x2 for the second, and so on, exactly as THPS counts it.
     const m =
-      1 +
       this.distinctCount * this.tuning.multiplierPerDistinctTrick +
       this.repeatEntryCount * this.tuning.multiplierPerRepeatTrick +
       this.specialCount * this.tuning.multiplierPerSpecial +
       timeMult;
-    return Math.min(this.tuning.maxMultiplier, Math.round(m * 100) / 100);
+    return Math.max(1, Math.min(this.tuning.maxMultiplier, Math.round(m * 100) / 100));
   }
 
   /** "Kickflip + 50-50 + 360 Spin" */
