@@ -121,7 +121,7 @@ await ev(`(${async function setup(Q, extra) {
     // The heaviest thing there is to look at from here.
     let worst = { tris: 0, calls: 0 }; const y = Math.max(at[1], 0.72);
     for (let k = 0; k < 12; k++) { put([at[0], y, at[2], k * Math.PI / 6], 0); for (let i = 0; i < 3; i++) g.fixedUpdate(1 / 60); for (let i = 0; i < 3; i++) draw(); const r = draw(); worst = { tris: Math.max(worst.tris, r.triangles), calls: Math.max(worst.calls, r.calls), heading: r.triangles >= worst.tris ? k * 30 : worst.heading }; }
-    return { gpu: gpu.length ? stat(gpu) : null, disjoint, cpu: stat(cpu), tick: stat(tick), stalls: cpu.map((c, i) => [i, +c.toFixed(1)]).filter(([, c]) => c > 25).slice(0, 8), callsWorst: Math.max(worst.calls, ...calls), trisWorst: Math.max(worst.tris, ...tris) };
+    return { gpu: gpu.length ? stat(gpu) : null, gpuAll: gpu.map((x) => +x.toFixed(2)), cpuAll: cpu.map((x) => +x.toFixed(1)), disjoint, cpu: stat(cpu), tick: stat(tick), stalls: cpu.map((c, i) => [i, +c.toFixed(1)]).filter(([, c]) => c > 25).slice(0, 8), callsWorst: Math.max(worst.calls, ...calls), trisWorst: Math.max(worst.tris, ...tris) };
   };
   window.__pose = (s) => { if (s.p) put(s.p, s.v); key('keydown', 'KeyW'); for (let i = 0; i < 20; i++) g.fixedUpdate(1 / 60); key('keyup', 'KeyW'); for (let i = 0; i < 12; i++) draw(); };
   window.__memory = () => {
@@ -138,6 +138,16 @@ await ev(`(${async function setup(Q, extra) {
 
 /** What Windows says this browser is holding on the card, in MB. */
 const processVram = () => { if (process.platform !== 'win32') return null; try { return +execFileSync('powershell', ['-NoProfile', '-Command', `$ids=@(${chrome.pid});$ids+=(Get-CimInstance Win32_Process -Filter "ParentProcessId=${chrome.pid}").ProcessId;$s=(Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples|?{$n=$_.InstanceName;$ids|?{$n -like "pid_$($_)_*"}};[math]::Round(($s|Measure-Object CookedValue -Sum).Sum/1MB)`], { encoding: 'utf8' }).trim(); } catch { return null; } };
+/**
+ * Who else is drawing. Windows counts graphics work per process: once a second for the whole run, everything that is not this
+ * browser is added up, so a pass that shared the card says so instead of passing for a slow build.
+ */
+const others = (() => {
+  if (process.platform !== 'win32') return { stop: () => null };
+  const p = spawn('powershell', ['-NoProfile', '-Command', `while($true){$s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples|?{$_.CookedValue -gt 0.5};$ids=@(${chrome.pid})+(Get-CimInstance Win32_Process -Filter "ParentProcessId=${chrome.pid}").ProcessId;$mine=0;$them=0;$who=@{};foreach($c in $s){if($c.InstanceName -match 'pid_(\\d+)_'){$i=[int]$Matches[1];if($ids -contains $i){$mine+=$c.CookedValue}else{$them+=$c.CookedValue;$who[$i]=1}}};$clk=(nvidia-smi --query-gpu=clocks.gr,clocks.mem,pstate --format=csv,noheader,nounits);Write-Output ("{0:N1};{1:N1};{2};{3}" -f $mine,$them,$clk,(($who.Keys|%{(Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName}) -join '+'))}`], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let t = ''; p.stdout.on('data', (d) => { t += d; }); const at = Date.now();
+  return { stop: () => { p.kill(); return { seconds: Math.round((Date.now() - at) / 1000), samples: t.trim().split(/\r?\n/).filter(Boolean).map((l) => l.split(';')).map(([m, o, c, w]) => ({ mine: +m.replace(',', ''), others: +o.replace(',', ''), clock: c, who: w })) }; } };
+})();
 const card = () => { try { return execFileSync('nvidia-smi', ['--query-gpu=utilization.gpu,memory.used', '--format=csv,noheader'], { encoding: 'utf8' }).trim(); } catch { return null; } };
 
 const res = { label: LABEL, size: `${W}x${HH}@${DPR}`, quality: Q, card: await ev('window.__R'), before: card(), areas: {} };
@@ -149,7 +159,7 @@ for (const s of AREAS) {
   console.log(s.n.padEnd(9), `gpu ${r.gpu ? `${r.gpu.p50}/${r.gpu.p95}/${r.gpu.worst}` : 'n/a'} ms  cpu ${r.cpu.p50}/${r.cpu.p95}/${r.cpu.worst}  tick ${r.tick.p95}  calls ${r.callsWorst}  tris ${(r.trisWorst / 1e6).toFixed(2)}M  tex ${r.memory.textures} rt ${r.memory.targets} mesh ${r.memory.meshes} MB  process ${r.vram ?? '?'} MB  stalls ${JSON.stringify(r.stalls)}${r.disjoint ? '  (disjoint)' : ''}`);
   if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await ev(`window.__pose(${JSON.stringify(s)})`); const p = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 90 }); writeFileSync(join(SHOTS, `${LABEL}-${s.n}.jpg`), Buffer.from(p.data, 'base64')); }
 }
-res.load = await ev('window.__load'); res.after = card(); res.errors = [...new Set(errors)].slice(0, 6);
+res.load = await ev('window.__load'); res.after = card(); res.others = others.stop(); res.errors = [...new Set(errors)].slice(0, 6);
 console.log('level load, ms:', JSON.stringify(res.load), ' card after:', res.after, res.errors.length ? `ERRORS ${res.errors}` : '');
 if (arg('out')) writeFileSync(arg('out'), JSON.stringify(res, null, 1));
 await cleanup(); process.exit(0);

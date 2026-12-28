@@ -776,6 +776,7 @@ export class Game {
    */
   async prepare(): Promise<void> {
     await this.lightReady;
+    this.landingMarker ??= new LandingMarker(this.scene);
     LightVolume.adopt(this.scene);
     // The camera is behind the rider from the first frame, not still flying in from the last level.
     if (this.chairBody) { this.chair.quaternion.copy(this.physics.getRotation(this.chairBody)); this.chair.updateMatrixWorld(true); for (let i = 0; i < 120; i++) this.cameraController.update(1 / 60); }
@@ -783,9 +784,19 @@ export class Game {
     this.renderer.setRenderTarget(this.warmTarget); const built = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null); await built;
     this.lamps.update(this.chair.position);
     this.sunbeam.bake(this.renderer, [this.officeInterior?.root, this.levelBatch].filter((o): o is THREE.Object3D => !!o), [this.envRig.sun]);
+    this.postFX.shaftSource.sun = this.sunbeam.shaft; this.postFX.shaftSource.lamps = this.lamps.glow;      // with and without windows are two different shaders
     const shown: THREE.Object3D[] = [], culled: THREE.Object3D[] = [];
     this.scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { o.visible = true; shown.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    try { this.postFX.render(1 / 60); } finally { for (const o of shown) o.visible = false; for (const o of culled) o.frustumCulled = true; }
+    // Sparks, dust and speed lines are empty until something happens, and Direct3D does not finish building a shader until
+    // it has drawn at least one real shape with it: give each a single speck, or the first grind and the first fall pay for it.
+    const lent: (() => void)[] = [];
+    this.scene.traverse((o) => {
+      const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined, inst = o as THREE.InstancedMesh; if (!geo) return;
+      if (geo.drawRange.count === 0) { const { start } = geo.drawRange; geo.setDrawRange(start, 6); lent.push(() => geo.setDrawRange(start, 0)); }
+      if (inst.isInstancedMesh && inst.count === 0) { inst.count = 1; lent.push(() => { inst.count = 0; }); }
+      const ig = geo as THREE.InstancedBufferGeometry; if (ig.isInstancedBufferGeometry && ig.instanceCount === 0) { ig.instanceCount = 1; lent.push(() => { ig.instanceCount = 0; }); }
+    });
+    try { this.postFX.render(1 / 60); } finally { for (const o of shown) o.visible = false; for (const o of culled) o.frustumCulled = true; for (const back of lent) back(); }
     // The card is still working through all that: wait for it here, not on the first frame of play.
     const gl = this.renderer.getContext() as WebGL2RenderingContext, done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
     for (let i = 0; done && i < 1200 && gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise((r) => setTimeout(r, 8));
