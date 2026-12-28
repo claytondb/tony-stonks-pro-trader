@@ -27,8 +27,8 @@ const pass = async (name, build, dims, extra = []) => {
     const p = spawn(process.execPath, [join(ROOT, 'visual-audit.mjs'), '--dist', join(ROOT, build), '--public', PUB, '--label', name, ...dims, '--quality', 'high', '--out', file, ...extra], { cwd: ROOT, stdio: 'ignore' });
     const watch = setInterval(() => { try { touched += others(); } catch {} }, 1000); const code = await new Promise((r) => p.on('exit', r)); clearInterval(watch);
     const seen = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).others?.samples ?? [] : [], shared = seen.filter((x) => x.others > 10).length / Math.max(1, seen.length);
-    if (!touched && !code && existsSync(file) && shared < 0.1) { say(`${name}: clean (others on the card in ${Math.round(shared * 100)}% of ${seen.length} looks)`); return; }
-    say(`${name}: ${code ? `exit ${code}` : touched ? 'a watched program ran' : `others used the card in ${Math.round(shared * 100)}% of looks: ${[...new Set(seen.map((x) => x.who).filter(Boolean))].slice(0, 3).join(' / ')}`}, again (${tries})`);
+    if (!touched && !code && existsSync(file) && seen.length > 4 && shared < 0.1) { say(`${name}: clean (others on the card in ${Math.round(shared * 100)}% of ${seen.length} looks)`); return; }
+    say(`${name}: ${code ? `exit ${code}` : touched ? 'a watched program ran' : seen.length < 5 ? `only ${seen.length} looks at who used the card` : `others used the card in ${Math.round(shared * 100)}% of looks: ${[...new Set(seen.map((x) => x.who).filter(Boolean))].slice(0, 3).join(' / ')}`}, again (${tries})`);
   }
 };
 for (let round = 1; round <= ROUNDS; round++) {

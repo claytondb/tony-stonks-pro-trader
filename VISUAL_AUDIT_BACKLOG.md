@@ -30,10 +30,10 @@ marked UNVERIFIED needs the owner's card with nothing else using it (`tools/quie
 
 | Budget | Limit | Before | After |
 |---|---|---|---|
-| Worst graphics frame, 1440p High | 12 ms | UNVERIFIED (earlier clean reading of a near-identical build: 6.2 to 8.4 ms) | UNVERIFIED |
-| Frame rate | 60 fps | UNVERIFIED | UNVERIFIED |
-| Hitches in play | none over 50 ms | **FAIL**: first frame held the processor 36 ms (atrium), 152 (pool), 1,280 (garage), 1,096 (downtown), sandbox | PASS: worst single frame 9.8 ms over the five areas (14.9 ms in the hall after its rebuild), no stalls, sandbox. The work moved behind the loading screen: 2 to 13 s there in software, UNVERIFIED on the owner's card |
-| Video memory, whole process | 6.8 GB | PASS: 1.2 to 1.4 GB on the owner's card (another program was running; this counts only the game) | UNVERIFIED |
+| Worst graphics frame, 1440p High | 12 ms | FAIL: typical frame 2.5 to 5.5 ms, 95th percentile 4.0 to 10.9, worst 9.8 to 18.7 away from the freezes below | **OPEN**: typical frame is the same (2.8 to 5.7 ms) but the slow ones are slower: 95th percentile 5.6 to 14.0, worst 8.1 to 49. Cause not known yet; being timed again frame by frame |
+| Frame rate | 60 fps | FAIL: 95 frames in 100 inside 16.7 ms, but it froze on entering each level (see Hitches) | 95 frames in 100 inside 16.7 ms in every area, 1440p (worst 14.0 ms) and 1600 lines (worst 16.1 ms). Final verdict waits for the row above |
+| Hitches in play | none over 50 ms | **FAIL**: first frame held the processor 36 ms (atrium), 152 (pool), 1,280 (garage), 1,096 (downtown), sandbox. Owner's card: 3.8 to 7.0 s on the first frame of the garage and downtown, 0.2 to 0.5 s three times in the office | PASS in the sandbox, OPEN on the owner's card: worst single frame 9.8 ms over the five areas (14.9 ms in the hall after its rebuild), no stalls. The work moved behind the loading screen: 2 to 13 s there in software, on the owner's card 3.6 to 4.5 s for the office and 1.0 to 1.3 s for the garage and downtown. Owner's card, build a37f0ad: one 27 ms frame in the office, and 1.8 s on one cold run, when the landing ring first appeared; warmed since (b80ef36), being timed again |
+| Video memory, whole process | 6.8 GB | PASS: 1.1 to 1.5 GB on the owner's card | PASS: 1.0 to 1.5 GB on the owner's card |
 | Textures | 2.5 GB | PASS: 154 to 205 MB, growing with each level | PASS: 227 MB office (47 MB more than before: sharper murals, and all of it loaded up front), 69 garage, 49 downtown |
 | Pictures left behind per lap of the levels | 0 | **FAIL**: 25 more every time the garage loads | PASS: none over three laps (`tools/level-memory.mjs`) |
 | Triangles in view | 6 M | PASS: 0.31 M worst | PASS: 0.31 M worst |
