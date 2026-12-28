@@ -271,7 +271,7 @@ async function runPass({ level }) {
   // Find somewhere the chair can actually be measured: flat floor it settles on, and
   // the longest heading with no wall contact, no ramp and no air. Everything after
   // this runs inside that budget and says so.
-  const anchorsToTry = [[0, 0], [0, -9], [9, 0], [-9, 0], [0, 9], [-12, -12], [12, 12]];
+  const anchorsToTry = [[0, 0], [-2, 14], [-14, -8], [0, -9], [9, 0], [-9, 0], [0, 9], [-12, -12], [12, 12]];
   const HEADINGS = [0, 45, 90, 135, 180, 225, 270, 315];
 
   /**
@@ -300,6 +300,7 @@ async function runPass({ level }) {
       if (!grounded()) { clean = i; reason = 'airborne'; break; }
       if (Math.abs(wrap(bodyYaw() - yaw0)) > 0.03) { clean = i; reason = 'obstacle'; break; }
       if ((g.surfaceAngle ?? 0) > 3) { clean = i; reason = 'ramp'; break; }
+      if (Math.abs(pos().y - p0.y) > 0.05) { clean = i; reason = 'step up or down'; break; }   // rolled onto a low table: hops there differ in height
       if (last - sNow > dipThreshold(last)) { clean = i; reason = 'speed dip (prop?)'; break; }
       last = sNow;
     }

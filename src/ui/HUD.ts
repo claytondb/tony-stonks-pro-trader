@@ -20,6 +20,7 @@
  *   1920x1080 -> u = 16.00px
  */
 
+import { keyLabel, THPSControls, type ControlAction } from '../input/THPSControls';
 import * as THREE from 'three';
 import type { ComboState, ScoreEvent } from '../gameplay/ScoreSystem';
 import type { GoalProgress } from '../gameplay/GoalSystem';
@@ -50,7 +51,7 @@ const CALM_START = 8;    // m/s
 const CALM_FULL = 11;    // m/s
 /** How far the reference panels recede at full calm. */
 const GOALS_MIN_OPACITY = 0;      // a ghost of a list is clutter; it comes back when you slow down
-const MAP_MIN_OPACITY = 0.7;
+const MAP_MIN_OPACITY = 0;        // likewise: nobody reads a map at eleven metres a second
 const HINT_MIN_OPACITY = 0.18;
 /** Above this the transient popups go terse: points only, shorter, rate-limited. */
 const BUSY_SPEED = 12;   // m/s
@@ -759,7 +760,7 @@ export class HUD {
     // ---- Controls hint ---------------------------------------------------
     this.controlsHint = document.createElement('div');
     this.controlsHint.className = 'hud-controls hud-panel';
-    this.setTrickKeys('letters');
+    { const c = new THPSControls(); this.setTrickKeys((a) => keyLabel(c.getBindings().keyboard[a][0] ?? '')); c.dispose(); }
     const hasPlayed = localStorage.getItem(STORAGE_KEY_HAS_PLAYED) === 'true';
     if (hasPlayed) {
       this.controlsHint.style.display = 'none';
@@ -1280,6 +1281,8 @@ export class HUD {
 
   /** 0 = left / nose-down edge, 0.5 = centre, 1 = right / tail-down edge. */
   setBalance(position: number): void { this.arcs.set(position, this.upright); }
+  /** Where his head is, in percent of the screen. */
+  followHead(x: number, y: number): void { this.arcs.follow(Math.max(12, Math.min(88, x)), Math.max(24, Math.min(76, y))); }
 
   // -------------------------------------------------------------------------
   // Minimap
@@ -1508,20 +1511,23 @@ export class HUD {
    * 'grind' = press/hold E now and you lock on.
    */
   /** The first-run hint names whichever keys Options has picked. */
-  setTrickKeys(keys: 'letters' | 'arrows'): void {
+  setTrickKeys(key: (a: ControlAction) => string): void {
     if (!this.controlsHint) return;
-    const k = keys === 'arrows' ? { flip: '←', grab: '→', grind: '↑', spin: 'Q/E', revert: 'Ctrl' } : { flip: 'Q', grab: 'R', grind: 'E', spin: 'Z/C', revert: 'F' };
+    const k = { flip: key('flip'), grab: key('grab'), grind: key('grind'), spin: `${key('spinLeft')}/${key('spinRight')}`, revert: key('revert') };
+    this.arcs?.setKeys(key('turnLeft'), key('turnRight'), key('brake'), key('push'));
+    const w = key('push'), s = key('brake'), a = key('turnLeft'), d = key('turnRight'), jump = key('ollie').toUpperCase();
     this.controlsHint.innerHTML = `
-      W - Push &nbsp; S - Brake &nbsp; A/D - Turn &nbsp; (let go of W to coast to a stop)<br>
-      SPACE - Ollie (hold to go higher) &nbsp; ${k.grind} - Grind a rail, or Wallride (in the air beside a wall)<br>
-      ${k.flip} - Flip &nbsp; ${k.grab} - Grab (hold) &nbsp; + W/A/S/D for different tricks<br>
-      ${k.spin} - Spin &nbsp; ${k.revert} - Revert &nbsp; W then S - Manual &nbsp; (two trick buttons in a manual: balance tricks)<br>
-      Balance: A/D on a grind, W/S in a manual<br>
-      A, D then ${k.flip} - Special (meter full) &nbsp; ESC - Pause and the full list
+      ${w} - Push &nbsp; ${s} - Brake &nbsp; ${a}/${d} - Turn &nbsp; (let go of ${w} to coast to a stop)<br>
+      ${jump} - Ollie (hold, then let go) &nbsp; ${k.grind} - Grind a rail, or Wallride (in the air beside a wall)<br>
+      ${k.flip} - Flip &nbsp; ${k.grab} - Grab (hold) &nbsp; + ${w}/${a}/${s}/${d} for different tricks<br>
+      ${k.spin} - Spin &nbsp; ${k.revert} - Revert &nbsp; ${w} then ${s} - Manual &nbsp; (two trick buttons in a manual: balance tricks)<br>
+      Balance: ${a}/${d} on a grind, ${w}/${s} in a manual<br>
+      ${a}, ${d} then ${k.flip} - Special (meter full) &nbsp; ESC - Pause and the full list
     `;
   }
 
   setGrindPrompt(mode: 'none' | 'ollie' | 'grind' | 'wall' | 'out', glyph = 'E'): void {
+    if (mode !== 'out' && this.comboOpenNow) mode = 'none';      // the line he is on has that spot, and whoever has a line open knows the button
     if (mode === this.grindPromptMode && glyph === this.grindPromptGlyph) return;
     this.grindPromptMode = mode;
     this.grindPromptGlyph = glyph;

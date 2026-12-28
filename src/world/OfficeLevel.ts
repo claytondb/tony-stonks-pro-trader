@@ -122,6 +122,7 @@ import { makeFloorWear, type DecalPlacement } from './FloorDecals';
 import {
   makeArmchair,
   makeBoardTable,
+  makeCubiclePod,
   makeBoxStack,
   makeCardboardBox,
   makeCeilingTileGrid,
@@ -169,12 +170,13 @@ import {
 import { buildWellnessWing } from './WellnessWing';
 import { buildServerWing } from './ServerWing';
 import { buildWrapTransition, pathArc, pathStraight } from './WrapTransition';
+import { buildAtriumWalls } from './AtriumWalls';
 import { buildWindowRun, sunBlock, WINDOW_SUN } from './WindowWall';
 import { concourseStone, terrazzo } from '../materials/FloorSurfaces';
-import { addWear } from '../materials/MaterialPatch';
+import { addCarpetTiles, addWear } from '../materials/MaterialPatch';
 import { makeReflective, type ReflectiveFloor } from '../rendering/PlanarReflections';
 import type { SunSpec } from '../rendering/Sunbeam';
-import { CUBICLE_CHAOS_LAYOUT, MEZZANINE_KICKERS, type SkateItem } from './CubicleChaosLayout';
+import { CUBICLE_CHAOS_LAYOUT, LONG_TABLE, MEZZANINE_KICKERS, NORTH_RAMP, type SkateItem } from './CubicleChaosLayout';
 
 
 // ---------------------------------------------------------------------------
@@ -585,6 +587,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   addWear(deckFloorMat, { albedo: 0.07, rough: 0.07, scale: 0.05 });
   makeReflective(deckFloorMat, { strength: 0.75, ripple: 0.03, blur: 4.4 });
   const concourseMat = concourseStone();
+  addCarpetTiles(carpetMat);
   const floor = new THREE.Mesh(plane(W, D), carpetMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -640,7 +643,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   const RAIL_H = 0.085;
   const WALL_REPEAT: [number, number] = [3, 2];
   const WALL_UV: [number, number] = [W / 4 / WALL_REPEAT[0], H / 2.6 / WALL_REPEAT[1]];
-  const wallMat = MaterialLibrary.get('drywall', { repeat: WALL_REPEAT, color: 0xd6cfc2 });
+  const wallMat = MaterialLibrary.get('drywall', { repeat: WALL_REPEAT, color: 0xb9b1a3 });     // was 0xd6cfc2: under the ceiling lights it blew out
   const dadoMat = MaterialLibrary.get('drywall', { repeat: WALL_REPEAT, color: 0x33405c });
   const railMat = MaterialLibrary.get('deskLaminate', { color: 0xc9a877 });
   const skirtMat = MaterialLibrary.get('cubicleTrim');
@@ -750,6 +753,8 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       ...wing.windowBlockers,
     );
   }
+
+  root.add(buildAtriumWalls({ halfW, halfD, height: H, doorTop: DOOR_HT, doorZ: [Math.min(DZ0, SZ0), Math.max(DZ1, SZ1)] }));
 
   // DOOR JAMBS, rounded (see RoundedCorners.ts): the wall's navy dado and cream plaster carry on
   // round the curve into the corridor, so nothing sticks out into the room for a line to meet.
@@ -1097,7 +1102,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
           break;
         case 'qp':
           place(acc, makeScreenQuarterPipe({ width: it.hw * 2, depth: it.hd * 2, height: 1.75, seed: 4100 + i, show: SCREEN_SHOWS[qpIndex++ % SCREEN_SHOWS.length] }),
-            it.x, 0, it.z, it.yaw, { collide: true, grind: true });
+            it.x, 0, it.z, it.yaw, { collide: true, grind: false });    // the coping is one rail the whole way, below
           acc.wear.push({ x: it.x - zx * 3.5, z: it.z - zz * 3.5, width: it.hw * 2, depth: 4.0, rotation: it.yaw, strength: 0.4 });
           break;
         case 'rail': {
@@ -1125,6 +1130,42 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       }
     });
 
+    // THE NORTH RAMP. Three screens stood apart, with bare wall between them: drift off the side of one and there was
+    // nothing under you. Plywood fills the gaps on the same curve, so the wall is one ramp from corner to corner.
+    {
+      const rm = rampMaterials(), N = NORTH_RAMP;
+      const screens = items.filter((it) => it.type === 'qp').map((it) => [it.x - it.hw, it.x + it.hw]).sort((a, b) => a[0] - b[0]);
+      let at = N.from;
+      for (const [a, b] of [...screens, [N.to, N.to]]) {
+        if (a - at > 0.3) {
+          const wrap = buildWrapTransition(pathStraight(at - 0.02, N.coping, a + 0.02, N.coping, 0, 1, Math.ceil((a - at) / 0.9)),
+            { height: N.height, depth: N.depth, uvScale: 5.2, segments: 16, deck: () => 0.6 });
+          const m = new THREE.Mesh(wrap.geometry, rm.plywood); m.receiveShadow = true; acc.staticProps.push(m);
+          const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, a - at, 8), rm.coping);
+          pipe.rotation.z = HALF_PI; pipe.position.set((a + at) / 2, N.height + 0.02, N.coping); pipe.castShadow = true; acc.staticProps.push(pipe);
+          acc.colliders.push({ position: new THREE.Vector3(0, 0, 0), halfExtents: new THREE.Vector3((a - at) / 2, 0.9, 1.4), rotationY: 0, trimesh: wrap.trimesh });
+        }
+        at = b;
+      }
+      acc.rails.push({ start: new THREE.Vector3(N.from + 0.3, N.height + 0.04, N.coping), end: new THREE.Vector3(N.to - 0.3, N.height + 0.04, N.coping) });
+    }
+
+    // THE LONG TABLE.
+    {
+      const T = LONG_TABLE, off = T.length / 2 + T.rampD / 2 + 0.05;
+      place(acc, makeWhiteboardKicker({ width: T.rampW, depth: T.rampD, height: T.h, seed: 4601 }), T.x - off, 0, T.z, HALF_PI, { collide: true, grind: false });
+      place(acc, makeWhiteboardKicker({ width: T.rampW, depth: T.rampD, height: T.h, seed: 4602 }), T.x + off, 0, T.z, -HALF_PI, { collide: true, grind: false });
+      place(acc, makeBoardTable({ length: T.length, width: T.width, seed: 4603 }), T.x, 0, T.z, 0, { collide: true, grind: true });
+      for (const s of [-1, 1]) acc.wear.push({ x: T.x + s * (off + 3), z: T.z, width: 3.4, depth: 4.4, rotation: HALF_PI, strength: 0.4 });
+    }
+
+    // THE CUBICLES the level is named after: a row down each side wall, in the pockets no line runs through. Their
+    // front panels are one long grind each.
+    for (const side of [-1, 1]) for (const [z, k] of [[4.6, 0]] as const) {
+      const x = side * (halfW - 2.55);
+      place(acc, makeCubiclePod({ seed: 4700 + k + side * 3, mess: 0.7, panelHeight: 1.16, chairs: true }), x, 0, z, 0, { collide: true, grind: true });
+    }
+
     // CURVED CORNERS. A square corner is the one thing a swerving line hits head-on, and the
     // 45-degree partitions that replaced them still met both walls at 45 degrees, so grinding the cap
     // ran you into the wall at full speed. The partition is now a quarter circle tangent to both
@@ -1135,7 +1176,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x2f6b35, roughness: 0.9, flatShading: true });
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as [number, number][]) {
       const cx = sx * halfW, cz = sz * halfD;
-      const clash = items.some((it) => it.type === 'qp' && Math.abs(it.x - cx) < it.hw + CH + 0.5 && Math.abs(it.z - cz) < CH + 2);
+      const clash = sz < 0 || items.some((it) => it.type === 'qp' && Math.abs(it.x - cx) < it.hw + CH + 0.5 && Math.abs(it.z - cz) < CH + 2);
       if (clash) continue;
       const arc: [number, number][] = Array.from({ length: CN + 1 }, (_, i) => {
         const t = (i / CN) * Math.PI / 2;
@@ -1196,9 +1237,9 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     // round the corner (radius 2.6 m) and tapered out 2 m along the side wall, so the carve
     // comes off as a line back up the room.
     const rm = rampMaterials();
-    for (const it of items) {
-      if (it.type !== 'qp') continue;
-      const zx = Math.sin(it.yaw), zz = Math.cos(it.yaw);           // QP local +z (toward its wall) in world
+    const ends = [{ x: 0, hw: NORTH_RAMP.to, z: NORTH_RAMP.coping + NORTH_RAMP.depth / 2, hd: NORTH_RAMP.depth / 2, yaw: Math.PI }];
+    for (const it of ends) {
+      const zx = Math.sin(it.yaw), zz = Math.cos(it.yaw);           // ramp local +z (toward its wall) in world
       const cz = it.z + zz * it.hd;                                   // coping line
       if (Math.abs(zx) > 0.01) continue;                             // only the end-wall QPs (along x)
       const nz = -Math.sign(zz), RC = 2.6, LEG = 2.0;
@@ -1238,7 +1279,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     // behind the chamfers and in front of the lift; that is where the furniture goes, so
     // the atrium reads as an office without putting a sofa in anyone's line. The couches are
     // grindable (seat at STEP_HEIGHT, back 0.46 m proud), like everything else here.
-    const lounges: [number, number, number][] = [[17.2, 17.2, -Math.PI * 0.75], [-17.2, -17.2, Math.PI * 0.25], [-17.2, 17.2, Math.PI * 0.75]];
+    const lounges: [number, number, number][] = [[17.2, 17.2, -Math.PI * 0.75], [-17.2, 17.2, Math.PI * 0.75]];
     for (const [lx, lz, face] of lounges) {
       if (nearFeature(lx, lz, 2.5)) continue;
       const fx = Math.sin(face), fz = Math.cos(face);

@@ -45,6 +45,7 @@
 
 import * as THREE from 'three';
 import { addSubsurface } from '../materials/Subsurface';
+import { addNearFade } from '../materials/MaterialPatch';
 import { MaterialLibrary, type MaterialId } from '../materials/MaterialLibrary';
 import { batchRig, type RigBatch } from '../rendering/RigBatch';
 import {
@@ -249,6 +250,7 @@ function officerMats(): OfficerMats {
     m.flatShading = true;
     applyRimLight(m, { color: 0xa8c0e6, power: 2.7, strength: rim });
     m.needsUpdate = true;
+    addNearFade(m);
     pairs.push([m, src]);
     return m;
   };

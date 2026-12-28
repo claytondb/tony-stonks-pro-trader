@@ -616,6 +616,8 @@ export class ScoreSystem {
   private open = false;
   private entries: InternalEntry[] = [];
   private basePoints = 0;
+  /** Points of the open line so far, before the multiplier. */
+  get linePoints(): number { return this.basePoints; }
   /** Points a second for the grind or lip trick being held. */
   private holdRate = 0;
   private timer = 0;              // ms left on the combo clock
@@ -1016,7 +1018,7 @@ export class ScoreSystem {
       return;
     }
 
-    const steps = Math.floor(magnitude / 180);
+    const steps = Math.floor((magnitude + 40) / 180);       // near enough is a 180: the landing squares him up
     if (steps <= this.spinStepsAwarded) return;
 
     // New threshold crossed — award (or upgrade) the spin entry.

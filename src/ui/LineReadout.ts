@@ -7,13 +7,13 @@
 export interface LineState { points: number; multiplier: number; tricks: string[] }
 
 const CSS = `
-.trick-line { position: absolute; left: 50%; bottom: 13.5%; transform: translateX(-50%); width: min(70vw, calc(var(--u) * 56)); text-align: center; opacity: 0; transition: opacity .18s; pointer-events: none;
-  text-shadow: 0 0 calc(var(--u) * .35) rgba(0,0,0,.85), 0 calc(var(--u) * .12) calc(var(--u) * .16) rgba(0,0,0,.95); }
+.trick-line { position: absolute; left: 50%; bottom: 11.5%; transform: translateX(-50%); width: min(70vw, calc(var(--u) * 56)); text-align: center; opacity: 0; transition: opacity .18s; pointer-events: none;
+  -webkit-text-stroke: calc(var(--u) * .34) #0B0F14; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * .1) calc(var(--u) * .5) rgba(0,0,0,.7); }
 .trick-line.on { opacity: 1; }
-.trick-line b { display: block; font-size: calc(var(--u) * 1.75); line-height: 1.05; font-weight: 800; color: #FFC233; font-variant-numeric: tabular-nums; }
-.trick-line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 1.2); line-height: 1.2; font-weight: 700; color: #fff; padding: calc(var(--u) * .12) calc(var(--u) * .5); }
+.trick-line b { display: block; font-size: calc(var(--u) * 2.15); line-height: 1.05; font-weight: 800; color: #FFC233; font-variant-numeric: tabular-nums; }
+.trick-line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 1.4); line-height: 1.2; font-weight: 700; color: #fff; padding: calc(var(--u) * .12) calc(var(--u) * .5); }
 .trick-line i { font-style: normal; opacity: .6; padding: 0 .3em; }
-.trick-line.banked b { color: #45B6FF; font-size: calc(var(--u) * 2.1); }
+.trick-line.banked b { color: #45B6FF; font-size: calc(var(--u) * 2.6); }
 .trick-line.lost { transition: opacity .5s; } .trick-line.lost b, .trick-line.lost span { color: #FF4B3A; }
 .trick-line.new span { animation: lineNew .16s ease-out; } @keyframes lineNew { from { transform: scale(1.14); } }
 .trick-line.hit b { animation: lineHit .28s ease-out; } @keyframes lineHit { 0% { transform: scale(1.6); } 60% { transform: scale(.95); } 100% { transform: scale(1); } }

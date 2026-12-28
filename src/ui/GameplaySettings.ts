@@ -1,3 +1,5 @@
+import { keyLabel, THPSControls, type ControlAction } from '../input/THPSControls';
+
 /**
  * Options > Controls and Options > Assists: the choices that change how the game plays, not how it looks.
  * One plain object, saved with the other settings, applied by Game.setGameplay().
@@ -14,6 +16,25 @@ export interface GameplaySettings {
   perfectBalance: boolean;
   noBails: boolean;
   alwaysSpecial: boolean;
+  /** Keys the player has moved: the row's id to a KeyboardEvent.code. Everything else comes from `keys`. */
+  custom?: Partial<Record<KeyRow, string>>;
+}
+
+/** The rows of Options > Keys. Steering keys also aim tricks, so each of those moves two actions together. */
+export type KeyRow = 'forward' | 'back' | 'left' | 'right' | 'ollie' | 'flip' | 'grab' | 'grind' | 'spinLeft' | 'spinRight' | 'revert' | 'breakOut';
+export const KEY_ROWS: [KeyRow, string, ControlAction[]][] = [
+  ['forward', 'Push / up', ['push', 'dirUp']], ['ollie', 'Ollie', ['ollie']],
+  ['back', 'Brake / down', ['brake', 'dirDown']], ['flip', 'Flip', ['flip']],
+  ['left', 'Left', ['turnLeft', 'dirLeft']], ['grab', 'Grab', ['grab']],
+  ['right', 'Right', ['turnRight', 'dirRight']], ['grind', 'Grind', ['grind']],
+  ['spinLeft', 'Spin left', ['spinLeft']], ['revert', 'Revert', ['revert']],
+  ['spinRight', 'Spin right', ['spinRight']], ['breakOut', 'Ride out of a ramp', ['breakOut']],
+];
+
+/** Put a player's keys onto the controls: the chosen layout, then whatever he has moved. */
+export function applyKeys(c: THPSControls, s: GameplaySettings): void {
+  c.setProfile(s.keys === 'arrows' ? 'arrows' : 'thps-keyboard');
+  for (const [row, , actions] of KEY_ROWS) { const code = s.custom?.[row]; if (code) for (const a of actions) c.setBinding(a, [code]); }
 }
 
 export const DEFAULT_GAMEPLAY: GameplaySettings = {
@@ -44,12 +65,42 @@ export function gameplayMarkup(rows: Row[], s: GameplaySettings): string {
     `<button data-play="${r.key}" data-v="${v}" class="${s[r.key] === v ? 'on' : ''}" aria-pressed="${s[r.key] === v}">${name}</button>`).join('')}</div></div>`).join('');
 }
 
-export function bindGameplay(root: HTMLElement, current: GameplaySettings, onChange: (s: GameplaySettings) => void): void {
-  const s = { ...DEFAULT_GAMEPLAY, ...current } as Record<string, string | boolean>;
+export function bindGameplay(root: HTMLElement, current: () => GameplaySettings, onChange: (s: GameplaySettings) => void): void {
   root.querySelectorAll<HTMLElement>('[data-play]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.play!, v = b.dataset.v!;
-    s[k] = v === 'true' ? true : v === 'false' ? false : v;
+    const value = v === 'true' ? true : v === 'false' ? false : v;
     root.querySelectorAll<HTMLElement>(`[data-play="${k}"]`).forEach((x) => { const on = x.dataset.v === v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
-    onChange({ ...s } as unknown as GameplaySettings);
+    // A new layout starts clean: keys moved on the old one would land in odd places on it.
+    onChange({ ...current(), [k]: value, ...(k === 'keys' ? { custom: {} } : {}) });
   }));
+}
+
+/** What each row is on now, by code. */
+function keysNow(s: GameplaySettings): Record<KeyRow, string> {
+  const c = new THPSControls(); applyKeys(c, s); const t = c.getBindings().keyboard; c.dispose();
+  return Object.fromEntries(KEY_ROWS.map(([row, , a]) => [row, t[a[0]][0] ?? ''])) as Record<KeyRow, string>;
+}
+
+export function keysMarkup(s: GameplaySettings): string {
+  const now = keysNow(s);
+  return `<p>Choose an action, then press the key you want for it. If something else is on that key, the two change places.</p>
+    <div class="opt-keys">${KEY_ROWS.map(([row, name]) => `<button data-key="${row}"><span>${name}</span><kbd>${keyLabel(now[row])}</kbd></button>`).join('')}</div>
+    <div class="row" style="margin:18px 0 0"><button id="keys-reset" style="flex:none;padding-inline:18px">Put them all back</button></div>`;
+}
+
+export function bindKeys(root: HTMLElement, current: () => GameplaySettings, onChange: (s: GameplaySettings) => void): void {
+  let stop: (() => void) | null = null;
+  const paint = () => { const now = keysNow(current()); root.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => { b.classList.remove('wait'); b.querySelector('kbd')!.textContent = keyLabel(now[b.dataset.key as KeyRow]); }); };
+  root.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => b.addEventListener('click', () => {
+    stop?.(); b.classList.add('wait'); b.querySelector('kbd')!.textContent = 'Press a key';
+    const hear = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopImmediatePropagation(); stop?.();
+      if (e.code === 'Escape' || !b.isConnected) { paint(); return; }
+      const row = b.dataset.key as KeyRow, now = keysNow(current()), other = KEY_ROWS.find(([r]) => r !== row && now[r] === e.code)?.[0];
+      onChange({ ...current(), custom: { ...current().custom, [row]: e.code, ...(other ? { [other]: now[row] } : {}) } }); paint();
+    };
+    window.addEventListener('keydown', hear, true);
+    stop = () => { window.removeEventListener('keydown', hear, true); stop = null; };
+  }));
+  root.querySelector('#keys-reset')?.addEventListener('click', () => { stop?.(); onChange({ ...current(), custom: {} }); paint(); });
 }

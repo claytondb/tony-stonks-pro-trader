@@ -438,6 +438,31 @@ function blob(r: number, detail = 0): THREE.BufferGeometry {
   return cached(`bl|${r}|${detail}`, () => finalize(new THREE.IcosahedronGeometry(r, detail)));
 }
 
+/**
+ * A clipped shrub: folded leaves set round a ball, each a little off true, over a dark heart. The bare icosahedron it
+ * replaces read as a green football. `n` leaves, two triangles each.
+ */
+function leafBall(r: number, n: number, seed: number): THREE.BufferGeometry {
+  return cached(`lf|${r}|${n}|${seed}`, () => {
+    const pos: number[] = [], uv: number[] = [];
+    const N = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), p = new THREE.Vector3();
+    const h = (i: number, k: number) => { const s = Math.sin((i + 1) * 12.9898 + k * 78.233 + seed * 3.71) * 43758.5453; return s - Math.floor(s); };
+    const put = (a: number, b: number, c: number, u: number, v: number) => { p.copy(N).multiplyScalar(c).addScaledVector(T, a).addScaledVector(B, b); pos.push(p.x, p.y, p.z); uv.push(u, v); };
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + h(i, 1) * 0.7, s = Math.sqrt(1 - y * y);
+      N.set(Math.cos(a) * s, y * 0.92, Math.sin(a) * s).normalize();
+      T.set(h(i, 2) - 0.5, h(i, 3) * 0.9, h(i, 4) - 0.5).addScaledVector(N, -T.dot(N)).normalize(); B.crossVectors(N, T);
+      const L = r * (0.36 + 0.22 * h(i, 5)), W = L * 0.42, lift = r * (0.14 + 0.24 * h(i, 6)), in0 = r * 0.84;
+      const tip = () => put(L, 0, in0 + lift, 0.5, 1), root = () => put(-L * 0.55, 0, in0 - r * 0.05, 0.5, 0), mid = in0 + lift * 0.45;
+      root(); put(0, -W, mid + r * 0.05, 0, 0.5); tip(); root(); tip(); put(0, W, mid + r * 0.05, 1, 0.5);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return finalize(g);
+  });
+}
+
 /** Low-poly torus — mug handles. `rSeg*tSeg*2` tris. */
 function ring(r: number, tube: number, rSeg = 5, tSeg = 8): THREE.BufferGeometry {
   return cached(`rg|${r}|${tube}|${rSeg}|${tSeg}`, () =>
@@ -2338,6 +2363,9 @@ const PLANTER_CAP: [MaterialId, MaterialOptions] = ['cardboard', { color: 0xd9b1
  * cap rail (grindable), soil and three low-poly shrub masses. This is the only piece of the
  * floorplate that carries real green, which is why it is worth its triangles. ~260 tris.
  */
+const PLANT_HEART: [MaterialId, MaterialOptions] = ['plantGreen', { color: 0x2c4a22 }];
+const PLANT_LEAF: [MaterialId, MaterialOptions][] = [['plantGreen', { color: 0x5d8c3a }], ['plantGreen', { color: 0x4a7a34 }], ['plantGreen', { color: 0x789a40 }]];
+
 export function makePlanterLedge(o?: PlanterOptions): THREE.Group {
   const w = o?.width ?? 3.2;
   const d = o?.depth ?? 1.0;
@@ -2354,14 +2382,15 @@ export function makePlanterLedge(o?: PlanterOptions): THREE.Group {
   for (let i = 0; i < shrubs; i++) {
     const px = -w / 2 + 0.42 + (i * (w - 0.84)) / Math.max(1, shrubs - 1);
     const rad = r.range(0.24, 0.36);
-    ctx.root.add(
-      mesh(blob(rad, ctx.variant >= 1 ? 0 : 1), MAT.plant, {
-        pos: [px + r.range(-0.06, 0.06), h + 0.06 + rad * 0.62, r.range(-0.08, 0.08)],
-      }),
-    );
-    if (ctx.variant === 0 && r.chance(0.6)) {
-      ctx.root.add(mesh(blob(rad * 0.62), MAT.plant, { pos: [px + r.range(-0.2, 0.2), h + 0.06 + rad * 1.1, r.range(-0.12, 0.12)], cast: false }));
-    }
+    // Three greens and three shapes, turned and sized at random, so no two in a row are the same bush.
+    const bush = (R: number, x: number, y: number, z: number, cast: boolean) => {
+      const at: [number, number, number] = [x, y, z], spin: [number, number, number] = [0, r.range(0, 6.28), 0];
+      const heart = mesh(blob(0.3), PLANT_HEART, { pos: at, rot: spin, cast }); heart.scale.setScalar(R / 0.3 * 0.86); ctx.root.add(heart);
+      const leaves = mesh(leafBall(0.3, ctx.variant >= 1 ? 26 : 64, Math.floor(r.range(0, 3))), PLANT_LEAF[Math.floor(r.range(0, PLANT_LEAF.length))], { pos: at, rot: spin, cast: false });
+      leaves.scale.setScalar(R / 0.3); ctx.root.add(leaves);
+    };
+    bush(rad, px + r.range(-0.06, 0.06), h + 0.06 + rad * 0.62, r.range(-0.08, 0.08), true);
+    if (ctx.variant === 0 && r.chance(0.6)) bush(rad * 0.62, px + r.range(-0.2, 0.2), h + 0.06 + rad * 1.1, r.range(-0.12, 0.12), false);
   }
 
   const top = h + 0.07;

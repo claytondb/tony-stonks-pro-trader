@@ -45,6 +45,39 @@ export function needWorld(shader: { vertexShader: string; fragmentShader: string
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPatchWorld;\nvarying vec3 vPatchNormal;');
 }
 
+/**
+ * CARPET TILES: one-metre squares laid quarter-turned, as office carpet is, so each takes the light a little differently;
+ * one in seven is from another batch, and the seams between them show. It is also the ruler speed is read against.
+ */
+export function addCarpetTiles(mat: THREE.MeshStandardMaterial, size = 1.0): void {
+  patchMaterial(mat, `tiles:${size}`, (shader) => {
+    needWorld(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+	{
+		vec2 tp = vPatchWorld.xz / ${size.toFixed(2)}, cell = floor( tp ), in01 = fract( tp );
+		float h = fract( sin( dot( cell, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+		float turn = mod( cell.x + cell.y, 2.0 );
+		diffuseColor.rgb *= 0.90 + 0.13 * turn + 0.10 * ( h - 0.5 );
+		diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.62, 0.74, 0.92 ), step( 0.86, h ) * 0.75 );
+		vec2 edge = min( in01, 1.0 - in01 ) * ${size.toFixed(2)};
+		float px = fwidth( tp.x ) + fwidth( tp.y );
+		float seam = 1.0 - smoothstep( 0.004, 0.012 + px * 0.6, min( edge.x, edge.y ) );
+		diffuseColor.rgb *= 1.0 - 0.34 * seam * clamp( 1.0 - px * 6.0, 0.0, 1.0 );
+	}`);
+  });
+}
+
+/** NEAR FADE: whatever gets between the lens and the player melts away in a fine screen-door pattern, solid at `far` metres, gone at `near`. */
+export function addNearFade(mat: THREE.Material, near = 1.7, far = 3.0): void {
+  patchMaterial(mat, `near:${near},${far}`, (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
+	{
+		float nf = ( length( vViewPosition ) - ${near.toFixed(2)} ) / ${(far - near).toFixed(2)};
+		if ( nf < 1.0 && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) > nf ) discard;
+	}`);
+  });
+}
+
 // ------------------------------------------------------------------ shared noise ---
 
 let noiseTex: THREE.DataTexture | null = null;

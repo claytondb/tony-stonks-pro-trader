@@ -346,7 +346,7 @@ const KEY_LABELS: Record<string, string> = {
   Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', Backquote: '`',
 };
 
-function keyLabel(code: string): string {
+export function keyLabel(code: string): string {
   if (KEY_LABELS[code]) return KEY_LABELS[code];
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);

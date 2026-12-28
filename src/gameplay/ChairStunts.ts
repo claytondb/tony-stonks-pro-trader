@@ -29,7 +29,7 @@ const GRABS: Record<string, [number, number, number, number]> = {
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const ease = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 /** Chair body centre (0.7) to the middle of the chair, and that to its casters. */
-const MID = -0.2, FOOT = 0.5;
+const MID = -0.2, FOOT = 0.5, SEAT = 0.56;
 
 export class ChairStunts {
   /** Holds the chair, turning about its middle. */
@@ -40,13 +40,13 @@ export class ChairStunts {
   private grab: [number, number, number, number] | null = null;
   private hang = 0;
   private down: { t: number; side: number } | null = null;
-  private flicker = 0;
+  private pop = 0;
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private hip = new THREE.Vector3();
   private v = new THREE.Vector3();
 
-  constructor(chairRoot: THREE.Object3D, private show: (on: boolean) => void) {
+  constructor(chairRoot: THREE.Object3D, private show: (scale: number) => void) {
     this.pivot.name = 'chairPivot';
     this.pivot.position.y = MID;
     chairRoot.position.y = -FOOT;
@@ -62,16 +62,17 @@ export class ChairStunts {
     this.flip = { turns, t: 0, dur: Math.max(0.12, seconds), from };
   }
   setGrab(id: string | null): void { this.grab = id ? GRABS[id] ?? [-12, 20, 0, 0] : null; }
-  startBail(side: number): void { this.flip = null; this.grab = null; this.down = { t: 0, side: side < 0 ? -1 : 1 }; this.show(true); }
-  /** Back in the chair, with a flicker so the jump from the floor reads as meant. */
-  getUp(): void { if (!this.down) return; this.down = null; this.flicker = 0.4; }
-  reset(): void { this.flip = null; this.grab = null; this.down = null; this.flicker = 0; this.hang = 0; this.tilt.set(0, 0, 0); this.before(); this.show(true); }
+  startBail(side: number): void { this.flip = null; this.grab = null; this.down = { t: 0, side: side < 0 ? -1 : 1 }; this.show(1); }
+  /** Back in the chair: the pair spring up from nothing, so the jump from the floor reads as meant. */
+  getUp(): void { if (!this.down) return; this.down = null; this.pop = 0.3; }
+  reset(): void { this.flip = null; this.grab = null; this.down = null; this.pop = 0; this.hang = 0; this.tilt.set(0, 0, 0); this.before(); this.show(1); }
 
   private progress(): number { const f = this.flip!; const k = Math.min(1, f.t / f.dur); return f.from + (1 - f.from) * (k * 0.65 + ease(k) * 0.35); }
 
-  before(): void { this.pivot.position.set(0, MID, 0); this.pivot.quaternion.identity(); this.pivot.updateMatrixWorld(true); }
+  before(): void { this.pivot.position.set(0, MID, 0); this.pivot.quaternion.identity(); this.pivot.scale.y = 1; this.pivot.updateMatrixWorld(true); }
 
-  after(dt: number, rider: THREE.Object3D | null, hipHeight: number): void {
+  /** `weight`: how far down he is (TrickAnimator.weight). On the floor the seat gives under it, as a gas lift does. */
+  after(dt: number, rider: THREE.Object3D | null, hipHeight: number, weight = 0, grounded = false): void {
     const g = this.grab, k = 1 - Math.exp(-15 * dt);
     this.tilt.x += ((g ? g[0] * RAD : 0) - this.tilt.x) * k;
     this.tilt.z += ((g ? g[1] * RAD : 0) - this.tilt.z) * k;
@@ -90,8 +91,14 @@ export class ChairStunts {
     this.pivot.position.y = MID - apart * 0.62;
     if (rider) rider.position.y += apart * 0.62;
 
+    if (grounded && !this.down && !this.flip && weight > 0) {
+      const sink = 0.17 * Math.min(1.1, weight);
+      this.pivot.scale.y = 1 - sink; this.pivot.position.y -= FOOT * sink;   // the casters stay where they are
+      if (rider) rider.position.y -= SEAT * sink;
+    }
+
     if (this.down) this.tumble(dt, rider, hipHeight);
-    if (this.flicker > 0) { this.flicker -= dt; this.show(this.flicker <= 0 || Math.floor(this.flicker * 22) % 2 === 0); }
+    if (this.pop > 0) { this.pop -= dt; const t = 1 - Math.max(0, this.pop) / 0.3; this.show(t >= 1 ? 1 : 0.35 + 0.65 * t + 0.22 * Math.sin(Math.PI * t)); }
   }
 
   private tumble(dt: number, rider: THREE.Object3D | null, hipHeight: number): void {

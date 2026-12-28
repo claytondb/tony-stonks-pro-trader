@@ -7,11 +7,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { InputManager } from '../input/InputManager';
-import { THPSControls, type ControlIntent } from '../input/THPSControls';
+import { keyLabel, THPSControls, type ControlAction, type ControlIntent } from '../input/THPSControls';
 import { PhysicsWorld, CHAIR_FOOT_OFFSET, CHAIR_RADIUS } from '../physics/PhysicsWorld';
 import { GrindSystem } from '../physics/GrindSystem';
 import { CameraController } from '../rendering/CameraController';
-import { assistsOn, CAMERA_ZOOM, DEFAULT_GAMEPLAY, type GameplaySettings } from '../ui/GameplaySettings';
+import { applyKeys, assistsOn, CAMERA_ZOOM, DEFAULT_GAMEPLAY, type GameplaySettings } from '../ui/GameplaySettings';
 import { ChairStunts } from '../gameplay/ChairStunts';
 import { LandingMarker } from '../vfx/LandingMarker';
 import type { PlayerTrickState } from '../tricks/PlayerTrickState';
@@ -284,6 +284,10 @@ export class Game {
   };
   
   private specialMeter = 0;
+  /** Points of the open line already turned into meter. */
+  private specialFed = 0;
+  private headAt = new THREE.Vector3();
+  private lastWasSpecial = false;
   /** Live balance readout, 0..1 with 0.5 centred. Written by BalanceSystem, read by the HUD. */
   private balanceState: BalanceState | null = null;
 
@@ -460,6 +464,11 @@ export class Game {
   private readonly SPIN_FAST = 7.2;
   private readonly SPIN_TURN = 5.2;
   private spinVel = 0;
+  private spinDir = 1;
+  /** Landed facing the wrong way: the line is kept, and the seat swivels round to it over a quarter of a second. Radians, drawn only. */
+  private landSwivel = 0;
+  /** Seconds for which a turn key still held from a spin does not steer. */
+  private steerHold = 0;
   /** A landing further than this off your line, either way round, is a bail. Radians. */
   private readonly LAND_TOLERANCE = 1.05;
   /**
@@ -730,12 +739,13 @@ export class Game {
     this.gameplay = { ...DEFAULT_GAMEPLAY, ...s };
     this.cameraController.setZoom(CAMERA_ZOOM[this.gameplay.camera] ?? 1);
     this.cameraController.invertLook = this.gameplay.invertLook;
-    const profile = this.gameplay.keys === 'arrows' ? 'arrows' : 'thps-keyboard';
-    if (this.controls.getProfile() !== profile) this.controls.setProfile(profile);
-    this.hud?.setTrickKeys(this.gameplay.keys);
+    applyKeys(this.controls, this.gameplay);
+    this.hud?.setTrickKeys((a) => this.keyFor(a));
     this.balance.perfect = this.gameplay.perfectBalance;
     if (assistsOn(this.gameplay)) this.assisted = true;
   }
+  /** The key an action is on, as printed in prompts. */
+  private keyFor(a: ControlAction): string { return keyLabel(this.controls.getBindings().keyboard[a][0] ?? ''); }
   /** An assist has been on at some point in this run, so its score is not a record. */
   assisted = false;
 
@@ -815,14 +825,6 @@ export class Game {
     switch (event.type) {
       case 'trick': {
         proceduralSounds.playTrick(event.trick.basePoints);
-        // Only discrete tricks feed the special meter; a grind cannot fill it by existing.
-        if (event.trick.kind !== 'special') {
-          const prev = this.specialMeter;
-          this.specialMeter = Math.min(1, this.specialMeter + event.points / 3000);
-          this.hud?.setSpecial(this.specialMeter);
-          this.controls?.setSpecialReady(this.playerState.hasSpecial || this.specialMeter >= 1);
-          if (prev < 1 && this.specialMeter >= 1) proceduralSounds.playSpecialReady();
-        }
         this.goals?.notifyTrickAt(event.trick.id, this.zoneIdAtPlayer());
         break;
       }
@@ -915,7 +917,7 @@ export class Game {
     // passing `duration / 1000` here converted twice, so a 400 ms trick ran for 0.4 ms — the
     // envelope finished inside the frame it started and released, which is why not one of the
     // per-trick pose signatures had ever been seen on screen.
-    this.trickAnimator?.playTrick(def.id, kind, duration);
+    this.trickAnimator?.playTrick(def.id, kind, held ? 0 : duration);      // a grab is a pose, kept until it is let go
     if (held) this.stunts?.setGrab(def.id); else this.stunts?.startFlip(def.id, (duration / 1000) * 0.78);
     this.heldGrabId = held ? def.id : null;
   }
@@ -1458,7 +1460,12 @@ export class Game {
   /** The checklist outlives the run: what is done stays done (GoalTracker.saveState). */
   private saveGoals(): void {
     if (!this.goals || !this.currentLevelId) return;
-    try { localStorage.setItem(GOALS_KEY + this.currentLevelId, JSON.stringify(this.goals.saveState())); } catch { /* private mode */ }
+    try {
+      localStorage.setItem(GOALS_KEY + this.currentLevelId, JSON.stringify(this.goals.saveState()));
+      // How far along, for the level card in the menu, which has not got the level loaded to ask.
+      const p = this.goals.progress, gaps = this.goals.gapStatus;
+      localStorage.setItem('tsp_level_' + this.currentLevelId, JSON.stringify({ goals: p.filter((g) => g.complete).length, goalsTotal: p.length, gaps: gaps.filter((g) => g.done).length, gapsTotal: gaps.length }));
+    } catch { /* private mode */ }
   }
 
   private restoreGoals(levelId: string): void {
@@ -1490,7 +1497,7 @@ export class Game {
       // above the contact patch, so drop the chair root by that much.
       this.chairParts = parts;
       this.wheelMeshes = parts.casters;
-      this.stunts = new ChairStunts(parts.root, (on) => { this.chairTilt.visible = on; });
+      this.stunts = new ChairStunts(parts.root, (k) => { this.chairTilt.scale.setScalar(k); });
       this.chairTilt.add(this.stunts.pivot);
       // Sparks come off the real caster contact patches, not off a single point.
       this.grindParticles?.setChairSource(parts.root, parts.wheelContactPoints);
@@ -2632,7 +2639,7 @@ export class Game {
 
   /** The button to show in a prompt: the key, or the pad's own face button when one is in hand. */
   private get grindGlyph(): string {
-    return this.controls?.getActiveDevice() === 'gamepad' ? this.controls.padLabel('grind') : this.gameplay.keys === 'arrows' ? '↑' : 'E';
+    return this.controls?.getActiveDevice() === 'gamepad' ? this.controls.padLabel('grind') : this.keyFor('grind');
   }
 
   /** A goal just completed: pay it, announce it, refresh the checklist. */
@@ -4115,12 +4122,14 @@ export class Game {
       this.hud?.hideControlsHint();
     }
 
+    // A turn key still down from the spin is not a request to turn off the line he landed on.
+    if (this.steerHold > 0 && this.playerState.isGrounded) { this.steerHold -= dt; if (Math.abs(intent.turn) < 0.1) this.steerHold = 0; else intent.turn = 0; }
     if (this.gameplay.autoPush && !intent.brake && this.playerState.isGrounded) intent.push = true;
     if (this.bailRecovery > 0) {
       this.bailRecovery = intent.olliePressed && this.bailRecovery < this.BAIL_SECONDS - 0.8 ? 0 : Math.max(0, this.bailRecovery - dt);
       // Down is down: he slides to a stop, and nothing but getting up does anything.
       intent.push = false; intent.turn = 0; intent.spin = 0; intent.brake = true; intent.olliePopped = false;
-      if (this.bailRecovery <= 0) { this.stunts?.getUp(); this.upSince = this.simTime; }
+      if (this.bailRecovery <= 0) { this.stunts?.getUp(); this.upSince = this.simTime; this.paperStorm?.burst(this.chair.position.clone().setY(this.chair.position.y + 0.2), 22, 4); }
     }
 
     // Moving platforms step BEFORE the player's ground test, so a rider on the lift is
@@ -4222,7 +4231,8 @@ export class Game {
       this.wallRoll += (this.wallRollTarget - this.wallRoll) * (1 - Math.exp(-14 * dt));
       const tilt = this.stunts?.tilt;
       this.chairTilt.rotation.x = pitchRad + this.ridePitch + (tilt?.x ?? 0);
-      this.chairTilt.rotation.y = tilt?.y ?? 0;
+      this.landSwivel *= Math.exp(-9 * dt); if (Math.abs(this.landSwivel) < 0.004) this.landSwivel = 0;
+      this.chairTilt.rotation.y = (tilt?.y ?? 0) + this.landSwivel;
       this.chairTilt.rotation.z = rollRad + this.wallRoll + (tilt?.z ?? 0);
     }
 
@@ -4305,7 +4315,7 @@ export class Game {
     this.cameraController.setManualing(this.playerState.isManualing);
     this.updateLandingMarker(dt);
     // Taught where it is needed: over a lip with a deck behind it, until he has done it three times.
-    if (this.breakOutTold < 3 && this.vertAir && this.playerState.isAirborne && !this.lipping && this.deckBehind()) { this.hud?.setGrindPrompt('out', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('breakOut') : this.gameplay.keys === 'arrows' ? 'Shift' : 'X'); this.outPrompt = true; }
+    if (this.breakOutTold < 3 && this.vertAir && this.playerState.isAirborne && !this.lipping && this.deckBehind()) { this.hud?.setGrindPrompt('out', this.controls.getActiveDevice() === 'gamepad' ? this.controls.padLabel('breakOut') : this.keyFor('breakOut')); this.outPrompt = true; }
     else if (this.outPrompt) { this.outPrompt = false; this.hud?.setGrindPrompt('none'); }
     this.cameraController.setVertAir(this.vertAir && this.playerState.isAirborne && !this.lipping, this.vertCoping, this.vertNormal);
     this.cameraController.setWallride(this.wallriding, this.wallN);
@@ -4319,6 +4329,8 @@ export class Game {
       this.hud?.setBalanceMode(this.balance.state.mode);
       this.hud?.setBalanceVisible(true);
       this.hud?.setBalance(this.balance.balance01);
+      this.headAt.set(0, 0.86, 0.1); this.chairTilt.localToWorld(this.headAt).project(this.camera);
+      this.hud?.followHead((this.headAt.x + 1) * 50, (1 - this.headAt.y) * 50);
     } else {
       this.hud?.setBalanceVisible(false);
     }
@@ -4461,7 +4473,7 @@ export class Game {
       const picked = key === '0,0' && side > 0.8 ? 'boardslide' : GRINDS[key] ?? GRINDS['0,0'];
       const special = intent.special && this.playerState.hasSpecial ? TrickRegistry.get(intent.special) : undefined;
       const def = (special?.id === 'insider_trade' ? special : TrickRegistry.get(picked)) ?? null;
-      if (special && def === special) { this.specialMeter = 0; this.hud?.setSpecial(0); this.controls.setSpecialReady(false); this.playerState.hasSpecial = false; proceduralSounds.playSpecialReady(); }
+      if (special && def === special) { this.specialMeter = 0; this.lastWasSpecial = true; this.hud?.setSpecial(0); this.controls.setSpecialReady(false); this.playerState.hasSpecial = false; proceduralSounds.playSpecialReady(); }
 
       this.grindTrick = def;
       const base = def?.basePoints ?? 300;
@@ -4870,7 +4882,7 @@ export class Game {
         airTime: this.playerState.airTime / 1000,
         speed,
         turn: intent.turn,
-        trickId: this.activeTrick?.id ?? (this.grindTrick?.id ?? null),
+        trickId: this.heldGrabId ?? this.activeTrick?.id ?? (this.grindTrick?.id ?? null),
         trickKind: (this.activeTrick?.kind ?? (this.grindTrick ? 'grind' : null)) as
           'flip' | 'grab' | 'grind' | 'manual' | 'spin' | 'special' | null,
         grabHeld: !!this.heldGrabId,
@@ -4879,8 +4891,10 @@ export class Game {
         rollDeg: bal ? bal.rollDegrees : 0,
         bailing: this.bailRecovery > 0,
         pushing: intent.push && this.playerState.isGrounded,
+        crouch: intent.ollieHeld && this.playerState.isGrounded && this.bailRecovery <= 0 ? 0.45 + 0.4 * intent.ollieCharge : 0,
+        balancing: !bal || bal.mode === 'none' ? null : bal.mode === 'noseManual' ? 'manual' : bal.mode,
       });
-      this.stunts?.after(dt, this.playerModel.getModel(), this.trickAnimator.riderHipHeight);
+      this.stunts?.after(dt, this.playerModel.getModel(), this.trickAnimator.riderHipHeight, this.trickAnimator.weight, this.playerState.isGrounded);
       return;
     }
 
@@ -5489,6 +5503,17 @@ export class Game {
       const line = Math.hypot(vel.x, vel.z) > 2.5 ? Math.abs(wrapPi(Math.atan2(vel.x, vel.z) - yawOf(this.chair.quaternion))) : 0;
       const across = this.cumulativeSpinDegrees > 50 && line > this.LAND_TOLERANCE && line < Math.PI - this.LAND_TOLERANCE;
       const unfinished = this.activeTrick !== null && this.activeTrick.kind === 'flip' && this.simTime < this.activeTrick.doneAt;
+      const spun = this.cumulativeSpinDegrees > 50;
+      if (!(this.heldGrabId || across || unfinished) && spun && line > 0.1) {
+        const go = Math.atan2(vel.x, vel.z);
+        let off = wrapPi(yawOf(this.chair.quaternion) - go);
+        if (Math.abs(off) > 1.6 && Math.sign(off) === this.spinDir) off -= this.spinDir * Math.PI * 2;   // carry on round, never back
+        this.landSwivel = off;
+        this.physics.setRotationY(this.chairBody, go);
+        this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
+        this.turnRate = 0; this.turnCommand = 0;
+      }
+      if (spun) this.steerHold = 0.35;
       if (this.heldGrabId || across || unfinished) {
         this.bail('landing');
       } else if (this.score.isOpen) {
@@ -5520,6 +5545,15 @@ export class Game {
     // The meter used to drain the instant it filled, which meant `specialMeter >= 1` was true
     // for exactly one frame and the four special tricks were unreachable in practice. It now
     // holds once full and is spent — either by firing a special, or by bailing.
+    // Every point a line earns fills it as it is earned, a held grind included: 100 points is about 3%.
+    const earned = this.score.isOpen ? this.score.linePoints : 0;
+    if (earned > this.specialFed && !this.lastWasSpecial) {
+      const prev = this.specialMeter;
+      this.specialMeter = Math.min(1, this.specialMeter + (earned - this.specialFed) / 3000);
+      this.hud?.setSpecial(this.specialMeter);
+      if (prev < 1 && this.specialMeter >= 1) proceduralSounds.playSpecialReady();
+    }
+    this.specialFed = earned; this.lastWasSpecial = false;
     // It leaks away while you are not in a line: about a percent a second, as in THPS.
     if (this.specialMeter > 0 && !this.score.isOpen) { this.specialMeter = Math.max(0, this.specialMeter - 0.01 * dt); this.hud?.setSpecial(this.specialMeter); }
     if (this.gameplay.alwaysSpecial && this.specialMeter < Game.SPECIAL_COST) { this.specialMeter = Game.SPECIAL_COST; this.hud?.setSpecial(1); }
@@ -6480,6 +6514,7 @@ export class Game {
       const want = !free ? 0 : Math.abs(intent.spin) > 0.05 ? -intent.spin * this.SPIN_FAST : this.vertAir ? 0 : -intent.turn * this.SPIN_TURN;
       this.spinVel = free ? this.spinVel + (want * this.spinMultiplier - this.spinVel) * (1 - Math.exp(-(want ? 22 : 16) * dt)) : 0;
       if (Math.abs(this.spinVel) > 0.05) {
+        this.spinDir = Math.sign(this.spinVel);
         this.physics.setRotationY(this.chairBody, Math.atan2(fwdFlat.x, fwdFlat.z) + this.spinVel * dt);
         this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
       }

@@ -2,15 +2,17 @@
  * What the controls screen lists. Read out of the live tables (THPSControls, MoveList), so the screen
  * cannot say one thing while the game does another.
  */
-import { THPSControls, type BindingProfile } from '../input/THPSControls';
+import { keyLabel, THPSControls, type BindingProfile } from '../input/THPSControls';
+import { applyKeys, type GameplaySettings } from './GameplaySettings';
 import { FLIPS, GRABS, GRINDS } from '../tricks/MoveList';
 import { TrickRegistry } from '../tricks/TrickRegistry';
 
-export function controlRows(profile: BindingProfile = 'thps-keyboard'): { action: string; keyboard: string; gamepad: string }[] {
+/** `set` is a layout by name, or the player's own settings with whatever he has moved. */
+export function controlRows(set: BindingProfile | GameplaySettings = 'thps-keyboard'): { action: string; keyboard: string; gamepad: string }[] {
   const c = new THPSControls();
-  c.setProfile(profile);
+  if (typeof set === 'string') c.setProfile(set); else applyKeys(c, set);
   const rows = c.getBindingHelp(), kb = (a: string) => rows.find((r) => r.action.startsWith(a))?.keyboard ?? '', gp = (a: string) => rows.find((r) => r.action.startsWith(a))?.gamepad ?? '';
-  const ollie = { k: kb('Ollie'), g: gp('Ollie') }, grind = { k: profile === 'arrows' ? '↑' : 'E', g: c.padLabel('grind') };
+  const ollie = { k: kb('Ollie'), g: gp('Ollie') }, grind = { k: keyLabel(c.getBindings().keyboard.grind[0]), g: c.padLabel('grind') };
   c.dispose();
   const at = rows.findIndex((r) => r.action.startsWith('Pause'));
   rows.splice(at < 0 ? rows.length : at, 0,

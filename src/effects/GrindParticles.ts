@@ -327,9 +327,9 @@ export class GrindParticles {
       // follow camera actually sits at, the old 0.014-0.03 range came out at ONE pixel and
       // clamped — which is why the spray read as a thin trickle in the gameplay frame
       // while looking fine in a close-up. These are the sizes that survive the follow shot.
-      this.size[i] = ember ? 0.11 + Math.random() * 0.09
-        : near ? 0.075 + Math.random() * 0.075
-        : 0.060 + Math.random() * 0.080;
+      this.size[i] = ember ? 0.075 + Math.random() * 0.06
+        : near ? 0.045 + Math.random() * 0.045
+        : 0.042 + Math.random() * 0.055;
       this.kind[i] = ember ? KIND_EMBER : KIND_FINE;
       // The near-field cluster carries most of the white-hot cores; the long fliers have
       // had time to cool, so they stay orange. That gradient is the whole look.
@@ -362,7 +362,7 @@ export class GrindParticles {
       // is not fewer sparks, it is that the spray must stop getting denser exactly when the
       // blur, the streaks, the paper and the shakes are all also getting louder. It reaches
       // its full look at a normal grind speed and then holds.
-      const rate = 180 + Math.min(1, speed / 10) * 320;
+      const rate = 110 + Math.min(1, speed / 10) * 170;       // half of what it was: it hid the chair, the rail and the score
       this.spawnAccumulator += dt * rate;
       let budget = 34; // cap per frame so a long stall cannot dump the whole pool at once
       while (this.spawnAccumulator >= 1 && budget-- > 0) {
@@ -509,7 +509,7 @@ export class GrindParticles {
       // HDR: a hot spark peaks around 7 linear, well past the 0.95 bloom gate and under the
       // 12.0 input clamp, so it clips to a white core with a tight halo. A cool one peaks
       // near 3 — over the gate, so it still halates, but it stays unmistakably ORANGE.
-      const peak = hot ? 6.8 : 2.9;
+      const peak = hot ? 4.4 : 2.1;
       const bright = (fine ? 0.55 + t * t * peak : 0.4 + t * peak * 0.42) * twinkle;
 
       hpa[i * 3] = this.px[i];

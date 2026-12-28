@@ -49,9 +49,19 @@ export const CUBICLE_CHAOS_LAYOUT: readonly SkateItem[] = [
   { type: 'rail', x: -9.61, z: -11.39, yaw: 0, hw: 0.08, hd: 3.51, h: 0.8 },
   { type: 'rail', x: -15.56, z: -13.62, yaw: 2.3562, hw: 0.08, hd: 4.15, h: 0.8 },
   { type: 'qp', x: -7.64, z: -21.25, yaw: 3.1416, hw: 3.09, hd: 1.15, h: 1.6 },
-  { type: 'kicker', x: -2.58, z: -15.41, yaw: 1.309, hw: 1.7, hd: 0.9, h: 0.85 },
+  { type: 'kicker', x: -2.58, z: -12.2, yaw: 1.309, hw: 1.7, hd: 0.9, h: 0.85 },   // hand edit: out of the way of the ramp behind it
   { type: 'ledge', x: 4.89, z: -10.05, yaw: 0, hw: 0.6, hd: 1.98, h: 0.42 },
+  // Hand additions, 2026-12-28, after filming THPS 1+2: there you never coast more than a second without something to hit.
+  { type: 'rail', x: 17.6, z: -11.0, yaw: 0, hw: 0.08, hd: 2.6, h: 0.8 },          // straight out of the Bull Run screen
+  { type: 'rail', x: 17.0, z: 0.9, yaw: 1.5708, hw: 0.08, hd: 3.2, h: 0.8 },
+  { type: 'pad', x: -5.4, z: 1.7, yaw: 1.5708, hw: 1, hd: 2.2, h: 0.3 },
 ];
+
+/** THE LONG TABLE: whiteboard ramps up to both ends of a boardroom table, across the middle of the corridor. Jump it, or grind its edge. */
+export const LONG_TABLE = { x: 13.4, z: -6, length: 5.2, width: 2.0, rampW: 2.6, rampD: 1.9, h: 0.85 };
+
+/** The north wall is one ramp from corner to corner: the three screens, with plywood between them. */
+export const NORTH_RAMP = { from: -19.79, to: 19.79, coping: -22.4, depth: 2.3, height: 1.75 };
 
 /**
  * Hand-placed, not simulated: whiteboard kickers on the MEZZANINE, aimed south through the two

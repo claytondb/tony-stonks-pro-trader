@@ -683,9 +683,10 @@ export class CameraController {
     // the pivot is raised above the chair, so the vertical component differs.
     this._boomVec.copy(this.target.position).add(this.currentOffset).sub(this._pivot);
     this.applyBoomCollision(dt);
+    this.stepClear(dt);
 
     // Sliding the lens down the boom toward the pivot is what a pull-in IS.
-    this._followPos.copy(this._pivot).addScaledVector(this._boomVec, this.boomScale);
+    this._followPos.copy(this._pivot).addScaledVector(this._boomVec, this.boomScale).addScaledVector(this._whiskerRight, this.aside);
 
     // ---- 6. look-at ----------------------------------------------------------
     this._forward.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
@@ -707,13 +708,20 @@ export class CameraController {
     if (this.vertBlend > 0.002) {
       const n = this.vertNormal, t = this.target.position, b = this.vertBlend * this.vertBlend * (3 - 2 * this.vertBlend);
       if (!this.vertWas) { this.vertYaw = this.camYaw; this.vertWas = true; }
-      this.vertYaw += angleDelta(riderYaw, this.vertYaw) * damp(6.5, dt);
-      const D = 4.35 * this.zoomScale, steep = 1.18, back = D * Math.cos(steep);
+      // Turn with him, but not all the way: past about a right angle the lens would be backing into the building. It
+      // stops at the side of the wall, looking along the ramp and down at where he will land, and the ordinary chase
+      // picks him up from there. Short hops are watched from half way up, big airs from higher.
+      const out = Math.atan2(n.x, n.z), side = angleDelta(this.vertYaw, out), LIMIT = 1.05;
+      let turn = angleDelta(riderYaw, out);
+      if (Math.abs(turn) < LIMIT) turn = LIMIT * (Math.sign(Math.abs(side) > 0.2 ? side : turn) || 1);
+      this.vertYaw += angleDelta(out + turn, this.vertYaw) * damp(6.5, dt);
+      const high = Math.min(1, Math.max(0, t.y - this.vertCoping.y - 0.5) / 2.5);
+      const D = 4.45 * this.zoomScale, steep = 0.80 + 0.26 * high, back = D * Math.cos(steep);
       this._vertPos.set(t.x - Math.sin(this.vertYaw) * back, t.y + D * Math.sin(steep), t.z - Math.cos(this.vertYaw) * back);
       // The building is right behind the coping: slide the lens out of it, into the room.
       const gap = (this._vertPos.x - this.vertCoping.x) * n.x + (this._vertPos.z - this.vertCoping.z) * n.z;
       if (gap < 0.1) this._vertPos.addScaledVector(n, 0.1 - gap);
-      this._vertLook.copy(t).addScaledVector(n, 0.35); this._vertLook.y -= 0.15;
+      this._vertLook.copy(t).addScaledVector(n, 0.75); this._vertLook.y -= 0.35;      // room on the side he is coming down
       this._desiredPos.lerp(this._vertPos, b);
       this._desiredLookAt.lerp(this._vertLook, b);
       posFollow = Math.max(posFollow, 16 * b);
@@ -851,6 +859,30 @@ export class CameraController {
     const rate = allowed < this.boomScale ? this.boomInRate : this.boomOutRate;
     this.boomScale += (allowed - this.boomScale) * damp(rate, dt);
     this.boomScale = THREE.MathUtils.clamp(this.boomScale, this.minBoomScale, 1);
+  }
+
+  /**
+   * A wall running ALONGSIDE the boom never blocks it, and still fills a third of the picture. Feel to either side of
+   * where the lens is going and step away from whatever is within arm's reach, up to 1.1 m, gently.
+   */
+  private aside = 0;
+  private stepClear(dt: number): void {
+    let want = 0;
+    if (this.occlusionProbe) {
+      const REACH = 2.0, near = (side: number): number => {
+        let least = REACH;
+        for (const along of [1, 0.62]) {
+          this._probeTo.copy(this._pivot).addScaledVector(this._boomVec, this.boomScale * along);
+          this._probeDir.copy(this._whiskerRight).multiplyScalar(side);
+          const hit = this.occlusionProbe!(this._probeTo, this._probeDir, REACH);
+          if (hit !== null && Number.isFinite(hit) && hit < least) least = hit;
+        }
+        return least;
+      };
+      const r = near(1), l = near(-1);
+      if (r < REACH || l < REACH) want = THREE.MathUtils.clamp((r - l) * 0.62, -1.1, 1.1);
+    }
+    this.aside += (want - this.aside) * damp(5, dt);
   }
 
   /**

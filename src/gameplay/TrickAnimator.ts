@@ -133,7 +133,26 @@ export interface PoseInput {
   bailing: boolean;
   /** True on the frames the player is kicking the floor to accelerate. */
   pushing: boolean;
+  /** 0..1, how far down he is for the ollie being charged. */
+  crouch?: number;
+  /** What he is keeping his balance on, if anything. */
+  balancing?: 'manual' | 'grind' | 'lip' | null;
 }
+
+/**
+ * Where a grabbing hand goes, in the chair root's frame (+Z the backrest, +x his left, metres), and where the other arm
+ * is thrown. From behind and four metres away the thrown arm IS the grab: it breaks the outline, the hand does not.
+ */
+interface Reach { hand: 0 | 1; at: [number, number, number]; free?: [number, number, number]; both?: boolean; fold: number; side: number }
+const REACH: Record<string, Reach> = {
+  indy: { hand: 1, at: [-0.25, 0.56, 0.02], free: [0.92, 0.55, 0.0], fold: 0.42, side: 0.34 },
+  melon: { hand: 0, at: [0.25, 0.56, 0.02], free: [-0.92, 0.55, 0.0], fold: 0.42, side: -0.34 },
+  nosegrab: { hand: 1, at: [-0.04, 0.98, 0.30], free: [0.62, 0.62, -0.48], fold: 0.40, side: 0.05 },
+  tailgrab: { hand: 1, at: [-0.10, 0.52, -0.24], free: [0.40, 0.80, 0.44], fold: -0.12, side: 0.30 },
+  benihana: { hand: 1, at: [-0.10, 0.52, -0.24], free: [0.60, 0.80, 0.10], fold: 0.0, side: 0.32 },
+  madonna: { hand: 0, at: [0.17, 0.95, 0.28], free: [-0.55, 0.82, -0.15], fold: 0.10, side: -0.20 },
+  keyboard_clutch: { hand: 0, at: [0.22, 0.48, 0.05], both: true, fold: 0.62, side: 0 },
+};
 
 /**
  * Seat-pan TOP height above the chair root's origin, per ChairModel tier
@@ -342,6 +361,7 @@ export interface AnimatorConfig {
 // Bone slots
 // ---------------------------------------------------------------------------
 
+const TAU_W = Math.PI * 2;
 const HIPS = 0, SPINE = 1, CHEST = 2, UPCHEST = 3, NECK = 4, HEAD = 5;
 const SHO_L = 6, UARM_L = 7, FARM_L = 8, HAND_L = 9;
 const SHO_R = 10, UARM_R = 11, FARM_R = 12, HAND_R = 13;
@@ -372,7 +392,6 @@ MIRROR_SLOT[TOE_L] = TOE_R; MIRROR_SLOT[TOE_R] = TOE_L;
 
 const G_TORSO = [SPINE, CHEST, UPCHEST];
 const G_ARM_L = [SHO_L, UARM_L, FARM_L, HAND_L];
-const G_ARM_R = [SHO_R, UARM_R, FARM_R, HAND_R];
 const G_ARMS = [SHO_L, UARM_L, FARM_L, HAND_L, SHO_R, UARM_R, FARM_R, HAND_R];
 const G_LEGS = [THIGH_L, SHIN_L, FOOT_L, TOE_L, THIGH_R, SHIN_R, FOOT_R, TOE_R];
 const G_UPPER = [SPINE, CHEST, UPCHEST, NECK, HEAD, ...G_ARMS];
@@ -1284,6 +1303,15 @@ export class TrickAnimator {
   /** Hips above the model's own origin, metres. */
   get riderHipHeight(): number { return this.hipHeight; }
 
+  /**
+   * WEIGHT. One spring, 0 = sitting, 1 = right down in his knees, a little below 0 = stretched up. It follows the crouch
+   * while an ollie is charged, is thrown upward by the pop and driven down by the landing. Hips, back, head and the seat
+   * itself all read it, the head a moment late.
+   */
+  private squash = 0; private squashVel = 0; private headLag = 0; private flight = 0; private bailTime = 0; private wobble = 0;
+  /** How far down his weight is, for the chair under him. */
+  get weight(): number { return this.squash; }
+
   // Pose accumulators (indexed by slot). Reset and refilled every frame; never reallocated.
   private aX = new Float32Array(SLOT_COUNT);
   private aY = new Float32Array(SLOT_COUNT);
@@ -2127,6 +2155,7 @@ export class TrickAnimator {
     this.resetPose();
     this.poseRideBase(p);
     this.poseLayers(p);
+    this.reach = null;
     this.poseTrick();
     this.writeBones();
     // The hands go on LAST, onto bones that already hold this frame's torso and this frame's
@@ -2186,8 +2215,18 @@ export class TrickAnimator {
     else this.pushPhase = this.pushSm > 0.02 ? (this.pushPhase + dt / this.config.pushCycle) % 1 : 0;
 
     // Landing compression: a short squash the frame the wheels come back down.
-    if (p.grounded && !this.wasGrounded) this.landPop = 1;
+    if (p.grounded && !this.wasGrounded) { this.landPop = 1; this.squashVel += 20 + 14 * Math.min(1, this.flight / 0.9); }
+    if (!p.grounded && this.wasGrounded) this.squashVel -= 9;
     this.wasGrounded = p.grounded;
+    if (!p.grounded) this.flight = p.airTime;
+    for (let left = dt; left > 0; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      this.squashVel += ((Math.min(1, p.crouch ?? 0) - this.squash) * 169 - this.squashVel * 14) * h;
+      this.squash = Math.max(-0.35, Math.min(1.25, this.squash + this.squashVel * h));
+    }
+    this.headLag = A(this.headLag, this.squash, dt, 0.07);
+    this.bailTime = p.bailing ? this.bailTime + dt : 0;
+    this.wobble += dt * TAU_W * (3.2 + 1.6 * Math.abs(this.balSm));
     this.landPop = Math.max(0, this.landPop - dt / 0.28);
   }
 
@@ -2450,11 +2489,15 @@ export class TrickAnimator {
 
     // Landing compression.
     if (this.landPop > 0) {
-      const k = this.landPop * this.landPop;
-      this.addGroup(G_TORSO, 0.22 * k, 0, 0);
-      this.addGroup(G_ARMS, 0.18 * k, 0, 0);
-      this.hipOff.y -= 0.035 * k;
       if (!p.grounded) this.landPop = 0;
+    }
+    const w = this.squash * (1 - this.bailSm);
+    if (Math.abs(w) > 0.005) {
+      this.addRot(HIPS, 0.14 * w, 0, 0);
+      this.addRot(SPINE, 0.36 * w, 0, 0); this.addRot(CHEST, 0.55 * w, 0, 0); this.addRot(UPCHEST, 0.55 * w, 0, 0);
+      this.addRot(HEAD, 0.55 * w - 0.75 * this.headLag, 0, 0);     // eyes stay on the road, a beat behind the body
+      this.hipOff.y -= 0.115 * w;
+      this.hipOff.z -= 0.035 * Math.max(0, w);
     }
   }
 
@@ -2529,7 +2572,14 @@ export class TrickAnimator {
       // lean's weight-back, the push cycle's load and thrust, a trick's hip signature — slides
       // both hands off the rail by that much. It is only two or three centimetres, which is
       // precisely the size of gap that reads as "not quite holding on".
-      _v1.copy(this.gripRel[i]).sub(this.hipOff).sub(_v2);
+      _v1.copy(this.gripRel[i]);
+      const r = this.reach;
+      if (r && (r.both || r.hand === i)) {
+        const c = this.config;
+        _v3.set(r.at[0] * r.mirror * (r.both && r.hand !== i ? -1 : 1) - c.pelvisLateral, r.at[1] - this.seatLocal.y - c.pelvisAboveSeat, r.at[2] - this.seatLocal.z - c.pelvisForward);
+        _v1.lerp(_v3, r.k);
+      }
+      _v1.sub(this.hipOff).sub(_v2);
 
       // The elbow breaks OUTWARD, down and a little back — the way it does on a scooter bar.
       // Outward has to dominate: break the elbow mostly downward instead and both arms collapse
@@ -2768,32 +2818,40 @@ export class TrickAnimator {
       this.releaseGrip(pushIdx, k);
     }
 
-    // --- balance: ONE hand off the rail, out as a wing, on the manual / grind axis -------
-    const bal = this.balSm;
-    const balancing = p.trickKind === 'manual' || p.trickKind === 'grind';
-    if (balancing || Math.abs(bal) > 0.06) {
-      const amp = (balancing ? 0.45 : 0) + Math.min(0.55, Math.abs(bal) * 0.9);
-      if (amp > 0.02) {
-        // The free hand is the one on the push-leg side; the other stays gripping the backrest.
-        const ua = pushIdx === 0 ? UARM_L : UARM_R;
-        const fa = pushIdx === 0 ? FARM_L : FARM_R;
-        this.blendDir(ua, pushSide * 0.92, 0.28, 0.26, amp * 0.95);
-        this.blendDir(fa, pushSide * 0.84, 0.44, 0.30, amp * 0.85);
-        this.raiseWeight(ua, 0.95 * amp); this.raiseWeight(fa, 0.95 * amp);
-        this.releaseGrip(pushIdx, amp * 0.95);
-        // The gripping arm only opens up a little — the hand stays on the rail.
-        const gua = pushIdx === 0 ? UARM_R : UARM_L;
-        this.addRot(gua, 0, 0, -pushSide * 0.20 * amp);
-        // Countering a roll means both arms swing the SAME way, not mirrored.
-        const wind = -bal * 0.85 * (balancing ? 1 : 0.6);
-        this.addGroup(G_ARM_L, 0, 0, wind);
-        this.addGroup(G_ARM_R, 0, 0, wind);
-        this.addGroup(G_TORSO, 0, 0, -bal * 0.16);
-        this.addRot(HEAD, 0, bal * 0.20, 0);
-        // The free leg comes off the floor and out to windmill with the arm.
-        const th = pushIdx === 0 ? THIGH_L : THIGH_R;
-        this.blendDir(th, pushSide * 0.54, -0.74, 0.40, 0.5 * amp);
+    // --- balance: he fights the needle with everything he has ---------------------------
+    // The body goes the way the needle goes and the arms go against it, like a man on a wall: the arm on the falling side
+    // comes up, the other drops, and near the end all of it shakes. On a rail or the coping both hands are off the chair;
+    // in a manual one hand holds on, because it is the backrest he is tipping.
+    const bal = Math.sign(this.balSm) * Math.abs(this.balSm) ** 0.7;      // a small tilt of the needle already shows
+    const on = p.balancing ?? null;
+    if (on || Math.abs(bal) > 0.06) {
+      const amp = on ? 1 : Math.min(0.55, Math.abs(bal) * 0.9);
+      const shake = Math.sin(this.wobble) * 0.16 * Math.abs(bal) ** 1.4 + Math.sin(this.wobble * 0.37) * 0.05;
+      const sideways = on === 'manual' ? 0.25 * Math.sin(this.wobble * 0.21) : bal;
+      for (let i = 0; i < 2; i++) {
+        const side = i === 0 ? 1 : -1, wing = on === 'manual' && i !== pushIdx ? 0 : amp;
+        if (wing <= 0) continue;
+        const ua = i === 0 ? UARM_L : UARM_R, fa = i === 0 ? FARM_L : FARM_R;
+        const fall = -side * sideways;                            // +1: this is the side he is falling to
+        const lift = 0.16 + 0.95 * Math.max(0, fall) - 0.62 * Math.max(0, -fall) + shake * side;
+        this.blendDir(ua, side * 0.95, lift * 0.85, 0.16, 0.96 * wing);
+        this.blendDir(fa, side * 0.90, lift * 1.25 + 0.10, 0.22, 0.92 * wing);
+        this.raiseWeight(ua, wing); this.raiseWeight(fa, wing);
+        this.releaseGrip(i, wing);
       }
+      if (on === 'manual') {
+        this.addGroup(G_TORSO, 0.10 + 0.20 * bal, 0, shake * 0.35);
+        this.addRot(HEAD, -0.30 * bal, 0, 0);
+        this.hipOff.z += 0.05 * bal;
+      } else if (on) {
+        this.addRot(HIPS, 0, 0, bal * 0.16);
+        this.addGroup(G_TORSO, 0.12, 0, bal * 0.22 + shake * 0.35);
+        this.addRot(HEAD, -0.16, bal * 0.10, -bal * 0.60);        // the head stays level
+        this.hipOff.x -= bal * 0.085;
+        this.hipOff.y -= 0.045;
+      }
+      const th = pushIdx === 0 ? THIGH_L : THIGH_R;               // and the free leg windmills with the arms
+      this.blendDir(th, pushSide * (0.50 - 0.40 * pushSide * sideways), -0.74, 0.34, 0.55 * amp);
     }
 
     // --- bail: forget everything, sprawl -----------------------------------------------
@@ -2812,9 +2870,16 @@ export class TrickAnimator {
         this.raiseWeight(ua, k); this.raiseWeight(fa, k);
         this.raiseWeight(th, k); this.raiseWeight(sh, k);
         this.releaseGrip(i, k);
+        // Down: everything lands a moment after he does, then he gets his hands under him.
+        const flat = k * smoothstep((this.bailTime - 0.62 - i * 0.07) / 0.26), up = k * smoothstep((this.bailTime - 1.35) / 0.4);
+        this.blendDir(th, side * 0.24, -0.96, 0.06 + 0.55 * up * i, flat);
+        this.blendDir(sh, side * 0.16, -0.98, -0.05 - 0.5 * up * i, flat);
+        this.blendDir(ua, side * (0.62 + 0.2 * up), 0.72 - 0.75 * up, 0.10 + 0.45 * up, flat);
+        this.blendDir(fa, side * (0.30 - 0.1 * up), 0.94 - 0.5 * up, 0.12 + 0.75 * up, flat);
       }
-      this.addGroup(G_TORSO, -0.45 * k, 0.25 * k, 0.30 * k);
-      this.addRot(HEAD, -0.40 * k, 0.30 * k, 0);
+      const limp = k * (1 - 0.8 * smoothstep((this.bailTime - 0.62) / 0.3)), rise = k * smoothstep((this.bailTime - 1.35) / 0.4);
+      this.addGroup(G_TORSO, -0.45 * limp - 0.16 * rise, 0.25 * limp, 0.30 * limp);
+      this.addRot(HEAD, -0.40 * limp - 0.45 * rise, 0.30 * limp, 0);
       this.raiseWeight(HEAD, 0.9 * k); this.raiseWeight(SPINE, k); this.raiseWeight(CHEST, k);
       this.hipOff.y -= 0.05 * k;
       this.hipOff.z -= 0.04 * k;
@@ -2878,7 +2943,25 @@ export class TrickAnimator {
     this.hipOff.x += a.sig.hx * envBody;
     this.hipOff.y += a.sig.hy * envBody;
     this.hipOff.z += a.sig.hz * envBody;
+
+    const r = REACH[a.id];
+    this.reach = null;
+    if (r && a.sustained) {
+      const g = smoothstep(a.t / 0.11) * a.release;
+      const hand = goofy ? 1 - r.hand : r.hand, other = 1 - hand;
+      this.reach = { hand, at: r.at, mirror, both: !!r.both, k: g };
+      this.addRot(HIPS, r.fold * 0.35 * g, 0, -r.side * 0.35 * mirror * g);
+      this.addGroup(G_TORSO, r.fold * 0.75 * g, 0, -r.side * 0.55 * mirror * g);
+      this.addRot(HEAD, 0, 0, r.side * 0.25 * mirror * g);
+      this.gripK[hand] = Math.max(this.gripK[hand], g); if (r.both) this.gripK[other] = Math.max(this.gripK[other], g);
+      if (r.free) {
+        const ua = other === 0 ? UARM_L : UARM_R, fa = other === 0 ? FARM_L : FARM_R, [x, y, z] = r.free;
+        this.blendDir(ua, x * mirror, y, z, g); this.blendDir(fa, x * 0.55 * mirror, y, z * 0.6, g);
+        this.raiseWeight(ua, g); this.raiseWeight(fa, g); this.releaseGrip(other, g);
+      }
+    }
   }
+  private reach: { hand: number; at: [number, number, number]; mirror: number; both: boolean; k: number } | null = null;
 
   // -------------------------------------------------------------------------
   // Write-out
