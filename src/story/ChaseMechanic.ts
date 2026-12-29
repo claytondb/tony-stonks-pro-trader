@@ -78,12 +78,14 @@ export class ChaseMechanic {
     // Update chase distance
     // Positive = player ahead, negative = agents catching up
     const speedDifference = effectivePlayerSpeed - effectiveAgentSpeed;
-    this.chaseDistance = Math.max(0, Math.min(100, this.chaseDistance + speedDifference * dt * 2));
+    // Pulling away counts double. Both ways alike, a fall or a wrong turn was the end: an ordinary rider at an ordinary nine
+    // metres a second lasted eight seconds in the finale. Now about forty-five, without a trick, and tricks buy more.
+    this.chaseDistance = Math.max(0, Math.min(100, this.chaseDistance + speedDifference * dt * (speedDifference < 0 ? 1 : 2)));
     
     // Check if caught
     if (this.chaseDistance <= 0) {
+      this.isActive = false;      // before the call: being put back at a checkpoint starts it again
       this.callbacks.onCaught?.();
-      this.isActive = false;
       return;
     }
     

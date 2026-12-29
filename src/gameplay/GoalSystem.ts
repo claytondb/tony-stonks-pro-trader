@@ -53,6 +53,7 @@ import { FOREST } from '../world/ForestLevel';
 import { YARD } from '../world/TrainyardLevel';
 import { ROOFS } from '../world/RooftopLevel';
 import { PIER } from '../world/PierLevel';
+import { PLAZA } from '../world/PlazaLevel';
 import { STAIR_LETTERS, STAIR_BUCKETS, STAIR_HIDDEN, STAIR_GAPS, STAIR_EXIT_ZONE } from '../world/StairwellLevel';
 import { GARAGE_LETTERS, GARAGE_GAPS, GARAGE_CONES, GARAGE_HIDDEN, GARAGE_EXIT_ZONE } from '../world/GarageLevel';
 
@@ -1688,8 +1689,7 @@ register({
 });
 
 // =========================================================================
-// FREE SKATE — ch2_downtown. 140x140 plaza, benches at x = +/-15, stair set and
-// handrails at z=-50, half pipe at z=+30.
+// FREE SKATE — ch2_downtown, Exchange Square (src/world/PlazaLevel.ts)
 // =========================================================================
 register({
   levelId: 'ch2_downtown',
@@ -1699,61 +1699,14 @@ register({
   sickScore: 200000,
   goals: [
     ...scoreTierGoals(20000, 110000, 200000, { high: 2500, pro: 6500, sick: 16000 }),
-
-    lettersGoal(
-      letters([
-        [-3, 2.5, -50], // S — over the west handrail
-        [3, 2.5, -50], // T — over the east handrail
-        [-15, 1.8, -20], // O — on a west bench
-        [15, 1.8, 0], // N — on an east bench
-        [-30, 2.2, -30], // K — on the north-west planter
-        [0, 4.0, 30], // S — in the half pipe
-      ]),
-      3000
-    ),
-
-    hiddenFileGoal([30, 2.2, 30], 5000, 'inside the south-east planter'),
-
-    smashGoal('Smash 2 trash cans and 4 planters', 4, 2500, [
-      { id: 'bin_w', label: 'Trash Can', position: [-25, 0, 0] },
-      { id: 'bin_e', label: 'Trash Can', position: [25, 0, 0] },
-      { id: 'planter_nw', label: 'Planter', position: [-30, 0, -30] },
-      { id: 'planter_ne', label: 'Planter', position: [30, 0, -30] },
-      { id: 'planter_sw', label: 'Planter', position: [-30, 0, 30] },
-      { id: 'planter_se', label: 'Planter', position: [30, 0, 30] },
-    ]),
-
-    trickAtGoal(
-      'grind_handrails',
-      'Grind the stair handrails',
-      { id: 'stair_set', label: 'the stair set', center: [0, 1.5, -50], radius: 14, height: 12 },
-      GRIND_TRICK_IDS,
-      4,
-      2500
-    ),
-
-    trickAtGoal(
-      'bench_run',
-      'Grind 6 plaza benches',
-      { id: 'plaza', label: 'the plaza', center: [0, 1.0, -20], radius: 45, height: 10 },
-      GRIND_TRICK_IDS,
-      6,
-      2000
-    ),
-
+    lettersGoal(letters(PLAZA.letters), 3000),
+    hiddenFileGoal(PLAZA.hidden, 5000, 'behind the columns of the Exchange'),
+    smashGoal('Send 5 litter bins flying', 5, 2500, PLAZA.bins.map((p, i) => ({ id: `bin_${i + 1}`, label: 'Trash Can', position: p }))),
+    trickAtGoal('grind_handrails', 'Grind down the long steps', { id: 'long_steps', label: 'the long steps', center: [-5, 1.4, 20.4], radius: 9.6, height: 7 }, GRIND_TRICK_IDS, 4, 2500),
+    trickAtGoal('fountain_grind', 'Grind the rim of the fountain', { id: 'fountain', label: 'the fountain', center: [-5, 1.4, 1.4], radius: 9.4, height: 4 }, GRIND_TRICK_IDS, 3, 2500),
     comboGoal(15000, 3000),
-
-    gapListGoal(
-      [
-        { id: 'stair_gap', name: 'Nine Stair Gap', bonus: 450, from: [0, 0, -55], to: [0, 0, -45], radius: 6 },
-        { id: 'bench_gap', name: 'Bench To Bench', bonus: 250, from: [-15, 0, -40], to: [-15, 0, -20], radius: 5 },
-        { id: 'plaza_gap', name: 'Plaza Gap', bonus: 350, from: [-15, 0, 0], to: [15, 0, 0], radius: 7 },
-        { id: 'pipe_gap', name: 'Half Pipe Channel', bonus: 600, from: [-7, 0, 30], to: [7, 0, 30], radius: 6 },
-      ],
-      3500
-    ),
-
-    timeGoal('survive', 120, 2500, 'Survive downtown for 2 minutes'),
+    gapListGoal(PLAZA.gaps, 3500),
+    timeGoal('survive', 120, 2500, 'Skate the full 2 minute session'),
   ],
 });
 
@@ -1775,6 +1728,12 @@ export function hasGoalSetFor(levelId: string): boolean {
  *
  * The returned object is a deep copy — mutate it freely.
  */
+/** A story place with nobody after you: its scores, letters, gaps and jobs on the free-skate clock, and no way out. */
+export function freeGoalSetFor(levelId: string): LevelGoalSet {
+  const s = defaultGoalSetFor(levelId); s.goals = s.goals.filter((g) => g.kind !== 'escape' && !(g.kind === 'time' && (g.timeMode ?? 'under') === 'under'));
+  if (!s.goals.some((g) => g.kind === 'time')) s.goals.push(timeGoal('survive', 120, 1500, 'Skate the full 2 minute session')); return s;
+}
+
 export function defaultGoalSetFor(levelId: string): LevelGoalSet {
   const authored = GOAL_SETS[levelId];
   if (authored) return clone(authored);

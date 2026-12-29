@@ -577,7 +577,7 @@ const LEVEL_9_FINALE: StoryLevelData = {
   description: 'Pier 42, one way, into the sunset. Make it to the helicopter before the SEC catches up!',
   
   hasChaseMechanic: true,
-  chaseSpeed: 12,  // Faster chase in finale
+  chaseSpeed: 10,  // Faster chase in finale
   
   skyColor: '#ff6b35',
   skyColorTop: '#ff4500',

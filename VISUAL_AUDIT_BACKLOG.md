@@ -114,7 +114,7 @@ Severity includes the rubric's step up for main routes, starting areas and hero 
 | 12 | S3 | 7 | **Shimmer** in the asphalt's bump and the stone chips under a slow camera | stability: 7 to 12% of pixels swing by 24/255 over one pixel of drift; flicker when still under 0.3% | n/a |
 | 13 | S3 | 3 | **Reflections outside the mirror floors are one painted room** for the whole building: chrome in the pool reflects the office | `createEnvEquirect` | n/a |
 | 14 | S3 | 4, 8 | **No texture compression.** Everything is painted at load as RGBA8, which the rubric bans outright. All of it together is 6 to 8% of the texture budget, and it cannot be seen | `ProceduralTextures.ts`; 85 to 108 textures | 154-205 MB |
-| 15 | S3 | 6 | **Street Smart is sparse**: 140 m of ground, sixteen objects, props that read as boxes | before/downtown-1, -2 | n/a |
+| 15 | S3 | 6 | ~~**Street Smart is sparse**: 140 m of ground, sixteen objects, props that read as boxes~~ Fixed 2026-12-29: rebuilt as Exchange Square | before/downtown-1, -2 | n/a |
 | 16 | S4 | 1 | Two 4096 shadow maps and full-float targets make render targets the largest item on the card | 287 MB at 640x360 | 64 MB each |
 | 17 | S4 | 6 | No LODs. Not needed yet (under 6% of the triangle budget, nothing ever swaps) but nothing stops a bigger level from needing them | triangles, below | n/a |
 
@@ -159,6 +159,7 @@ balcony. The numbers above are from the build with all of it.
 | 7 | `TrainyardLevel.ts` freight yard | seven roads of wagons, dock, gantry crane, puddles, a freight going by | 537 m, 71% |
 | 8 | `RooftopLevel.ts` rooftops at dusk | six roofs at five heights, skylights, ducts, roof garden, the helipad | 482 m, 61% |
 | 9 | `PierLevel.ts` Pier 42 at sunset | funfair and turning wheel, lifting bridge over a barge, roadblocks, the sea | 498 m, 63% |
+| Free skate | `PlazaLevel.ts` Street Smart: Exchange Square at midday | three levels of granite with banks and steps between, a drained fountain round a bronze of the player's own chair, the Exchange and its ticker, a kinked wall down the hill, the metro on its viaduct | 561 m, 69% |
 
 For scale, on the same test the garage does 459 m with 58% over 9 m/s and the stairwell 554 m with 79%.
 No level has a spot where the chair can be dropped and not get out (6,500 tried), an edge with something standing on it, or a pickup nobody can reach.
@@ -173,3 +174,34 @@ No level has a spot where the chair can be dropped and not get out (6,500 tried)
 | "Skate again" on a finished story level ended at once | The last checkpoint is the exit, and runs resumed from it. Runs now start at the start |
 
 None shows when a level is tested alone, so `smoke-levels.mjs` and `exits.mjs` now play them in a row, and twice.
+
+### How long a frame takes (owner's RTX 4060 Ti, 2026-12-29, High, played at the screen's pace)
+
+| Level | GPU ms at 1440p: middle, 95th, worst | At 4K |
+|---|---|---|
+| Garage, with sculpted cars | 6.1 / 7.3 / 22.0 (the card waking) | much the same: the picture is capped at 1600 lines and scaled up |
+| Lobby | 9.7 / 11.4 / 24.8 (the card waking) | " |
+| Highway | 7.8 / 11.1 / 39.6 (one frame, once, with no work of ours in it) | " |
+| Tony's street | 9.1 / 10.7 / 12.0 | " |
+| Forest | 6.8 / 8.2 / 13.1 | " |
+| Train yard | 8.1 / 11.0 / 12.1 | " |
+| Rooftops | 6.9 / 7.5 / 15.2 | " |
+| Pier 42 | 9.9 / 11.1 / 12.1 | " |
+
+A frame has 16.7 ms. Every level is inside that with a third to spare. The test browser itself ticks at 55.5 a second here whatever it draws.
+
+## What playing the whole game in order turned up (2026-12-29)
+
+None of these is a picture problem; they are here because the pass that found them started from pictures.
+
+| What a player met | Why | Now |
+|---|---|---|
+| Handrails: the chair started 0.6 m inside the rail and came off the bottom end 0.9 m above it | a grind held him at the rail's average height | on the rail all the way, a little faster down, a little slower up; `place-test.mjs` rides them |
+| Grinds ended at every kink and every few metres of a curved edge | each straight piece was its own rail | a rail hands on to the next one that starts where it ends and goes much the same way |
+| The finale's chase caught an ordinary rider in eight seconds | losing ground and gaining it cost the same | about forty seconds with no tricks at all; standing still still ends it in five (`tests/story.test.ts`) |
+| Caught, and the screen said LEVEL COMPLETE, with "escaped" ticked | being caught ran the same code as finishing | CAUGHT, nothing ticked, Try again |
+| Caught once after a checkpoint, never chased again | the chase was switched off after it had been restarted | it starts again |
+| Story lines typed over each other, over the results and over the menus | two timers, and nothing that said when to stop | one voice, only over the level, by the clock and not by the frame |
+| The counter began a run at everything ever earned, beside score goals at 0 | it showed the savings | a run starts at $0; what is left at the end, after bails, is the pay |
+| Stonks bought nothing | the shop was written and never opened | Upgrades, on the main menu and after a run |
+| Four named gaps in the story levels could not be cleared at all | placed by eye | moved, and `gaps.mjs` rides at every one of them |

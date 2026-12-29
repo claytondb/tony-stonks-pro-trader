@@ -22,7 +22,7 @@ const LEVELS = {
   ch1_garage: { box: [[-19.2, 0.4, -51], [19.2, 5.0, 34.7]], step: [2.6, 1.15, 2.6], gain: 14, ref: 0.8, glow: 6, rooms: [[[-19.5, 0, -35], [19.5, 5.2, 35]], [[-4, 0, -52], [4, 8, -34.8]]] },
   story_2_stairwell: { box: [[-6.8, 0.4, -18.8], [6.8, 12, 18.8]], step: [2, 1.6, 2], gain: 20, ref: 0.8 },
   // Out of doors the light changes slowly: a coarser grid does.
-  ch2_downtown: { box: [[-72, 0.4, -72], [72, 12, 72]], step: [6, 3, 6], gain: 5.5, ref: 1.5, sky: 1, chroma: 0.6 },
+  ch2_downtown: { box: [[-31.6, 0.4, -38], [31.6, 12.4, 38]], step: [4.5, 2.4, 4.7], gain: 7, ref: 1.5, sky: 1, chroma: 0.3 },
   story_3_lobby: { box: [[-21.7, 0.4, -31.7], [21.7, 9.9, 31.7]], step: [3.1, 1.9, 3.1], gain: 5, ref: 0.6, sky: 3, glow: 2, rooms: [[[-22, 0, -32], [22, 10.5, 32]]] },
   story_4_highway: { box: [[-21, 0.4, -74], [21, 9.4, 84]], step: [4.2, 3.0, 5.2], gain: 12, ref: 0.6, sky: 1, chroma: 0.75 },
   story_5_home: { box: [[-31, 0.4, -33], [31, 9.2, 36]], step: [4.4, 2.9, 4.6], gain: 2.6, ref: 1.4, sky: 1, chroma: 0.8 },

@@ -5,7 +5,7 @@
  *
  * Pure builders, like SessionScreens: markup out, GameStateManager owns the clicks (`data-action`, `data-id`).
  */
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 const CSS = `<style>
   .fe { position:absolute; inset:0; overflow:hidden; pointer-events:auto; color:#fff; font-family:'Kanit',sans-serif; --u:clamp(9px,1.48vh,22px); font-size:calc(var(--u)*1.5); }
@@ -49,7 +49,7 @@ const CSS = `<style>
 </style>`;
 
 const keys = (back: string) => `<div class="fe-keys"><span><kbd>↑ ↓</kbd>Choose</span><span><kbd>Enter</kbd>Select</span>${back ? `<button id="back-btn"><kbd>Esc</kbd>${back}</button>` : ''}<i>© 2026 Diamond Hands Studios</i></div>`;
-const frame = (body: string, back = 'Back') => `${CSS}<div class="fe"><div class="fe-shade"></div><div class="fe-spine"></div>${body}${keys(back)}</div>`;
+export const frame = (body: string, back = 'Back') => `${CSS}<div class="fe"><div class="fe-shade"></div><div class="fe-spine"></div>${body}${keys(back)}</div>`;
 
 export function titleMarkup(): string {
   return `${CSS}<div class="fe"><div class="fe-title">
@@ -69,17 +69,17 @@ export function menuMarkup(items: MenuItem[]): string {
       <div class="fe-note" aria-live="polite">${esc(items[0]?.note ?? '')}</div></div>`, '');
 }
 
-export interface LevelCard { id: string; name: string; about: string; best: number | null; goals: number; goalsTotal: number; gaps: number; gapsTotal: number }
+export interface LevelCard { /** A heading that starts with this one. */ part?: string; /** Not reached in Career yet. */ locked?: boolean; id: string; name: string; about: string; best: number | null; goals: number; goalsTotal: number; gaps: number; gapsTotal: number }
 export const cardMarkup = (l: LevelCard) => {
   const of = (n: number, t: number) => (t ? `${n} <small>/ ${t}</small>` : '<small>Not played</small>');
-  return `<div class="fe-shot" style="background-image:url('./ui/levels/${l.id}.jpg')"><b>${esc(l.name)}</b></div>
+  return `<div class="fe-shot" style="background-image:url('./ui/levels/${l.id.split('~')[0]}.jpg')"><b>${esc(l.name)}</b></div>
     <div class="fe-stats"><div class="fe-stat"><span>High score</span><b>${l.best === null ? '<small>None yet</small>' : '$' + l.best.toLocaleString('en-US')}</b></div>
       <div class="fe-stat"><span>Goals</span><b>${of(l.goals, l.goalsTotal)}</b></div><div class="fe-stat"><span>Gaps</span><b>${of(l.gaps, l.gapsTotal)}</b></div></div>
     <p class="fe-about">${esc(l.about)}</p>`;
 };
 export function levelsMarkup(levels: LevelCard[]): string {
   return frame(`<div class="fe-main"><h1><small>Free skate</small>Pick a level</h1>
-      <div class="fe-list">${levels.map((l, i) => `<button class="fe-row" data-id="${l.id}" ${i === 0 ? 'data-primary' : ''}>${esc(l.name)}<em>${l.goalsTotal ? `${l.goals} of ${l.goalsTotal} goals` : 'Not played yet'}</em></button>`).join('')}</div></div>
+      <div class="fe-list">${levels.map((l, i) => `${l.part ? `<div class="fe-chapter">${esc(l.part)}</div>` : ''}<button class="fe-row ${i < 3 ? '' : 'small'}" data-id="${l.id}" ${i === 0 ? 'data-primary' : ''} ${l.locked ? 'disabled' : ''}>${esc(l.name)}<em>${l.locked ? 'Reach it in the story first' : l.goalsTotal ? `${l.goals} of ${l.goalsTotal} goals` : 'Not played yet'}</em></button>`).join('')}</div></div>
     <div class="fe-card" id="fe-card">${levels[0] ? cardMarkup(levels[0]) : ''}</div>`);
 }
 

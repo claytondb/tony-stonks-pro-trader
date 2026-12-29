@@ -25,6 +25,8 @@ export interface GrindState {
   direction: number;     // 1 = forward, -1 = backward
   speed: number;
   entrySpeed: number;
+  /** The way he faces, while he comes round from one rail to the next. */
+  yaw?: number;
 }
 
 export class GrindSystem {
@@ -54,7 +56,7 @@ export class GrindSystem {
   private readonly SNAP_HEIGHT_TOLERANCE = 0.85; // Vertical capture window, metres
   /**
    * The chair rides with its body centre this far above the rail while grinding, so the
-   * height test has to compare against `rail.height + RIDE_HEIGHT`, not `rail.height`.
+   * height test has to compare against the rail's height there + RIDE_HEIGHT, not the bare rail.
    * Comparing against the bare rail height biased every check by a third of a metre and
    * put the 1.4 m cubicle tops — 140 of the level's 211 rails — permanently out of reach.
    */
@@ -64,6 +66,13 @@ export class GrindSystem {
   // started and to break the line that follows it. A grind should hand your speed back.
   private readonly GRIND_FRICTION = 0.9992;
   private readonly MIN_GRIND_SPEED = 3.0;      // Don't go slower than this while grinding
+  
+  // A handrail goes down and a hubba is kinked: some of the hill comes through, and one rail hands on to the next.
+  private readonly HILL = 6;                   // m/s² along a vertical rail, if there were one
+  private readonly HILL_LIMIT = 4;             // no more than this over the speed he came with
+  private readonly JOIN = 0.45;                // metres between ends that still count as touching
+  private readonly JOIN_COS = 0.6;             // and how far the next may turn (53 degrees)
+  private readonly TURN = 8;                   // rad/s he comes round at
   
   /**
    * Clear all registered rails
@@ -144,7 +153,7 @@ export class GrindSystem {
       
       // Check height against the pose the chair would actually hold on this rail.
       // (Cubicle-panel tops sit at 1.4 m, floor rails at 0.8 m.)
-      const heightDiff = playerPos.y - (rail.height + this.RIDE_HEIGHT);
+      const heightDiff = playerPos.y - (result.point.y + this.RIDE_HEIGHT);
       // Dropping onto a rail from above is the normal way to catch one, so the window is
       // asymmetric: forgiving from above, tight from below.
       const withinHeight = heightDiff < this.SNAP_HEIGHT_TOLERANCE
@@ -203,35 +212,41 @@ export class GrindSystem {
     const progressDelta = (this.grindState.speed * dt / rail.length) * this.grindState.direction;
     this.grindState.progress += progressDelta;
     
-    // Check if we've reached end of rail
-    if (this.grindState.progress < 0 || this.grindState.progress > 1) {
-      return this.endGrind(physics, chairBody);
-    }
+    // The end of the rail: on to the next if one carries on from here, off otherwise.
+    if ((this.grindState.progress < 0 || this.grindState.progress > 1) && !this.join()) return this.endGrind(physics, chairBody);
+    const g = this.grindState, on = g.rail!, climb = on.direction.y * g.direction;
+    g.speed = Math.min(Math.max(g.speed, g.entrySpeed + this.HILL_LIMIT), g.speed - climb * this.HILL * dt);
     
-    // Calculate position on rail
-    const position = new THREE.Vector3().lerpVectors(
-      rail.start,
-      rail.end,
-      this.grindState.progress
-    );
-    position.y = rail.height + 0.3; // Slightly above rail
+    // On the rail where he is, not at its average height: a handrail used to run through his knees at the top and pass a
+    // metre under him at the bottom.
+    const position = new THREE.Vector3().lerpVectors(on.start, on.end, g.progress);
+    position.y += this.RIDE_HEIGHT;
     
     // Calculate velocity (for camera and animations)
-    const velocity = rail.direction.clone()
-      .multiplyScalar(this.grindState.speed * this.grindState.direction);
+    const velocity = on.direction.clone().multiplyScalar(g.speed * g.direction);
     
     // Snap physics body to rail position
     physics.setPosition(chairBody, position);
     physics.setVelocity(chairBody, velocity);
     
-    // Lock rotation to face along rail
-    const angle = Math.atan2(
-      rail.direction.x * this.grindState.direction,
-      rail.direction.z * this.grindState.direction
-    );
-    physics.setRotationY(chairBody, angle);
+    // Face along the rail
+    const to = Math.atan2(on.direction.x * g.direction, on.direction.z * g.direction), off = Math.atan2(Math.sin(to - (g.yaw ?? to)), Math.cos(to - (g.yaw ?? to)));
+    g.yaw = to - Math.sign(off) * Math.max(0, Math.abs(off) - this.TURN * dt);
+    physics.setRotationY(chairBody, g.yaw);
     
     return { position, velocity };
+  }
+  
+  /** At the end of a rail: is there one that starts here and goes on much the same way? Then he is on it. */
+  private join(): boolean {
+    const g = this.grindState, was = g.rail!, over = g.progress > 1, at = over ? was.end : was.start, spare = (over ? g.progress - 1 : -g.progress) * was.length, way = was.direction.clone().multiplyScalar(g.direction);
+    let best: { rail: Rail; dir: number } | null = null, most = this.JOIN_COS;
+    for (const rail of this.rails) {
+      if (rail === was || rail.length < 0.4) continue;
+      for (const dir of [1, -1]) { const from = dir > 0 ? rail.start : rail.end, c = way.dot(rail.direction) * dir; if (c > most && from.distanceToSquared(at) < this.JOIN * this.JOIN) { most = c; best = { rail, dir }; } }
+    }
+    if (!best) return false;
+    g.yaw ??= Math.atan2(way.x, way.z); g.rail = best.rail; g.direction = best.dir; const t = Math.min(0.5, spare / best.rail.length); g.progress = best.dir > 0 ? t : 1 - t; return true;
   }
   
   /**
@@ -242,14 +257,14 @@ export class GrindSystem {
     
     // Exit position at end of rail
     const exitPos = this.grindState.progress > 1 ? rail.end.clone() : rail.start.clone();
-    exitPos.y = rail.height + 0.3;
+    exitPos.y += this.RIDE_HEIGHT;
     
     // Exit velocity maintains speed along rail direction
     const exitVel = rail.direction.clone()
       .multiplyScalar(this.grindState.speed * this.grindState.direction);
     
-    // Add slight upward velocity for pop off
-    exitVel.y = 3;
+    // A little pop off the end, or whatever an uphill rail throws him with
+    exitVel.y = Math.max(3, exitVel.y);
     
     this.resetGrindState();
     
@@ -299,7 +314,7 @@ export class GrindSystem {
       if (hd > radius) continue;
       // Behind you and moving away: not a line you are taking.
       if (hd > 0.6 && (dx * velDir.x + dz * velDir.z) / hd < -0.3) continue;
-      const heightDiff = playerPos.y - (rail.height + this.RIDE_HEIGHT);
+      const heightDiff = playerPos.y - (r.point.y + this.RIDE_HEIGHT);
       if (heightDiff < -1.6 || heightDiff > 2.5) continue;
       const capturable = this.grindCooldown <= 0 && hd < this.SNAP_DISTANCE
         && heightDiff < this.SNAP_HEIGHT_TOLERANCE && heightDiff > -this.SNAP_HEIGHT_TOLERANCE * 0.6;

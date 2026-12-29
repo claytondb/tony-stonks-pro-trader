@@ -35,8 +35,9 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.game, null, { timeout: 90000 });
   await page.waitForTimeout(400);
-  await page.evaluate(async ({ level, quality }) => {
+  await page.evaluate(async ({ level, quality, fitted }) => {
     const g = window.game;
+    if (fitted) { const p = window.storyProgress; p.addStonks(1e7); for (const k of Object.keys(p.getState().upgrades)) while (p.purchaseUpgrade(k)); }      // TSP_FITTED=1: everything the shop sells
     window.gameState?.setState?.('playing');
     g.loadLevel(level); g.start(); g.resume?.();
     await new Promise((r) => setTimeout(r, 1200));
@@ -88,7 +89,7 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
       g.isRunning = false; g.isPaused = false; window.requestAnimationFrame = raf;
       return info;
     };
-  }, { level, quality });
+  }, { level, quality, fitted: !!process.env.TSP_FITTED });
   const close = async () => { await browser.close().catch(() => {}); try { process.kill(-server.pid, 'SIGKILL'); } catch { server.kill('SIGKILL'); } };
   return { page, errors, close };
 }

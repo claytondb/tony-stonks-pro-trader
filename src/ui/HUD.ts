@@ -208,7 +208,7 @@ export class HUD {
         -webkit-font-smoothing: antialiased;
       }
 
-      body[data-game-state="paused"] .hud-container, body[data-game-state="options"] .hud-container, body[data-game-state="results"] .hud-container { visibility: hidden; }
+      body[data-game-state]:not([data-game-state="playing"]) .hud-container { visibility: hidden; }
 
       /* ---- shared chunky panel ------------------------------------------ */
       .hud-panel {

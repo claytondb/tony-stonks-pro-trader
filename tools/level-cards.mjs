@@ -3,7 +3,7 @@
 import { openGame } from './lib-page.mjs';
 import { execFileSync } from 'node:child_process';
 const i = process.argv.indexOf('--only'), only = i < 0 ? null : process.argv[i + 1].split(',');
-const VIEW = { ch1_office: [-7, 0.75, -4, 2.75, 11, 14], story_4_highway: [-7.4, 0.75, -16, 0, 11, 16], story_5_home: [-12.4, 2.55, -2, 0.4, 9, 34], story_6_forest: [-9, 5.2, -20, 0.1, 9, 40], story_7_trainyard: [5, 1.1, -36, 0, 10, 24], story_8_rooftops: [-2, 3.75, -29, 0, 10, 22], story_9_finale: [0, 0.75, -36, 0, 11, 40] };       // the ramp wall, from the middle of the floor
+const VIEW = { ch1_office: [-7, 0.75, -4, 2.75, 11, 14], ch2_downtown: [-13.5, 2.15, 14.5, 2.72, 9, 12], story_4_highway: [-7.4, 0.75, -16, 0, 11, 16], story_5_home: [-12.4, 2.55, -2, 0.4, 9, 34], story_6_forest: [-9, 5.2, -20, 0.1, 9, 40], story_7_trainyard: [5, 1.1, -36, 0, 10, 24], story_8_rooftops: [-2, 3.75, -29, 0, 10, 22], story_9_finale: [0, 0.75, -36, 0, 11, 40] };       // the ramp wall, from the middle of the floor
 const { page, close } = await openGame({ width: 1280, height: 720 });
 const ids = only ?? await page.evaluate(() => ['ch1_office', 'ch1_garage', 'ch2_downtown', 'story_2_stairwell', 'story_3_lobby', 'story_4_highway', 'story_5_home', 'story_6_forest', 'story_7_trainyard', 'story_8_rooftops', 'story_9_finale']);
 for (const id of ids) {

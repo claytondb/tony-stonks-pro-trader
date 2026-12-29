@@ -8,9 +8,10 @@ import { desktop } from './GraphicsPanel';
 import { DEFAULT_GAMEPLAY, type GameplaySettings } from './GameplaySettings';
 import { bindOptions, optionsMarkup } from './OptionsScreen';
 import { controlRows, trickRows } from './ControlsHelp';
-import { storyProgress, STORY_LEVELS } from '../story';
+import { getStoryLevelById, storyProgress, STORY_LEVELS, type StoryLevelData } from '../story';
 import { bindRows, cardMarkup, creditsMarkup, levelsMarkup, menuMarkup, storyMarkup, titleMarkup, type LevelCard } from './FrontEnd';
 import { MenuNav } from './MenuNav';
+import { bindShop, canBuy, shopMarkup } from './Shop';
 import { pauseMarkup, resultsMarkup, type RunDetails } from './SessionScreens';
 
 export type GameState = 
@@ -19,6 +20,7 @@ export type GameState =
   | 'menu'
   | 'level_select'
   | 'story_select'
+  | 'shop'
   | 'options'
   | 'playing'
   | 'paused'
@@ -158,6 +160,18 @@ interface LevelResult {
   previousHighScore: number | null;
 }
 
+/** What each of the story's places is like to skate, for the free-skate card. */
+const FREE_ABOUT: Record<string, string> = {
+  story_2_stairwell: 'Eight flights down, a bank on every landing, and rails the whole way.',
+  story_3_lobby: 'Marble banks, a grand staircase and a desk to grind all the way round.',
+  story_4_highway: 'A traffic jam at night. Every bonnet is a ramp and the low-loader is down.',
+  story_5_home: 'A drained pool, a ramp to the garage roof and four gardens of fences.',
+  story_6_forest: 'Fallen logs, dirt jumps and a creek bed that rides like a half pipe.',
+  story_7_trainyard: 'Seven roads of freight, a loading dock, and heaps of ballast in between.',
+  story_8_rooftops: 'Six roofs at five heights. Mind the gaps, or better, do not.',
+  story_9_finale: 'The funfair at sunset, a raised bridge, and the sea on three sides.',
+};
+
 export class GameStateManager {
   private state: GameState = 'loading';
   private callbacks: GameStateCallbacks;
@@ -266,6 +280,7 @@ export class GameStateManager {
         case 'menu':
         case 'level_select':
         case 'story_select':
+        case 'shop':
         case 'options':
           if (e.code === 'Escape') this.contentContainer?.querySelector<HTMLElement>('#back-btn')?.click();
           break;
@@ -328,7 +343,7 @@ export class GameStateManager {
     
     // Check for high score
     const previousHighScore = getHighScore(this.currentLevelId);
-    const isNewHighScore = !details?.assisted && updateHighScore(this.currentLevelId, score, rank);
+    const isNewHighScore = !details?.assisted && score > 0 && updateHighScore(this.currentLevelId, score, rank);
     
     this.lastResult = {
       levelId: this.currentLevelId,
@@ -354,7 +369,7 @@ export class GameStateManager {
     }
     
     // Show persistent background for menu states, hide for gameplay/editor
-    const menuStates: GameState[] = ['title', 'menu', 'level_select', 'story_select', 'options'];
+    const menuStates: GameState[] = ['title', 'menu', 'level_select', 'story_select', 'shop', 'options'];
     const showBg = menuStates.includes(this.state) && !(this.state === 'options' && this.optionsFrom === 'paused');
     
     if (this.backgroundContainer) {
@@ -381,6 +396,9 @@ export class GameStateManager {
         break;
       case 'story_select':
         this.renderStorySelect();
+        break;
+      case 'shop':
+        this.renderShop();
         break;
       case 'options':
         this.renderOptions();
@@ -500,6 +518,7 @@ export class GameStateManager {
     root.innerHTML = menuMarkup([
       { label: 'Story', action: 'story', note: 'Escape the SEC on an office chair, one floor at a time.' },
       { label: 'Free skate', action: 'levels', note: 'Two minutes, a list of goals, and a high score to beat.' },
+      { label: 'Upgrades', action: 'shop', note: `${storyProgress.getStonks() ? '$' + storyProgress.getStonks().toLocaleString('en-US') + ' to spend' : 'Spend what you earn'} on better parts for the chair.` },
       { label: 'Level editor', action: 'editor', note: 'Build somewhere of your own and ride it straight away.' },
       { label: 'Options', action: 'options', note: 'Controls, camera, assists, sound and graphics.' },
       { label: 'Credits', action: 'credits', note: 'Who to blame.' },
@@ -508,7 +527,7 @@ export class GameStateManager {
     const note = root.querySelector('.fe-note')!;
     bindRows(root, (row) => { note.textContent = row.dataset.note ?? ''; });
     const go: Record<string, () => void> = {
-      story: () => this.setState('story_select'), levels: () => this.setState('level_select'),
+      story: () => this.setState('story_select'), levels: () => this.setState('level_select'), shop: () => { this.shopFrom = 'menu'; this.setState('shop'); },
       editor: () => { this.setState('editor'); this.callbacks.onOpenEditor?.(); },
       options: () => { this.optionsFrom = 'menu'; this.setState('options'); },
       credits: () => { root.innerHTML = creditsMarkup(); this.bindBack(); },
@@ -524,7 +543,9 @@ export class GameStateManager {
     const levels: LevelCard[] = [
       { id: 'ch1_office', name: 'Cubicle Chaos', about: 'One ramp the length of the wall, a pool next door, and security on every floor.' },
       { id: 'ch1_garage', name: 'Parking Lot Panic', about: "Level B2. Low ceiling, long lanes, other people's cars." },
-      { id: 'ch2_downtown', name: 'Street Smart', about: 'Steps, rails and open road, with the whole city watching.' },
+      { id: 'ch2_downtown', name: 'Street Smart', about: 'Three levels of steps and banks round a drained fountain, with the whole market watching.' },
+      // Everywhere the story has taken him. Its first level is Cubicle Chaos, which is already here.
+      ...STORY_LEVELS.filter((l) => l.storyOrder > 1).map((l, i) => ({ id: `${l.id}~free`, name: l.name, about: FREE_ABOUT[l.id] ?? l.subtitle ?? '', locked: !storyProgress.getState().levelProgress[l.id]?.unlocked, ...(i === 0 ? { part: 'From the story' } : {}) })),
     ].map((l) => {
       let p: Partial<LevelCard> = {};
       try { p = JSON.parse(localStorage.getItem('tsp_level_' + l.id) ?? '{}'); } catch { /* unreadable: shown as not played */ }
@@ -533,7 +554,7 @@ export class GameStateManager {
     root.innerHTML = levelsMarkup(levels);
     const card = root.querySelector('#fe-card')!;
     bindRows(root, (row) => { const l = levels.find((q) => q.id === row.dataset.id); if (l) card.innerHTML = cardMarkup(l); });
-    root.querySelectorAll<HTMLElement>('.fe-row').forEach((b) => b.addEventListener('click', () => this.startLevel(b.dataset.id!)));
+    root.querySelectorAll<HTMLElement>('.fe-row:not([disabled])').forEach((b) => b.addEventListener('click', () => this.startLevel(b.dataset.id!)));
     this.bindBack();
   }
 
@@ -547,10 +568,17 @@ export class GameStateManager {
         return { id: l.id, order: l.storyOrder, name: l.name, about: l.subtitle || l.description, open: p?.unlocked ?? l.storyOrder === 1, done: p?.completed ?? false, best: p?.bestScore ?? 0 };
       }),
     }));
-    root.innerHTML = storyMarkup(chapters, progress.totalStonks);
+    root.innerHTML = storyMarkup(chapters, progress.lifetimeStonks);
     bindRows(root, () => undefined);
     root.querySelectorAll<HTMLElement>('.fe-row:not([disabled])').forEach((b) => b.addEventListener('click', () => this.startLevel(b.dataset.id!)));
     this.bindBack();
+  }
+
+  /** Off the main menu or off the results, and back to whichever it was. */
+  private shopFrom: 'menu' | 'results' = 'menu';
+  private renderShop(): void {
+    const root = this.contentContainer!; root.innerHTML = shopMarkup(); bindShop(root);
+    root.querySelector('#back-btn')?.addEventListener('click', () => this.setState(this.shopFrom));
   }
 
   private renderOptions(): void {
@@ -682,10 +710,12 @@ export class GameStateManager {
     });
   }
   
+  private nextStoryLevel(): StoryLevelData | undefined { return getStoryLevelById(getStoryLevelById(this.currentLevelId)?.nextLevel ?? ''); }
+
   private renderResults(): void {
     if (!this.lastResult) return;
     
-    this.contentContainer!.innerHTML = resultsMarkup(this.lastDetails, this.lastResult);
+    this.contentContainer!.innerHTML = resultsMarkup(this.lastDetails, this.lastResult, { next: this.nextStoryLevel()?.name ?? null, shop: canBuy() });
 
     this.contentContainer!.querySelectorAll('.ss-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -700,7 +730,12 @@ export class GameStateManager {
             this.callbacks.onFreeSkate?.();
             break;
           case 'next':
-            this.setState(this.currentLevelId.startsWith('story_') ? 'story_select' : 'level_select');
+            // Straight on down the story; the list again after the last of it.
+            if (this.nextStoryLevel()) this.startLevel(this.nextStoryLevel()!.id);
+            else this.setState('story_select');
+            break;
+          case 'shop':
+            this.shopFrom = 'results'; this.setState('shop');
             break;
           case 'menu':
             this.setState('menu');

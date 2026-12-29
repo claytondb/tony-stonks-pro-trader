@@ -265,8 +265,8 @@ export const LEVELS: LevelData[] = [
     id: 'ch2_downtown',
     chapter: 2,
     name: 'Street Smart',
-    subtitle: 'Urban Jungle',
-    description: 'Hit the streets and show off your skills while evading pursuit!',
+    subtitle: 'Exchange Square',
+    description: 'Steps, banks, a drained fountain and the whole market watching.',
     
     skyColor: '#6699CC',
     skyColorTop: '#4a90d9',
@@ -280,45 +280,10 @@ export const LEVELS: LevelData[] = [
     groundSize: 150,
     groundColor: '#333333',
     
-    spawnPoint: {
-      position: [0, 0.5, -60],
-      rotation: 0
-    },
-    
-    bounds: {
-      minX: -70,
-      maxX: 70,
-      minZ: -70,
-      maxZ: 70
-    },
-    
-    objects: [
-      // Benches (grindable)
-      { type: 'bench', position: [-15, 0, -40] },
-      { type: 'bench', position: [-15, 0, -20] },
-      { type: 'bench', position: [-15, 0, 0] },
-      { type: 'bench', position: [15, 0, -40] },
-      { type: 'bench', position: [15, 0, -20] },
-      { type: 'bench', position: [15, 0, 0] },
-      
-      // Planters (obstacles)
-      { type: 'planter', position: [-30, 0, -30] },
-      { type: 'planter', position: [30, 0, -30] },
-      { type: 'planter', position: [-30, 0, 30] },
-      { type: 'planter', position: [30, 0, 30] },
-      
-      // Handrails on stairs
-      { type: 'stairs', position: [0, 0, -50], params: { steps: 8 } },
-      { type: 'rail', position: [-3, 0, -50], params: { length: 10 }, rotation: [15, 0, 0] },
-      { type: 'rail', position: [3, 0, -50], params: { length: 10 }, rotation: [15, 0, 0] },
-      
-      // Half pipe in plaza
-      { type: 'half_pipe', position: [0, 0, 30], params: { width: 15, length: 20 } },
-      
-      // Trash cans
-      { type: 'trash_can', position: [-25, 0, 0] },
-      { type: 'trash_can', position: [25, 0, 0] },
-    ],
+    // Built in src/world/PlazaLevel.ts
+    spawnPoint: { position: [0, 3.5, -31], rotation: 0 },
+    bounds: { minX: -32, maxX: 32, minZ: -39, maxZ: 38 },
+    objects: [],
     
     goals: [
       { type: 'score', target: 25000, description: 'Score 25,000 points', reward: 5000 },

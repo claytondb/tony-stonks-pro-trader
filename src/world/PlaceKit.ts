@@ -33,6 +33,10 @@ export function prismGeo(profile: P2[], width: number, uv = 2): THREE.BufferGeom
   for (const s of [1, -1]) for (const f of tri) { const ks = [...f]; const [A, B, C] = ks.map((k) => pr[k]); const cw = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0; if (cw === (s < 0)) ks.reverse(); for (const k of ks) { pos.push(s * h, pr[k][1], pr[k][0]); tex.push(pr[k][0] / uv, pr[k][1] / uv); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2)); g.setAttribute('uv1', g.getAttribute('uv')); g.computeVertexNormals(); return g;
 }
+/** A rectangle with round corners, on the ground plan. */
+export const rounded = (x0: number, x1: number, z0: number, z1: number, r: number) => { const s = new THREE.Shape(); s.moveTo(x0 + r, z0); s.lineTo(x1 - r, z0); s.absarc(x1 - r, z0 + r, r, -Math.PI / 2, 0, false); s.lineTo(x1, z1 - r); s.absarc(x1 - r, z1 - r, r, 0, Math.PI / 2, false); s.lineTo(x0 + r, z1); s.absarc(x0 + r, z1 - r, r, Math.PI / 2, Math.PI, false); s.lineTo(x0, z0 + r); s.absarc(x0 + r, z0 + r, r, Math.PI, 1.5 * Math.PI, false); return s; };
+/** A flat shape lying at height y, its UVs in metres. */
+export function flat(s: THREE.Shape, y: number): THREE.BufferGeometry { const g = new THREE.ShapeGeometry(s, 14); g.rotateX(Math.PI / 2); const p = g.getAttribute('position') as THREE.BufferAttribute, u = g.getAttribute('uv') as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { u.setXY(i, p.getX(i) / 2, p.getZ(i) / 2); p.setY(i, y); } const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } g.computeVertexNormals(); g.setAttribute('uv1', u); return g; }
 /** A quarter pipe's side view: floor edge at 0, coping at `d`, a deck behind it. */
 export const quarterProfile = (h: number, d: number, deck: number, n = 12): P2[] => [...Array.from({ length: n + 1 }, (_, i): P2 => { const t = (i / n) * Math.PI / 2; return [d * Math.sin(t), h * (1 - Math.cos(t))]; }), [d + deck, h], [d + deck, 0]];
 

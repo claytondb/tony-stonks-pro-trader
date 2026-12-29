@@ -39,7 +39,7 @@ export const FOREST = {
   gaps: [
     { id: 'creek_gap', name: 'Up The Creek', bonus: 400, from: up(2, creek(2) - 5.4, 0.7), to: up(2, creek(2) + 5.0, 0.7), radius: 4 },
     { id: 'tabletop', name: 'Forest Floor', bonus: 300, from: up(1.5, -38.4, 1.6), to: up(1.5, -30.6, 0.8), radius: 3.6 },
-    { id: 'porch_gap', name: 'Ranger Danger', bonus: 350, from: up(-17.6, 20, 1.0), to: up(-12, 20, 0.7), radius: 3.4 },
+    { id: 'porch_gap', name: 'Ranger Danger', bonus: 350, from: up(-20.4, 17.4, 1.2), to: up(-20.4, 11, 0.7), radius: 3.4 },
     { id: 'slab_gap', name: 'Between A Rock', bonus: 350, from: up(25, 22.4, 1.6), to: up(25, 31, 1.2), radius: 3.6 },
   ],
   beats: [[up(-14, -24, 0), up(-6, -14, 0)], [up(16, -26, 0), up(26, -12, 0)], [up(-4, 16, 0), up(8, 26, 0)], [up(-20, 32, 0), up(-6, 38, 0)]] as [V3, V3][],

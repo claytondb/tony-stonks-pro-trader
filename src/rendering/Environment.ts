@@ -28,6 +28,7 @@ export type EnvPreset =
   | 'stairwell'
   | 'lobby'
   | 'cityDay'
+  | 'plazaDay'
   | 'cityDusk'
   | 'highwayNight'
   | 'suburbEvening'
@@ -442,6 +443,32 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
     rim: { color: 0xdcecff, intensity: 0.7, yaw: 150, pitch: 24 },
     hemi: { sky: 0x8fc0f5, ground: 0x6b6660, intensity: 0.3 },
     ambient: { color: 0xa9c4e0, intensity: 0.08 },
+    shadow: SHADOW_OUTDOOR,
+    fog: { kind: 'exp2', color: 0xbdd6ef, density: 0.0032 },
+    background: 'sky',
+    clouds: 20,
+  },
+
+  /** Exchange Square, late morning: the sun is on the front of the Exchange, and the city round it is built, not painted on the sky. */
+  plazaDay: {
+    interior: false,
+    exposure: 1.0,
+    envIntensity: 1.0,
+    sky: {
+      zenith: 0x5690d2,
+      horizon: 0xe2e7ea,
+      ground: 0x8a8378,
+      skyEnergy: 0.7,
+      groundEnergy: 0.18,
+      sunDiscEnergy: 45,
+      bgGain: 1.25,
+    },
+    sun: { color: 0xffefd2, intensity: 3.4, dir: [0.62, 0.82, 0.58] },
+    fill: { color: 0xc4d2e6, intensity: 0.5, dir: [-0.7, 0.4, -0.6] },
+    bounce: { color: 0xc9b595, intensity: 0.36, dir: [0.0, -1.0, 0.2] },
+    rim: { color: 0xdcecff, intensity: 0.7, yaw: 150, pitch: 24 },
+    hemi: { sky: 0xb4cbe6, ground: 0x7a7164, intensity: 0.3 },
+    ambient: { color: 0xc6cedb, intensity: 0.08 },
     shadow: SHADOW_OUTDOOR,
     fog: { kind: 'exp2', color: 0xbdd6ef, density: 0.0032 },
     background: 'sky',

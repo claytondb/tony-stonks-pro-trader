@@ -78,3 +78,11 @@ export const granite = (color = 0x8d8a82, moss = 0.6) => once(`granite${color}${
 export const heartwood = () => once('heartwood', () => { const S = 256, w = fbm(S, 5, 5, 4, 0.5, 181); return material('heartwood', bake(S, 1.6, (u, v, i) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2, q = Math.sin((d + 0.05 * w[i]) * 60), k = 0.78 + 0.12 * q + 0.1 * w[i], b = ss(0.86, 0.92, d); return { c: mix([206 * k, 164 * k, 112 * k], [84, 66, 50], b), h: 0.5 + 0.2 * q, r: 0.85, ao: 1 }; }), { relief: 0.6 }); });
 /** Outdoor planks, silvered: ten to the UV unit, running along v. */
 export const decking = (color = 0xa08a6c) => boards(color, 0.2, { fence: true, wear: 0.75 });
+/** Sawn granite: an even fleck, each block a shade of its own, tight joints. `slabs` across and along one UV unit, in running bond; none for a solid piece. */
+export const cutStone = (color: number, o: { slabs?: [number, number]; polish?: number; vary?: number; fleck?: number } = {}) => once(`cut${color}${JSON.stringify(o)}`, () => {
+  const S = 1024, f1 = fbm(S, 150, 150, 2, 0.6, 191), f2 = fbm(S, 210, 210, 1, 0.5, 192), cloud = fbm(S, 3, 3, 4, 0.5, 193), A = rgb(color), [nx, ny] = o.slabs ?? [0, 0], vary = o.vary ?? 0.1, fl = o.fleck ?? 1, rough = o.polish ?? 0.62;
+  return material('cutStone', bake(S, 1.1, (u, v, i) => {
+    let j = 1, id = 0.5; if (nx) { const y = v * ny, r = Math.floor(y), x = u * nx + (r % 2) * 0.5, c0 = Math.floor(x) % nx, e = Math.min(Math.min(x % 1, 1 - (x % 1)) / nx, Math.min(y % 1, 1 - (y % 1)) / ny); j = ss(0.0018, 0.0042, e); id = Math.abs(Math.sin((r * 17.3 + c0 * 71.9 + 3) * 12.9898) * 43758.5) % 1; }
+    const spot = (f1[i] - 0.5) * 0.36 * fl - Math.max(0, f2[i] - 0.66) * 1.1 * fl, k = (1 + (id - 0.5) * 2 * vary) * (0.95 + 0.1 * cloud[i]) + spot, c = 0.42 + 0.58 * j; return { c: [A[0] * k * c, A[1] * k * c, A[2] * k * c], h: 0.4 * j + 0.12 * f1[i], r: Math.min(1, rough + 0.12 * (cloud[i] - 0.5) + 0.1 * (1 - j) + 0.06 * (id - 0.5)), ao: 0.7 + 0.3 * j };
+  }), { relief: 0.6 });
+});

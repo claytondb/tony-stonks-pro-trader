@@ -12,7 +12,7 @@
  * the drives either side of the house make the loop: street, drive, garden, drive, street.
  */
 import * as THREE from 'three';
-import { PlaceKit, plain, mat, glowMat, prismGeo, type P2 } from './PlaceKit';
+import { flat, PlaceKit, plain, mat, glowMat, prismGeo, rounded, type P2 } from './PlaceKit';
 import { pathArc, pathStraight } from './WrapTransition';
 import { lawn, pavers, boards, decking, shingles, forestFloor } from '../materials/GroundSurfaces';
 import { glazedTile } from '../materials/FloorSurfaces';
@@ -34,17 +34,14 @@ export const HOME = {
   gaps: [
     { id: 'roof_pool', name: 'Roof To Pool', bonus: 750, from: [10.6, ROOF + 0.7, -4.4] as V3, to: [4.6, 1.2, 4.6] as V3, radius: 4.6 },
     { id: 'fence_hop', name: 'Bad Neighbour', bonus: 250, from: [-14, T + 0.7, 18] as V3, to: [-19.4, T + 0.7, 18] as V3, radius: 3.6 },
-    { id: 'pool_gap', name: 'Adult Swim', bonus: 400, from: [-9.2, T + 0.6, 8] as V3, to: [7, T + 0.4, 8] as V3, radius: 3.8 },
-    { id: 'suv_gap', name: 'Over The Feds', bonus: 350, from: [1.2, 0.8, -27.6] as V3, to: [9.8, 0.7, -27.6] as V3, radius: 3.6 },
+    { id: 'pool_gap', name: 'Adult Swim', bonus: 400, from: [-4.8, T + 0.7, 14.2] as V3, to: [-9.8, T + 0.7, 9.2] as V3, radius: 3.3 },
+    { id: 'suv_gap', name: 'Over The Feds', bonus: 350, from: [1.9, 1.6, -27.6] as V3, to: [9.6, 0.7, -27.6] as V3, radius: 3.8 },
   ],
   beats: [[[-4, 0, -24], [16, 0, -24]], [[20, 0, -28], [6, 0, -30.6]], [[-22, 0, -25], [-26, 0, -30]], [[-13, T, -2], [-13, T, 14]], [[20, T, 2], [20, T, 24]]] as [V3, V3][],
 };
 let foot: Footprint[] = [];
 export const homeFootprints = () => foot;
 
-const rounded = (x0: number, x1: number, z0: number, z1: number, r: number) => { const s = new THREE.Shape(); s.moveTo(x0 + r, z0); s.lineTo(x1 - r, z0); s.absarc(x1 - r, z0 + r, r, -Math.PI / 2, 0, false); s.lineTo(x1, z1 - r); s.absarc(x1 - r, z1 - r, r, 0, Math.PI / 2, false); s.lineTo(x0 + r, z1); s.absarc(x0 + r, z1 - r, r, Math.PI / 2, Math.PI, false); s.lineTo(x0, z0 + r); s.absarc(x0 + r, z0 + r, r, Math.PI, 1.5 * Math.PI, false); return s; };
-/** A flat shape lying at height y, its UVs in metres. */
-function flat(s: THREE.Shape, y: number): THREE.BufferGeometry { const g = new THREE.ShapeGeometry(s, 14); g.rotateX(Math.PI / 2); const p = g.getAttribute('position') as THREE.BufferAttribute, u = g.getAttribute('uv') as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { u.setXY(i, p.getX(i) / 2, p.getZ(i) / 2); p.setY(i, y); } const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } g.computeVertexNormals(); g.setAttribute('uv1', u); return g; }
 
 export function buildHome(): OfficeInterior {
   const k = new PlaceKit('home'), g = new Greenery(77), r = mulberry32(5);
@@ -87,7 +84,7 @@ export function buildHome(): OfficeInterior {
   // Low walls at the top of the slope, with the path's handrails between.
   for (const [a, b] of [[-7.6, -1.6], [2.6, 8.6], [-30, -22.6], [-21, -15.6], [23.6, 30.6]]) k.ledge(brick, [a, -14.7], [b, -14.7], 0.42, 0.5, { y: T, cap: stone, edge: null }); for (const x of [-0.75, 1.55]) k.grindRail(k.steel, [x, 0.85, -21.2], [x, T + 0.85, -15.1], { ground: (_x, z) => T * Math.min(1, Math.max(0, (z + 21) / 6)), every: 2, r: 0.04 });
   for (const [x0, x1] of [[-9, -2.4], [2.2, 7.4]]) { k.ledge(brick, [x0, 18.2], [x1, 18.2], 1.1, 0.5, { y: T, cap: stone, edge: null }); for (let x = x0 + 0.5; x < x1 - 0.2; x += 0.85) g.hedge(x, 18.2, 0.9, 0.42, 0.6, { y: T + 0.4, round: 1, tint: r() < 0.5 ? 0xffffff : 0xffd9c0 }); }
-  k.ledge(wood, [-7.4, -2.6], [2.4, -2.6], 2.4, 0.32, { y: T, edge: null }); k.kicker(wood, -13, 22.6, 0, 3.2, 2.6, 0.85, { y: T }); k.kicker(wood, 13.4, 20.2, Math.PI / 2, 3.2, 2.6, 0.85, { y: T });
+  k.ledge(wood, [-7.4, -2.6], [2.4, -2.6], 2.4, 0.32, { y: T, edge: null }); k.kicker(wood, -13, 22.6, 0, 3.2, 2.6, 0.85, { y: T }); k.kicker(wood, 13.4, 20.2, Math.PI / 2, 3.2, 2.6, 0.85, { y: T }); k.kicker(wood, 0.5, -27.6, Math.PI / 2, 2.6, 2.8, 0.9);
   // Barbecue kitchen, washing line, loungers, the neighbours' trampoline and slide.
   k.ledge(brick, [-13.2, 4.4], [-13.2, 9.4], 0.9, 0.92, { y: T, cap: stone, edge: null }); k.block(dark, -13.2, 6.9, 0.8, 0.32, 1.3, { y: T + 0.92, collide: false }); k.mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.2, 14, 1, false, 0, Math.PI), plain(0x1b1d1f, 0.35, 0.5), -13.2, T + 1.22, 6.9, { rx: Math.PI / 2, cast: true });
   for (const [x, z, a] of [[8.4, 15.4, 0.3], [9.8, 14.4, 0.5]]) { k.block(white, x, z, 0.66, 0.06, 1.3, { y: T + 0.3, yaw: a, collide: false }); const p = PlaceKit.at(x, z, a, 0.86); const m = k.block(plain(0xd9663c, 0.8), p[0], p[1], 0.62, 0.07, 0.8, { y: T + 0.42, yaw: a, collide: false }); m.rotation.x = -0.75; k.block(plain(0xd9663c, 0.8), x, z, 0.6, 0.06, 1.28, { y: T + 0.36, yaw: a, collide: false }); }
@@ -102,7 +99,7 @@ export function buildHome(): OfficeInterior {
   k.fence(-X - 1.2, X + 1.2, S0 - 1.2, 37, 16); for (const s of [-1, 1]) k.box(s * 4.2, T + 3, 35, 0.8, 3, 4.6);
 
   // ---- the FBI, and the people who live here -------------------------------------------------------------------------------------
-  const feds: Parked[] = [{ kind: 'suv', x: 5.4, z: -27.6, yaw: 1.72, color: 0x101214 }, { kind: 'suv', x: -3.4, z: -30.2, yaw: 1.3, color: 0x101214 }, { kind: 'suv', x: 14.6, z: -26.4, yaw: 1.95, color: 0x101214 }, { kind: 'suv', x: -26.6, z: -26.8, yaw: 0.7, color: 0x101214 }]; for (const c of feds) k.park({ ...c, lit: true }); lightBars(k, feds.map((c) => ({ x: c.x - Math.sin(c.yaw!) * 0.2, y: 1.88, z: c.z - Math.cos(c.yaw!) * 0.2, yaw: c.yaw! })), 16, 9);
+  const feds: Parked[] = [{ kind: 'suv', x: 5.6, z: -27.4, yaw: 0.14, color: 0x101214 }, { kind: 'suv', x: -3.4, z: -30.2, yaw: 1.3, color: 0x101214 }, { kind: 'suv', x: 14.6, z: -26.4, yaw: 1.95, color: 0x101214 }, { kind: 'suv', x: -26.6, z: -26.8, yaw: 0.7, color: 0x101214 }]; for (const c of feds) k.park({ ...c, lit: true }); lightBars(k, feds.map((c) => ({ x: c.x - Math.sin(c.yaw!) * 0.2, y: 1.88, z: c.z - Math.cos(c.yaw!) * 0.2, yaw: c.yaw! })), 16, 9);
   k.park({ kind: 'van', x: 23, z: -30.4, yaw: -Math.PI / 2, color: 0xe6e2d6 }); for (const s of [1]) k.board(3.4, 0.9, 23.2, 1.65, -29.36 + (s - 1), 0, 80, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#b0356a'; c.textAlign = 'center'; c.font = 'italic bold 0.36px Georgia'; c.fillText('Definitely a Florist', w / 2, 0.42); c.font = '0.16px Arial'; c.fillStyle = '#4a4a4a'; c.fillText('flowers · bouquets · listening', w / 2, 0.72); }, { alpha: true }); k.tube(k.steel, [24.4, 2.4, -30.4], [24.4, 3.5, -30.4], 0.03); k.mesh(new THREE.SphereGeometry(0.42, 14, 8, 0, 6.3, 0, 1.2), white, 24.4, 3.3, -30.4, { rx: 0.9, cast: true });
   k.park({ kind: 'sedan', x: -12.1, z: -8.4, y: T, yaw: Math.PI, color: CAR_PAINTS[10] }); k.park({ kind: 'sedan', x: 20, z: -9.2, y: T, yaw: 0, color: CAR_PAINTS[4] });
   k.board(17, 0.22, 0.5, T + 1.5, -15.05, Math.PI, 60, (c, w, h) => { c.fillStyle = '#f2c81e'; c.fillRect(0, 0, w, h); c.fillStyle = '#111'; c.font = 'bold 0.17px Arial'; for (let i = 0; i < 6; i++) c.fillText('FBI LINE  DO NOT CROSS', 0.2 + i * 2.9, 0.17); }, { back: true });

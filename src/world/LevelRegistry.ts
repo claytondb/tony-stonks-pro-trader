@@ -12,6 +12,7 @@ import { buildForest, forestFootprints, FOREST } from './ForestLevel';
 import { buildTrainyard, yardFootprints, YARD } from './TrainyardLevel';
 import { buildRooftops, roofFootprints, ROOFS } from './RooftopLevel';
 import { buildPier, pierFootprints, PIER } from './PierLevel';
+import { buildPlaza, plazaFootprints, PLAZA } from './PlazaLevel';
 import { buildStairwellInterior, stairwellMinimapFootprints } from './StairwellLevel';
 
 export type Footprint = { x: number; z: number; w: number; d: number; rail: boolean };
@@ -29,6 +30,7 @@ export interface BuiltLevelDef {
 
 export const BUILT_LEVELS: Record<string, BuiltLevelDef> = {
   ch1_garage: { build: () => buildGarageInterior(), minimap: garageMinimapFootprints, scatterOk: garageScatterOk, scatterCandidates: 400 },
+  ch2_downtown: { build: buildPlaza, minimap: plazaFootprints, police: PLAZA.beats },
   story_2_stairwell: { build: () => buildStairwellInterior(), minimap: stairwellMinimapFootprints },
   story_3_lobby: { build: buildLobby, minimap: lobbyFootprints, police: LOBBY.beats },
   story_4_highway: { build: buildHighway, minimap: highwayFootprints, police: HIGHWAY.beats },

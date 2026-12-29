@@ -11,15 +11,6 @@ export interface PlayerUpgrades {
   manualBalance: number; // 0-5 levels
 }
 
-export interface PlayerCosmetics {
-  tieColor: string;           // hex color
-  tiePattern: 'solid' | 'striped' | 'dots' | 'diamond';
-  shirtColor: string;
-  pantsColor: string;
-  shoesColor: string;
-  chairUpholstery: string;
-}
-
 export interface LevelProgress {
   unlocked: boolean;
   completed: boolean;
@@ -35,7 +26,6 @@ export interface StoryState {
   totalStonks: number;
   lifetimeStonks: number;  // Never decreases (for unlocks)
   upgrades: PlayerUpgrades;
-  cosmetics: PlayerCosmetics;
   levelProgress: Record<string, LevelProgress>;
   storyFlags: Record<string, boolean>;  // For story branching
 }
@@ -55,14 +45,6 @@ function getDefaultState(): StoryState {
       spinSpeed: 0,
       grindBalance: 0,
       manualBalance: 0
-    },
-    cosmetics: {
-      tieColor: '#ff0000',      // Red tie
-      tiePattern: 'solid',
-      shirtColor: '#ffffff',    // White shirt
-      pantsColor: '#2a2a2a',    // Dark pants
-      shoesColor: '#000000',    // Black shoes
-      chairUpholstery: '#1a1a2e' // Dark blue chair
     },
     levelProgress: {
       // Level 1 always unlocked
@@ -88,23 +70,14 @@ export const UPGRADE_COSTS: Record<keyof PlayerUpgrades, number[]> = {
   manualBalance:[1500, 3000, 6000, 12000, 30000]
 };
 
-// Upgrade effects (multipliers or additions)
+// What each step does. Kept modest on purpose: the levels, their gaps and the measured THPS handling are all built for the chair as it
+// comes, and a chair 75% faster (as this table used to say) would overshoot every one of them. Full marks is a better ride, not another game.
 export const UPGRADE_EFFECTS: Record<keyof PlayerUpgrades, number[]> = {
-  speed:        [1.0, 1.1, 1.2, 1.35, 1.5, 1.75],    // Speed multiplier
-  jumpHeight:   [1.0, 1.1, 1.2, 1.35, 1.5, 1.75],    // Jump multiplier
-  spinSpeed:    [1.0, 1.15, 1.3, 1.5, 1.75, 2.0],    // Spin speed multiplier
-  grindBalance: [0.5, 0.4, 0.3, 0.22, 0.15, 0.1],    // Balance drift (lower = easier)
-  manualBalance:[0.5, 0.4, 0.3, 0.22, 0.15, 0.1]     // Balance drift (lower = easier)
-};
-
-// Cosmetic costs
-export const COSMETIC_COSTS = {
-  tieColor: 500,
-  tiePattern: 1000,
-  shirtColor: 750,
-  pantsColor: 750,
-  shoesColor: 500,
-  chairUpholstery: 2000
+  speed:        [1.0, 1.03, 1.06, 1.09, 1.12, 1.15],   // times his pushing speed and his top speed
+  jumpHeight:   [1.0, 1.03, 1.06, 1.09, 1.12, 1.15],   // times the kick of an ollie; a third higher at the top
+  spinSpeed:    [1.0, 1.06, 1.12, 1.18, 1.24, 1.3],
+  grindBalance: [0.5, 0.46, 0.42, 0.38, 0.34, 0.3],    // how fast it tips: lower is easier
+  manualBalance:[0.5, 0.46, 0.42, 0.38, 0.34, 0.3]
 };
 
 /**
@@ -126,7 +99,8 @@ class StoryProgressManager {
       if (saved) {
         const parsed = JSON.parse(saved);
         // Merge with defaults to handle new fields
-        return { ...getDefaultState(), ...parsed };
+        const d = getDefaultState();
+        return { ...d, ...parsed, upgrades: { ...d.upgrades, ...parsed.upgrades } };
       }
     } catch (e) {
       console.warn('Failed to load story progress:', e);
@@ -219,25 +193,6 @@ class StoryProgressManager {
     if (!this.spendStonks(cost)) return false;
     
     this.state.upgrades[upgrade]++;
-    this.save();
-    return true;
-  }
-  
-  /**
-   * Get cosmetic value
-   */
-  getCosmetic<K extends keyof PlayerCosmetics>(key: K): PlayerCosmetics[K] {
-    return this.state.cosmetics[key];
-  }
-  
-  /**
-   * Set cosmetic (and spend stonks)
-   */
-  setCosmetic<K extends keyof PlayerCosmetics>(key: K, value: PlayerCosmetics[K]): boolean {
-    const cost = COSMETIC_COSTS[key as keyof typeof COSMETIC_COSTS] || 0;
-    if (cost > 0 && !this.spendStonks(cost)) return false;
-    
-    this.state.cosmetics[key] = value;
     this.save();
     return true;
   }

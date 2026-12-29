@@ -8,6 +8,8 @@ const STEPS = [
   ['matches THPS', 'node', ['tools/parity.mjs'], null, /(\d+) of \1 within/],
   ['feel', 'node', ['tools/feel.mjs'], null, /FEEL VERDICTS: none/], ['getting stuck', 'node', ['tools/stucktest.mjs'], null, /"trappedCount": 0/],
   ['nothing drawn late', 'node', ['tools/first-draws.mjs', '--levels', 'ch1_office,ch1_garage,ch2_downtown,story_2_stairwell,story_3_lobby,story_4_highway,story_5_home,story_6_forest,story_7_trainyard,story_8_rooftops,story_9_finale']],
+  ['between the levels', 'node', ['tools/career.mjs']],
+  ['every gap can be cleared', 'node', ['tools/gaps.mjs']],
   ['every exit works, twice', 'node', ['tools/exits.mjs']],
   ["the story's places skate", 'node', ['tools/place-test.mjs', 'all']],
 ];

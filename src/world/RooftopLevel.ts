@@ -35,7 +35,7 @@ export const ROOFS = {
     { id: 'leap_west', name: 'Hostile Leap', bonus: 400, from: [-15, A + 0.7, -25] as V3, to: [-22, B + 0.7, -25] as V3, radius: 3.8 },
     { id: 'leap_east', name: 'Golden Handshake', bonus: 450, from: [14, A + 0.7, -27] as V3, to: [21.6, D + 0.7, -27] as V3, radius: 3.8 },
     { id: 'alley_gap', name: 'Mind The Alley', bonus: 400, from: [6, A + 0.7, -21] as V3, to: [6, C + 0.7, -12.4] as V3, radius: 3.6 },
-    { id: 'pyramid_gap', name: 'Glass Ceiling', bonus: 500, from: [1, C + 1.6, -5.4] as V3, to: [1, C + 1.6, 5.4] as V3, radius: 3.4 },
+    { id: 'pyramid_gap', name: 'Glass Ceiling', bonus: 500, from: [1, C + 1.6, -5.4] as V3, to: [1, C + 1.6, 5.4] as V3, radius: 4.4 },
   ],
   beats: [[[-17.6, 0, -10], [-17.6, 0, 8]], [[4, C, 9], [-8, C, 9]], [[26, D, -8], [34, D, -28]], [[2, 0, 16], [2, 0, 36]], [[14, F, 24], [14, F, 38]]] as [V3, V3][],
 };

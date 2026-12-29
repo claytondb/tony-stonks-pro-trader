@@ -18,7 +18,7 @@ import type { PlayerTrickState } from '../tricks/PlayerTrickState';
 import { TrickRegistry, TrickDefinition } from '../tricks/TrickRegistry';
 import { ScoreSystem, yawDeltaDegrees, type BailReason, type ScoreEvent, type TrickKind } from '../gameplay/ScoreSystem';
 import { BalanceSystem, type BalanceState } from '../gameplay/BalanceSystem';
-import { GoalTracker, defaultGoalSetFor, matchGap, type GoalProgress } from '../gameplay/GoalSystem';
+import { GoalTracker, defaultGoalSetFor, freeGoalSetFor, matchGap, type GoalProgress } from '../gameplay/GoalSystem';
 import { TrickAnimator } from '../gameplay/TrickAnimator';
 import { DestructibleManager, scatterDestructibles, type DestructibleDef, type SmashEvent } from '../gameplay/Destructibles';
 import { readyGuards, PoliceSquad, type SquadEvent } from '../gameplay/PoliceAI';
@@ -55,6 +55,7 @@ import { batchStaticLevelObjects, makeFilingCabinet, makeGrindRail, makeKickerRa
 import { dressChair, buildOfficeChair, spinCasters, type ChairParts } from '../world/ChairModel';
 import { loadSculpture } from '../player/Sculpture';
 import { readyFleet } from '../world/Fleet';
+import { readyStatue } from '../world/PlazaLevel';
 import { storyProgress, getStoryLevelById, StoryLevelData, StoryCheckpoint } from '../story';
 import { ChaseMechanic, ChaseState } from '../story/ChaseMechanic';
 import { ChaseHUD } from '../ui/ChaseHUD';
@@ -109,6 +110,10 @@ function hashString(s: string): number {
   return (h >>> 0) % 65536 || 1;
 }
 
+/** On the end of a story level's id: the free-skate version of it, in menus and saves. */
+export const FREE = '~free';
+export const splitLevelId = (id: string): [string, boolean] => (id.endsWith(FREE) ? [id.slice(0, -FREE.length), true] : [id, false]);
+
 const DAYLIT = new Set(['ch2_downtown', 'story_5_home', 'story_6_forest', 'story_7_trainyard']);
 
 export class Game {
@@ -127,8 +132,6 @@ export class Game {
   
   // Callbacks
   onLevelComplete?: (score: number, time: number, goalsCompleted: number, totalGoals: number, details?: RunDetails) => void;
-  onDialogueStart?: () => void;
-  onDialogueEnd?: () => void;
   onCheckpointReached?: (checkpointIndex: number, checkpointName: string) => void;
   onChaseStateChange?: (state: ChaseState) => void;
   onOfficerCaught?: () => void;
@@ -138,6 +141,10 @@ export class Game {
   private chaseHUD: ChaseHUD | null = null;
   private dialogueBox: DialogueBox | null = null;
   private currentStoryLevel: StoryLevelData | null = null;
+  private caught = false;
+  /** A story place skated for its own sake. Kept apart from the story's record: see saveKey. */
+  private freeSkate = false;
+  private get saveKey(): string { return this.currentLevelId + (this.freeSkate ? FREE : ''); }
   private checkpoints: StoryCheckpoint[] = [];
   private lastCheckpointIndex = -1;
   private checkpointPosition: THREE.Vector3 | null = null;
@@ -835,7 +842,7 @@ export class Game {
       ch1_office: 'officeInterior',
       story_1_office: 'officeInterior',
       ch1_garage: 'garageInterior',
-      ch2_downtown: 'cityDay',
+      ch2_downtown: 'plazaDay',
       story_2_stairwell: 'stairwell',
       story_3_lobby: 'lobby',
       story_4_highway: 'highwayNight',
@@ -1254,16 +1261,7 @@ export class Game {
    */
   private initStorySystems(overlay: HTMLElement): void {
     // Create dialogue box
-    this.dialogueBox = new DialogueBox(overlay, {
-      onComplete: () => {
-        this.onDialogueEnd?.();
-        this.isPaused = false;
-      },
-      onSkip: () => {
-        this.onDialogueEnd?.();
-        this.isPaused = false;
-      }
-    });
+    this.dialogueBox = new DialogueBox(overlay);
     
     // Create chase HUD
     this.chaseHUD = new ChaseHUD(overlay);
@@ -1292,56 +1290,23 @@ export class Game {
     });
   }
   
-  /**
-   * Load upgrade effects from StoryProgress
-   */
+  /** What he has bought for the chair, wherever he skates it. Nothing bought is exactly the chair the levels were built for. */
   private loadUpgradeEffects(): void {
-    // Only apply upgrades for story levels
-    if (this.currentStoryLevel || this.currentLevelId.startsWith('story_')) {
-      this.speedMultiplier = storyProgress.getUpgradeEffect('speed');
-      this.jumpMultiplier = storyProgress.getUpgradeEffect('jumpHeight');
-      this.spinMultiplier = storyProgress.getUpgradeEffect('spinSpeed');
-      this.grindBalanceDrift = storyProgress.getUpgradeEffect('grindBalance');
-      this.manualBalanceDrift = storyProgress.getUpgradeEffect('manualBalance');
-      
-      console.log('Upgrade effects loaded:', {
-        speed: this.speedMultiplier,
-        jump: this.jumpMultiplier,
-        spin: this.spinMultiplier,
-        grindBalance: this.grindBalanceDrift,
-        manualBalance: this.manualBalanceDrift
-      });
-    } else {
-      // Reset to defaults for non-story levels
-      this.speedMultiplier = 1.0;
-      this.jumpMultiplier = 1.0;
-      this.spinMultiplier = 1.0;
-      this.grindBalanceDrift = 0.5;
-      this.manualBalanceDrift = 0.5;
-    }
+    this.speedMultiplier = storyProgress.getUpgradeEffect('speed');
+    this.jumpMultiplier = storyProgress.getUpgradeEffect('jumpHeight');
+    this.spinMultiplier = storyProgress.getUpgradeEffect('spinSpeed');
+    this.grindBalanceDrift = storyProgress.getUpgradeEffect('grindBalance');
+    this.manualBalanceDrift = storyProgress.getUpgradeEffect('manualBalance');
   }
   
-  /**
-   * Show intro dialogue for story level
-   */
-  showIntroDialogue(lines: string[]): void {
-    if (this.dialogueBox && lines.length > 0) {
-      this.isPaused = true;
-      this.onDialogueStart?.();
-      this.dialogueBox.show(lines);
-    }
+  /** Lines the game stands still for: before a level the first time it is entered, and after it the first time it is finished. */
+  private tell(lines: string[], then?: () => void): void {
+    if (!this.dialogueBox || !lines.length) { then?.(); return; }
+    this.isPaused = true; proceduralSounds.updateWheelRoll(0, false);
+    this.dialogueBox.say(lines, 'scene', () => { this.isPaused = false; this.lastTime = performance.now(); then?.(); });
   }
-  
-  /**
-   * Show outro dialogue for story level
-   */
-  showOutroDialogue(lines: string[]): void {
-    if (this.dialogueBox && lines.length > 0) {
-      this.isPaused = true;
-      this.onDialogueStart?.();
-      this.dialogueBox.show(lines);
-    }
-  }
+  private intro: string[] = [];
+  private toldIntro = new Set<string>();
   
   /**
    * Check if player reached a checkpoint
@@ -1376,9 +1341,9 @@ export class Game {
     storyProgress.setCheckpoint(this.currentLevelId, index);
     
     // Show checkpoint dialogue if present
-    if (checkpoint.dialogue && checkpoint.dialogue.length > 0) {
-      this.showOutroDialogue(checkpoint.dialogue);
-    }
+    // Said as he rides: stopping the game in the middle of a line, or on the way in to the exit, was no way to tell a story.
+    // The exit's own lines wait for the ending (updateSession).
+    if (checkpoint.dialogue?.length && index < this.checkpoints.length - 1) this.dialogueBox?.say(checkpoint.dialogue, 'aside');
     
     // Notify callback
     this.onCheckpointReached?.(index, checkpoint.name);
@@ -1423,17 +1388,15 @@ export class Game {
    * End the current level
    */
   endLevel(success: boolean): void {
-    if (success && this.currentStoryLevel?.outroDialogue) {
-      this.showOutroDialogue(this.currentStoryLevel.outroDialogue);
-    }
-
+    this.dialogueBox?.hide();
     // Stop chase
     this.chaseMechanic?.stop();
     this.chaseHUD?.hide();
 
     // Cash out anything still open so the run's last combo is not silently binned.
     if (this.score.isOpen) this.land();
-    this.goals?.notifyFinish();
+    if (success) this.goals?.notifyFinish();      // caught is not finished: it used to tick "escaped" and "in under a minute"
+    this.caught = !success;
 
     const summary = this.score.getRunSummary();
     const goalSummary = this.goals?.summary ?? null;
@@ -1443,9 +1406,9 @@ export class Game {
     // ---- economy ------------------------------------------------------------------------
     // Both of these were dead code before: the upgrade shop had no income and the level
     // select had no completion record, so the whole economy was disconnected at both ends.
-    const earned = Math.max(0, Math.round(summary.sessionEarned));
+    const earned = Math.max(0, Math.round(summary.balance));      // what he landed and picked up, less what bails cost him
     if (earned > 0) storyProgress.addStonks(earned);
-    if (success && this.currentLevelId) {
+    if (success && this.currentLevelId && !this.freeSkate) {
       storyProgress.completeLevel(
         this.currentLevelId,
         Math.round(summary.sessionScore),
@@ -1472,14 +1435,16 @@ export class Game {
       goals: this.goals.progress,
       gaps: this.goals.gapStatus,
       newGoals: this.goals.summary.completedIds,
-      timedOut: this.goals.sessionSeconds > 0,
+      timedOut: this.goals.sessionSeconds > 0 && !this.caught,
       assisted: this.assisted,
+      caught: this.caught,
     };
   }
 
   /** "Keep skating" on the results screen: same level, same goals, no clock. */
   continueFreeSkate(): void {
     this.session = 'free';
+    this.loadUpgradeEffects();      // he may have been to the shop from the results
     this.hud?.setClock(null);
     this.resume();
   }
@@ -1495,7 +1460,10 @@ export class Game {
   private updateSession(): void {
     if (!this.goals) return;
     if (this.session === 'ending') {
-      if (this.simTime >= this.sessionEndsAt) { this.session = 'over'; this.endLevel(true); }
+      if (this.simTime >= this.sessionEndsAt) {
+        this.session = 'over'; const st = this.currentStoryLevel, last = this.checkpoints[this.checkpoints.length - 1];
+        this.tell(st && !storyProgress.isLevelCompleted(st.id) ? [...(last?.dialogue ?? []), ...(st.outroDialogue ?? [])] : [], () => this.endLevel(true));
+      }
       return;
     }
     if (this.session !== 'running') return;
@@ -1526,10 +1494,10 @@ export class Game {
   private saveGoals(): void {
     if (!this.goals || !this.currentLevelId) return;
     try {
-      localStorage.setItem(GOALS_KEY + this.currentLevelId, JSON.stringify(this.goals.saveState()));
+      localStorage.setItem(GOALS_KEY + this.saveKey, JSON.stringify(this.goals.saveState()));
       // How far along, for the level card in the menu, which has not got the level loaded to ask.
       const p = this.goals.progress, gaps = this.goals.gapStatus;
-      localStorage.setItem('tsp_level_' + this.currentLevelId, JSON.stringify({ goals: p.filter((g) => g.complete).length, goalsTotal: p.length, gaps: gaps.filter((g) => g.done).length, gapsTotal: gaps.length }));
+      localStorage.setItem('tsp_level_' + this.saveKey, JSON.stringify({ goals: p.filter((g) => g.complete).length, goalsTotal: p.length, gaps: gaps.filter((g) => g.done).length, gapsTotal: gaps.length }));
     } catch { /* private mode */ }
   }
 
@@ -1557,7 +1525,7 @@ export class Game {
     // faceted low-poly built from MaterialLibrary surfaces and is authored in
     // real-world metres with its caster contact points at y = 0.
     try {
-      const parts = buildOfficeChair({ tier: 1, seed: 4 }), shape = await loadSculpture('chair'); await Promise.all([readyGuards(), readyFleet()]); if (shape) dressChair(parts, shape);
+      const parts = buildOfficeChair({ tier: 1, seed: 4 }), shape = await loadSculpture('chair'); await Promise.all([readyGuards(), readyFleet(), readyStatue()]); if (shape) dressChair(parts, shape);
       // Rapier chair capsule (halfHeight 0.3 + radius 0.4) centres the body 0.7
       // above the contact patch, so drop the chair root by that much.
       this.chairParts = parts;
@@ -2282,6 +2250,7 @@ export class Game {
     if (this.songFor !== this.currentLevelId) { this.songFor = this.currentLevelId; soundManager.nextSong(); }      // a retry keeps the song that is on
     soundManager.startMusic();
     this.nextFrame();
+    if (this.intro.length) { this.toldIntro.add(this.currentLevelId); const lines = this.intro; this.intro = []; this.tell(lines); }
   }
   
   private songFor = '';
@@ -2296,7 +2265,7 @@ export class Game {
   }
   
   resume(): void {
-    this.isPaused = false;
+    this.isPaused = !!this.dialogueBox?.holding;      // back from the pause menu into a scene that is not over
     this.lastTime = performance.now(); // Reset to avoid time jump
     soundManager.startMusic();
   }
@@ -2321,15 +2290,23 @@ export class Game {
   /**
    * Load a level by ID
    */
-  loadLevel(levelId: string): void {
-    console.log(`Loading level: ${levelId}`);
+  /** `free`: a story level as a free-skate one, with a clock and without the story. */
+  loadLevel(levelId: string, free = false): void {
+    console.log(`Loading level: ${levelId}${free ? ' (free skate)' : ''}`);
+    this.freeSkate = false;
     
     // Check if it's a story level first
     const storyLevel = getStoryLevelById(levelId);
+    if (storyLevel && free) {
+      this.freeSkate = true; this.currentStoryLevel = null; this.checkpoints = []; this.lastCheckpointIndex = -1; this.checkpointPosition = null;
+      this.chaseMechanic?.stop(); this.chaseHUD?.hide(); this.loadCustomLevel(storyLevel);
+      return;
+    }
     if (storyLevel) {
       this.loadStoryLevel(storyLevel);
       return;
     }
+    this.currentStoryLevel = null; this.checkpoints = []; this.chaseMechanic?.stop(); this.chaseHUD?.hide();      // whatever was being told before, this is not it
     
     // Get level data from built-in levels
     const levelData = getLevelById(levelId);
@@ -2356,9 +2333,6 @@ export class Game {
     this.lastCheckpointIndex = -1;
     this.checkpointPosition = null;
 
-    // Load upgrade effects from story progress
-    this.loadUpgradeEffects();
-    
     // Load the level geometry
     this.loadCustomLevel(level);
     
@@ -2372,19 +2346,16 @@ export class Game {
     }
     
     
-    // Show intro dialogue after a short delay
-    if (level.introDialogue && level.introDialogue.length > 0) {
-      setTimeout(() => {
-        this.showIntroDialogue(level.introDialogue || []);
-      }, 500);
-    }
-    
+    // Told once, when the level is on screen (start). It used to be on a timer, and could start behind the loading picture or in the next level.
+    this.intro = this.toldIntro.has(level.id) ? [] : level.introDialogue ?? [];
+
     // Set current level in story progress
     storyProgress.setCurrentLevel(level.id);
   }
   
+  /** With FREE on the end if it is being free-skated: hand it back to loadLevel through `splitLevelId`. */
   getCurrentLevelId(): string {
-    return this.currentLevelId;
+    return this.saveKey;
   }
   
   /**
@@ -2393,6 +2364,8 @@ export class Game {
   loadCustomLevel(level: LevelData): void {
     console.log(`Loading custom level: ${level.name}`);
     this.currentLevelId = level.id;
+    this.caught = false; this.intro = []; this.dialogueBox?.hide();
+    this.loadUpgradeEffects();
     this.levelTime = 0;
     
     // Reset player state
@@ -2425,10 +2398,11 @@ export class Game {
     }
 
     // ---- score / balance -----------------------------------------------------------------
-    // startRun() clears the combo, run stats and tiers but KEEPS the banked balance, which is
-    // then re-seeded from the save so the wallet is continuous across levels.
+    // A run starts at nothing, like any score. It used to start at everything he had ever earned, which made the big number on
+    // screen disagree with every score goal beside it, and a bail's loss was forgotten at the end. What is left at the end is
+    // what he is paid; the savings are in the shop.
     this.score.startRun();
-    this.score.setBalance(storyProgress.getStonks(), 'Level load');
+    this.score.setBalance(0, 'New run');
     this.balance.reset();
     this.stunts?.reset();
     this.overEdge = null;
@@ -2436,9 +2410,9 @@ export class Game {
     if (this.chairTilt) this.chairTilt.rotation.set(0, 0, 0);
 
     // ---- goals ---------------------------------------------------------------------------
-    const goalSet = defaultGoalSetFor(level.id);
+    const goalSet = this.freeSkate ? freeGoalSetFor(level.id) : defaultGoalSetFor(level.id);
     this.goals = new GoalTracker(goalSet);
-    this.restoreGoals(level.id);
+    this.restoreGoals(level.id + (this.freeSkate ? FREE : ''));
     this.session = 'running';
     this.lastClockSecond = -1;
     this.goals.on((goal) => this.onGoalComplete(goal));
@@ -4110,6 +4084,7 @@ export class Game {
 
   stop(): void {
     this.isRunning = false;
+    this.dialogueBox?.hide();
     // Stop wheel roll sound
     proceduralSounds.stopWheelRoll();
     soundManager.shutdown();

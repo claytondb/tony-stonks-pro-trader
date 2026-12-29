@@ -5,5 +5,4 @@
 
 export * from './StoryProgress';
 export * from './StoryLevels';
-export * from './UpgradeShop';
 export * from './ChaseMechanic';

@@ -9,7 +9,7 @@ import '@fontsource/kanit/600.css';
 import '@fontsource/kanit/700.css';
 import '@fontsource/kanit/800.css';
 import '@fontsource/kanit/900.css';
-import { Game } from './game/Game';
+import { Game, splitLevelId } from './game/Game';
 import * as MOVES from './tricks/MoveList';
 import { GameStateManager, loadSettings, type GameSettings } from './ui/GameStateManager';
 import { proceduralSounds } from './audio/ProceduralSounds';
@@ -18,6 +18,7 @@ import { SONGS } from './audio/Songs';
 import { loadingMarkup } from './ui/FrontEnd';
 import { getLevelById } from './levels/LevelData';
 import { getStoryLevelById } from './story/StoryLevels';
+import { storyProgress } from './story/StoryProgress';
 import { EditorUI, EditorUIOptions } from './editor/EditorUI';
 import { EditorStorage, EditorLevelData } from './editor/EditorStorage';
 
@@ -60,10 +61,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   /** Load a level, get it ready to draw, and only then let the clock run. A first visit shows its picture meanwhile. */
   const enterLevel = async (id: string, first: boolean): Promise<void> => {
     if (!game) return;
-    const mine = ++entries, cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:900;pointer-events:none;opacity:.995';      // a hair short of solid, or the browser skips painting what is under it
+    const [real, free] = splitLevelId(id), mine = ++entries, cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:900;pointer-events:none;opacity:.995';      // a hair short of solid, or the browser skips painting what is under it
     game.hold();
-    if (first) { cover.innerHTML = loadingMarkup(id, (getLevelById(id) ?? getStoryLevelById(id))?.name ?? ''); document.body.appendChild(cover); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
-    try { game.loadLevel(id); await game.prepare(); } catch (e) { console.error('Level preparation failed; playing on without it', e); }
+    if (first) { cover.innerHTML = loadingMarkup(real, (getLevelById(real) ?? getStoryLevelById(real))?.name ?? ''); document.body.appendChild(cover); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+    try { game.loadLevel(real, free); await game.prepare(); } catch (e) { console.error('Level preparation failed; playing on without it', e); }
     cover.remove();
     const state = gameStateManager?.getState(); if (mine !== entries || (state !== 'playing' && state !== 'paused')) return;      // left again before it was ready
     game.start(); if (state === 'paused') game.pause();
@@ -209,6 +210,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     (window as any).__sound = { soundManager, proceduralSounds, SONGS };
     (window as any).__bake = () => import('./rendering/LightBaker');   // tools/bake-light.mjs only; its own file, never fetched in play
     (window as any).gameState = gameStateManager;
+    (window as any).storyProgress = storyProgress;
     
     console.log('🪑 Tony Stonks Pro Trader loaded!');
     console.log('Press SPACE to start!');
