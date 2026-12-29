@@ -187,6 +187,8 @@ None shows when a level is tested alone, so `smoke-levels.mjs` and `exits.mjs` n
 | Train yard | 8.1 / 11.0 / 12.1 | " |
 | Rooftops | 6.9 / 7.5 / 15.2 | " |
 | Pier 42 | 9.9 / 11.1 / 12.1 | " |
+| Street Smart (`f05fd28`) | 6.8 / 7.8 / 22.4 (the first eleven frames, the card waking; under 12 after them) | 6.6 / 8.0 / 34.2 (waking) |
+| Tony's street again, after moving a car | 8.7 / 10.9 / 12.2 | 9.5 / 11.2 / 59.4 (waking); one frame late in 867, with 9 ms of our work in it |
 
 A frame has 16.7 ms. Every level is inside that with a third to spare. The test browser itself ticks at 55.5 a second here whatever it draws.
 
