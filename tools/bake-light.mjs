@@ -23,13 +23,13 @@ const LEVELS = {
   story_2_stairwell: { box: [[-6.8, 0.4, -18.8], [6.8, 12, 18.8]], step: [2, 1.6, 2], gain: 20, ref: 0.8 },
   // Out of doors the light changes slowly: a coarser grid does.
   ch2_downtown: { box: [[-72, 0.4, -72], [72, 12, 72]], step: [6, 3, 6], gain: 5.5, ref: 1.5, sky: 1, chroma: 0.6 },
-  story_3_lobby: { box: [[-31, 0.4, -31], [31, 9, 31]], step: [3.4, 2.2, 3.4], gain: 4, ref: 1, sky: 1 },
-  story_4_highway: { box: [[-39, 0.4, -39], [39, 9, 39]], step: [4, 2.8, 4], gain: 10, ref: 0.6, sky: 1, chroma: 0.6 },
-  story_5_home: { box: [[-32, 0.4, -32], [32, 9, 32]], step: [3.6, 2.6, 3.6], gain: 4.2, ref: 1, sky: 1, chroma: 0.8 },
-  story_6_forest: { box: [[-35, 0.4, -35], [35, 9, 35]], step: [4, 2.6, 4], gain: 5, ref: 1.5, sky: 1, chroma: 0.6 },
-  story_7_trainyard: { box: [[-41, 0.4, -41], [41, 9, 41]], step: [4, 2.6, 4], gain: 2.5, ref: 1.5, sky: 1 },
-  story_8_rooftops: { box: [[-37, 0.4, -37], [37, 10, 37]], step: [4, 2.6, 4], gain: 4, ref: 1, sky: 1, chroma: 0.8 },
-  story_9_finale: { box: [[-31, 0.4, -31], [31, 9, 31]], step: [3.6, 2.6, 3.6], gain: 4, ref: 1, sky: 1, chroma: 0.8 },
+  story_3_lobby: { box: [[-21.7, 0.4, -31.7], [21.7, 9.9, 31.7]], step: [3.1, 1.9, 3.1], gain: 5, ref: 0.6, sky: 3, glow: 2, rooms: [[[-22, 0, -32], [22, 10.5, 32]]] },
+  story_4_highway: { box: [[-21, 0.4, -74], [21, 9.4, 84]], step: [4.2, 3.0, 5.2], gain: 12, ref: 0.6, sky: 1, chroma: 0.75 },
+  story_5_home: { box: [[-31, 0.4, -33], [31, 9.2, 36]], step: [4.4, 2.9, 4.6], gain: 2.6, ref: 1.4, sky: 1, chroma: 0.8 },
+  story_6_forest: { box: [[-33, 0.8, -49], [33, 14, 57]], step: [5.5, 3.3, 5.6], gain: 4.2, ref: 1.5, sky: 1, chroma: 0.6 },
+  story_7_trainyard: { box: [[-38, 0.8, -44], [38, 10, 44]], step: [5.8, 3.0, 5.8], gain: 2.4, ref: 1.5, sky: 1 },
+  story_8_rooftops: { box: [[-37, 0.4, -41], [37, 9.4, 41]], step: [5.3, 2.9, 5.5], gain: 4.2, ref: 1, sky: 1, chroma: 0.8 },
+  story_9_finale: { box: [[-14, 0.4, -75], [14, 9.4, 87]], step: [4.7, 3.0, 5.6], gain: 3, ref: 1, sky: 1, chroma: 0.8 },
 };
 for (const id of Object.keys(LEVELS)) {
   if (ONLY && !ONLY.includes(id)) continue;

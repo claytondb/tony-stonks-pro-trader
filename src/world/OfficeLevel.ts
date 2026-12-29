@@ -280,6 +280,8 @@ export interface OfficeInterior {
   /** Half-extent the physics ground slab must cover (the Wellness Wing reaches past the plate). */
   groundHalf: number;
   triangles: number;
+  /** Things that move on their own (rotors, warning lamps), by the level's clock in seconds. */
+  tick?(t: number): void;
 }
 
 export interface OfficeInteriorOptions {

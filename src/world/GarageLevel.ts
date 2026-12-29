@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
 import { makeKickerRamp, mergePropsByMaterial, rampMaterials, wedgeShell, transitionShell,
   type PropCollider, type GrindEdge } from './OfficeProps';
+import { CAR_PAINTS, parkFleet, VEHICLE_SIZE, type Parked } from './Fleet';
 import { buildWrapTransition, pathArc, pathStraight, type CopingPt } from './WrapTransition';
 import type { OfficeInterior, OfficeCollider, OfficeRail } from './OfficeLevel';
 
@@ -164,40 +165,6 @@ function floorPaint(): THREE.CanvasTexture {
   });
 }
 
-/** A low-poly parked car: extruded side profile, glass greenhouse, wheels, lamps. ~300 tris. */
-const CAR_COLOURS = [0x9c2b2b, 0x2b4f8c, 0xd9d6cf, 0x2f3236, 0x6d7a80, 0x8a6a2b, 0x2f5d43, 0xb8bcc0];
-function makeCar(rng: () => number, mats: { glass: THREE.Material; tyre: THREE.Material; head: THREE.Material; tail: THREE.Material }): THREE.Group {
-  const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: CAR_COLOURS[Math.floor(rng() * CAR_COLOURS.length)], metalness: 0.55, roughness: 0.35 });
-  const len = 4.2 + rng() * 0.5, half = len / 2;
-  const body = new THREE.Shape();
-  body.moveTo(-half, 0.32); body.lineTo(-half - 0.05, 0.78); body.lineTo(-half + 0.25, 0.95);
-  body.lineTo(half - 0.9, 0.95); body.lineTo(half - 0.05, 0.82); body.lineTo(half, 0.45); body.lineTo(half - 0.1, 0.32); body.closePath();
-  const bodyGeo = new THREE.ExtrudeGeometry(body, { depth: 1.76, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 });
-  bodyGeo.translate(0, 0, -0.88); bodyGeo.rotateY(Math.PI / 2);   // profile x -> world z (nose at +z)
-  const b = new THREE.Mesh(bodyGeo, paint); b.castShadow = true; b.receiveShadow = true; g.add(b);
-  const back = -half + 0.55 + rng() * 0.25, front = half - 1.2;
-  const gh = new THREE.Shape();
-  gh.moveTo(back - 0.1, 0.95); gh.lineTo(back + 0.35, 1.42); gh.lineTo(front - 0.45, 1.42); gh.lineTo(front + 0.25, 0.95); gh.closePath();
-  const ghGeo = new THREE.ExtrudeGeometry(gh, { depth: 1.56, bevelEnabled: false });
-  ghGeo.translate(0, 0, -0.78); ghGeo.rotateY(Math.PI / 2);
-  g.add(new THREE.Mesh(ghGeo, mats.glass));
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, front - 0.45 - back - 0.35 + 0.1), paint);
-  roof.position.set(0, 1.44, (back + 0.35 + front - 0.45) / 2); roof.castShadow = true; g.add(roof);
-  const wheel = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 12); wheel.rotateZ(Math.PI / 2);
-  for (const sx of [-0.8, 0.8]) for (const sz of [-half + 0.8, half - 0.8]) {
-    const w = new THREE.Mesh(wheel, mats.tyre); w.position.set(sx, 0.33, sz); g.add(w);
-  }
-  for (const sx of [-0.6, 0.6]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.05), mats.head); h.position.set(sx, 0.72, half + 0.02); g.add(h);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.05), mats.tail); t.position.set(sx, 0.78, -half - 0.03); g.add(t);
-  }
-  g.userData.len = len;
-  g.userData.roofZ = (back + 0.35 + front - 0.45) / 2;
-  g.userData.roofLen = front - 0.45 - back - 0.35;
-  return g;
-}
-
 /** Jersey barrier profile, extruded along local z. Top at 0.81 m. */
 function jerseyGeo(len: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
@@ -320,22 +287,24 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
   // ---- parked cars -----------------------------------------------------------------------
   // Outer rows nose-in to the wall; island rows nose-in to the spine. Some bays stay empty:
   // they are how you get between the aisles and the spine ledge.
+  const parked: Parked[] = [];
   const parkRow = (xFace: number, faceSign: number, empty: Set<number>, skipCross: boolean) => {
     for (let i = 0; i < 20; i++) {
       if (empty.has(i) || (skipCross && i >= 8 && i <= 11)) continue;
-      const car = makeCar(rng, carMats);
-      const len = car.userData.len as number;
+      const big = rng() < 0.16, len = VEHICLE_SIZE[big ? 'suv' : 'sedan'][0];
       const zc = bayZ(i) + G.BAY_W / 2;
       const xc = xFace + faceSign * (0.35 + len / 2);
-      car.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-      car.position.set(xc, 0, zc); add(car);
+      // Most nose out, some nose in: people are like that.
+      const out = rng() < 0.7 ? 1 : -1;
+      parked.push({ kind: big ? 'suv' : 'sedan', x: xc, z: zc + (rng() - 0.5) * 0.16, yaw: (faceSign * out > 0 ? Math.PI / 2 : -Math.PI / 2) + (rng() - 0.5) * 0.05, color: CAR_PAINTS[Math.floor(rng() * CAR_PAINTS.length)] });
       // Body to the beltline, then the cabin: you can ollie onto a bonnet, not through a car.
       box(xc, 0.5, zc, len / 2, 0.5, 0.9);   // car length runs along x here
-      const rz = car.userData.roofZ as number, rl = car.userData.roofLen as number;
-      const rcx = xc + (faceSign > 0 ? rz : -rz);
-      box(rcx, 1.2, zc, rl / 2 + 0.3, 0.25, 0.78);
+      const rz = big ? -0.85 : -0.37, rl = big ? 2.6 : 1.3;
+      const rcx = xc + (faceSign * out > 0 ? rz : -rz);
+      box(rcx, big ? 1.4 : 1.2, zc, rl / 2 + 0.3, big ? 0.46 : 0.23, 0.78);
+      if (big) continue;
       // Roof edges grind, THPS-style: ollie up beside a car, hold E.
-      for (const e of [-0.74, 0.74]) rail([rcx - rl / 2 + 0.1, 1.47, zc + e], [rcx + rl / 2 - 0.1, 1.47, zc + e]);
+      for (const e of [-0.74, 0.74]) rail([rcx - rl / 2 + 0.1, 1.45, zc + e], [rcx + rl / 2 - 0.1, 1.45, zc + e]);
     }
   };
   // faceSign: direction from the car's nose-end wall toward the aisle.
@@ -343,6 +312,7 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
   parkRow(G.X1, -1, new Set([2, 9, 16]), false);
   parkRow(-0.3, -1, new Set([2, 5, 13, 17]), true);    // island west row, noses at the spine
   parkRow(0.3, +1, new Set([3, 6, 14, 18]), true);     // island east row
+  root.add(parkFleet(parked));
 
   // Wheel stops at every bay of the outer rows (visual; under step height).
   for (let i = 0; i < 20; i++) for (const [x] of [[G.X0 + 0.55], [G.X1 - 0.55]]) {

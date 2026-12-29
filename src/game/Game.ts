@@ -54,6 +54,7 @@ import { buildOfficeInterior, disposeOfficeInterior, officeMoverY, type OfficeIn
 import { batchStaticLevelObjects, makeFilingCabinet, makeGrindRail, makeKickerRamp, makePrinter, makeTrashCan, makeWaterCooler } from '../world/OfficeProps';
 import { dressChair, buildOfficeChair, spinCasters, type ChairParts } from '../world/ChairModel';
 import { loadSculpture } from '../player/Sculpture';
+import { readyFleet } from '../world/Fleet';
 import { storyProgress, getStoryLevelById, StoryLevelData, StoryCheckpoint } from '../story';
 import { ChaseMechanic, ChaseState } from '../story/ChaseMechanic';
 import { ChaseHUD } from '../ui/ChaseHUD';
@@ -1368,8 +1369,8 @@ export class Game {
    */
   private triggerCheckpoint(index: number, checkpoint: StoryCheckpoint): void {
     this.lastCheckpointIndex = index;
-    this.checkpointPosition = this.chair.position.clone();
-    this.checkpointRotation = yawOf(this.chair.quaternion);
+    // The last one is the exit: nowhere to be sent back to.
+    if (index < this.checkpoints.length - 1) { this.checkpointPosition = this.chair.position.clone(); this.checkpointRotation = yawOf(this.chair.quaternion); }
     
     // Save to story progress
     storyProgress.setCheckpoint(this.currentLevelId, index);
@@ -1556,7 +1557,7 @@ export class Game {
     // faceted low-poly built from MaterialLibrary surfaces and is authored in
     // real-world metres with its caster contact points at y = 0.
     try {
-      const parts = buildOfficeChair({ tier: 1, seed: 4 }), shape = await loadSculpture('chair'); await readyGuards(); if (shape) dressChair(parts, shape);
+      const parts = buildOfficeChair({ tier: 1, seed: 4 }), shape = await loadSculpture('chair'); await Promise.all([readyGuards(), readyFleet()]); if (shape) dressChair(parts, shape);
       // Rapier chair capsule (halfHeight 0.3 + radius 0.4) centres the body 0.7
       // above the contact patch, so drop the chair root by that much.
       this.chairParts = parts;
@@ -2350,29 +2351,16 @@ export class Game {
     // Store story level reference
     this.currentStoryLevel = level;
     this.checkpoints = level.checkpoints || [];
+    // A run starts at the start. These levels are a minute or two long with goals against the clock, and the last checkpoint
+    // is the way out: carrying one over from an earlier run put you on the finish line. Within a run they work as ever.
     this.lastCheckpointIndex = -1;
     this.checkpointPosition = null;
-    
-    // Check for saved checkpoint progress
-    const savedCheckpoint = storyProgress.getCheckpoint(level.id);
-    if (savedCheckpoint >= 0 && savedCheckpoint < this.checkpoints.length) {
-      const cp = this.checkpoints[savedCheckpoint];
-      this.lastCheckpointIndex = savedCheckpoint;
-      this.checkpointPosition = new THREE.Vector3(cp.position[0], cp.position[1], cp.position[2]);
-      this.checkpointRotation = cp.rotation * Math.PI / 180;
-    }
-    
+
     // Load upgrade effects from story progress
     this.loadUpgradeEffects();
     
     // Load the level geometry
     this.loadCustomLevel(level);
-    
-    // If we have a saved checkpoint, spawn there instead
-    if (this.checkpointPosition && this.chairBody) {
-      this.physics.setPosition(this.chairBody, this.checkpointPosition);
-      this.physics.setRotationY(this.chairBody, this.checkpointRotation);
-    }
     
     // Initialize chase mechanic for chase levels
     if (level.hasChaseMechanic && this.chaseMechanic) {
@@ -2472,7 +2460,8 @@ export class Game {
     // Load level objects
     this.loadLevelObjects(level.objects, level.groundSize, level.groundColor || '#555555');
     
-    // Set player spawn
+    // Set player spawn. The floor to stand on is the one just built.
+    this.physics.refreshQueries();
     const spawn = level.spawnPoint;
     const spawnPos = this.resolveSpawnHeight(
       new THREE.Vector3(spawn.position[0], spawn.position[1], spawn.position[2]),
@@ -2517,7 +2506,7 @@ export class Game {
    */
   private spawnDestructibles(level: LevelData, spawnPos: THREE.Vector3): void {
     if (!this.destructibles) return;
-    this.destructibles.reset();
+    this.destructibles.clear();      // not reset(): that puts the last level's props back where they were, in this one
 
     const defs: DestructibleDef[] = [];
     const groundY = 0;
@@ -2598,6 +2587,13 @@ export class Game {
     for (const o of this.police.roots) this.interpolator.untrack(o);
     this.police.clear();
 
+    const beats = BUILT_LEVELS[this.currentLevelId]?.police;
+    if (beats) {
+      for (const [a, b] of beats) this.police.spawn({ position: new THREE.Vector3(...a), patrolPoints: [new THREE.Vector3(...a), new THREE.Vector3(...b)] });
+      for (const o of this.police.roots) this.interpolator.track(o);
+      this.hud?.setWanted(0);
+      return;
+    }
     // Ring of patrol posts around the spawn, far enough that you are not caught on frame 1.
     // 26 put the ring OUTSIDE the office shell (the floorplate is 46 m, so ±23 m), which left
     // four officers patrolling the void beyond the walls where the player could never meet them.
@@ -4156,7 +4152,7 @@ export class Game {
     this.interpolator.apply(this.accumulator / this.PHYSICS_TIMESTEP);
 
     // Roof cutaway: drop the suspended ceiling when the camera is above it.
-    this.officeInterior?.setCameraHeight(this.camera.position.y);
+    this.officeInterior?.setCameraHeight(this.camera.position.y); this.officeInterior?.tick?.(this.simTime);
 
     // Environment rig: recentre + texel-snap the shadow frustum on the player,
     // and keep the sky dome / clouds riding along with them. Must run every frame.

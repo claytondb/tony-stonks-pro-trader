@@ -3,7 +3,7 @@
  * The epic tale of Tony Stonks escaping the SEC
  */
 
-import { LevelData, LevelObject } from '../levels/LevelData';
+import { LevelData } from '../levels/LevelData';
 
 export interface StoryCheckpoint {
   position: [number, number, number];
@@ -19,326 +19,6 @@ export interface StoryLevelData extends LevelData {
   hasChaseMechanic?: boolean;
   chaseSpeed?: number;
 }
-
-// ===========================================================================
-// FLOW KIT — the authoring primitives every story level is built from.
-//
-// These exist because the nine story levels were authored before push, ollie,
-// grind and manual worked, against assumptions the engine does not hold. Three
-// of those assumptions were measured to be false and they are what the kit
-// encodes:
-//
-//  1. THE LEVELS ARE FLAT, WHETHER THEY LOOK IT OR NOT. Game.createLevelObject
-//     registers every rail at y = 0.80 and builds every ramp / fun box / stairs
-//     collider from y = 0 upward, ignoring the authored Y. The old rooftop level
-//     spawned the player at y = 20 above nine platforms whose colliders were all
-//     at ground level, and the old stairwell "descended" 50 floors of rails that
-//     the grind system had all registered at ankle height. Anything that must be
-//     stood on is authored at y = 0; height is expressed as ramps and fun boxes.
-//
-//  2. SPACING IS A CLOCK, NOT A DISTANCE. The combo window is 2.2 s and the
-//     grind system enforces a 0.8 s re-grind cooldown, so at the 13.5 m/s cruise
-//     a feature more than ~26 m from the last one ends the line, and two rails
-//     closer than ~12 m along the same path cannot both be caught. Long rails
-//     (18-30 m) with ~10-14 m gaps is the shape that measures well. The old
-//     levels put 60 m between features on a 400 m floorplate.
-//
-//  3. A WALL IS EITHER A DEAD END OR A BANKED TURN. GrindSystem captures a rail
-//     from any approach angle within 1.5 m laterally and then drives the player
-//     ALONG it, so a ledge run inset from the boundary turns a run that would
-//     have splattered into the wall into a carried turn. Every level here has a
-//     closed perimeter ledge for exactly that reason: it is what makes a run a
-//     LOOP instead of a corridor with a wall at the end.
-// ===========================================================================
-
-/** A rail running along X (east-west), centred on (x, z). */
-const railX = (x: number, z: number, length: number): LevelObject =>
-  ({ type: 'rail', position: [x, 0, z], rotation: [0, 0, 0], params: { length } });
-
-/** A rail running along Z (north-south), centred on (x, z). */
-const railZ = (x: number, z: number, length: number): LevelObject =>
-  ({ type: 'rail', position: [x, 0, z], rotation: [0, 90, 0], params: { length } });
-
-/**
- * A kicker. `deg` is the direction it LAUNCHES you: 0 = +Z, 90 = +X, 180 = -Z,
- * 270 = -X. (The wedge rises toward its own +Z and its coping lip is a grind
- * edge in its own right, so a kicker also works as a ledge taken side-on.)
- */
-const kicker = (x: number, z: number, deg: number): LevelObject =>
-  ({ type: 'ramp', position: [x, 0, z], rotation: [0, deg, 0] });
-
-/** A launch/landing pair pointing at each other down a line, `gap` metres apart. */
-const kickerGap = (x: number, z: number, gap: number, alongZ = true): LevelObject[] =>
-  alongZ
-    ? [kicker(x, z - gap / 2, 0), kicker(x, z + gap / 2, 180)]
-    : [kicker(x - gap / 2, z, 90), kicker(x + gap / 2, z, 270)];
-
-/** A low box you can ride over and land on: desk bank, loading dock, planter run. */
-const funbox = (x: number, z: number, width: number, depth: number, height = 0.8): LevelObject =>
-  ({ type: 'fun_box', position: [x, 0, z], params: { width, depth, height } });
-
-/**
- * A rail running at 45 degrees. `deg` is 45 for a NE/SW line, 135 for NW/SE.
- */
-const railDiag = (x: number, z: number, length: number, deg: 45 | 135): LevelObject =>
-  ({ type: 'rail', position: [x, 0, z], rotation: [0, deg, 0], params: { length } });
-
-/**
- * One skate lane: a run of grindable edge broken into segments no longer than a
- * player can hold without touching the balance stick.
- *
- * The segment length is the load-bearing number. BalanceSystem gives an
- * uncorrected grind 4.2 s at the start of a line and 2.6 s once a combo is
- * twenty tricks deep; at the 13-18 m/s this game actually runs at, a single
- * 50 m rail is a guaranteed bail deep in a line — measured, on the first draft
- * of this level: a ten-trick 18,000-stonk position blown at 11.4 s on a rail
- * that was simply too long to hold. 15 m segments are ~0.9 s each.
- */
-const lane = (v: number, span: number, dir: 'x' | 'z', segMax = 15, gap = 3): LevelObject[] => {
-  const n = Math.max(1, Math.ceil(span / (segMax + gap)));
-  const pitch = span / n;
-  const segLength = pitch - gap;
-  const out: LevelObject[] = [];
-  for (let i = 0; i < n; i++) {
-    const o = -span / 2 + pitch * (i + 0.5);
-    out.push(dir === 'z' ? railZ(v, o, segLength) : railX(o, v, segLength));
-  }
-  return out;
-};
-
-/**
- * THE SKATE FLOOR. Parallel lanes on both axes, plus a ledge run tight against
- * each wall and a diagonal across each corner. Every level in this file is built
- * on one of these; what changes between levels is the size, what the lanes are
- * made of in the fiction, and what is staged in the bays between them.
- *
- * Three measurements set the geometry, and all three came from watching runs
- * die:
- *
- *   - PITCH ~7.5 m. GrindSystem will not start a new grind for 0.8 s after the
- *     last one ends, which at cruise is 8-12 m of uncatchable rolling. Lanes at
- *     this pitch mean that wherever the cooldown expires, and whichever way the
- *     player is pointing, there is another edge under them within a second.
- *   - A LEDGE 1.5 m OFF EVERY WALL. A run that ends up scraping the boundary is
- *     otherwise unskateable for as long as it lasts: the first draft of level 1
- *     lost a combo to a 2.4 s scrape along a wall with the nearest rail 6 m
- *     inboard. Against the wall the scrape becomes a wallride-ish ledge run.
- *   - DIAGONALS ACROSS THE CORNERS. A corner is two walls and a dead stop, and
- *     a stop with a combo open is a bail, not a pause. The chamfer catches the
- *     run before the corner and throws it back across the floor.
- *
- * `half` IS groundSize / 2, ALWAYS. It is not a stylistic choice about how much
- * of the plate to fill: PhysicsWorld.createGround() puts four invisible 5 m
- * barriers at exactly +/- groundSize/2, and that ring — not the authored
- * wall_indoor, not `bounds` (which nothing reads) — is the surface the chair
- * actually hits. Every metre between the outer ledge and it is unskateable
- * apron, and the apron was measured killing the back half of this file: with
- * skateFloor(30) on a 64 m plate, story_9 spent 56.8% of a 20 s probe pinned
- * against a wall 3.1 m outside its last rail (GrindSystem.SNAP_DISTANCE is
- * 1.5 m, so nothing could catch it) and every one of its three combo breaks
- * happened there. story_4 spent 29.5% the same way; story_5, 6, 7 and 8 each
- * ended a line by hitting the barrier head-on at 14 m/s and going to 0.00 m/s
- * in one frame. Set half = groundSize/2 and the chair's resting position
- * against the barrier (the collider stops its centre 0.4 m off the face) is
- * 1.1 m from the outer ledge: inside the snap radius, so a run that reaches the
- * boundary is captured and carried along it instead of dying on it. Anything
- * authored in what used to be apron has to move out of the new outer bays.
- */
-const skateFloor = (half: number, pitch = 7.5, segMax = 15): LevelObject[] => {
-  const outer = half - 1.5;              // the wall ledges
-  const lines: number[] = [0];
-  for (let v = pitch; v <= outer - pitch * 0.5; v += pitch) lines.push(v, -v);
-  lines.push(outer, -outer);
-  const span = outer * 2;
-  const out = lines.flatMap((v) => [
-    ...lane(v, span, 'z', segMax),
-    ...lane(v, span, 'x', segMax),
-  ]);
-  const c = outer - pitch;
-  const diagLen = Math.min(span * 0.4, 20);
-  out.push(
-    railDiag(c, c, diagLen, 135),
-    railDiag(c, -c, diagLen, 45),
-    railDiag(-c, -c, diagLen, 135),
-    railDiag(-c, c, diagLen, 45),
-  );
-  return out;
-};
-
-/**
- * The centre line of the nth bay out from the middle, for a given lane pitch.
- * EVERYTHING staged inside a level — kickers, pads, props, scenery — sits on one
- * of these, and nothing sits on a lane. A water cooler 0.6 m off a rail is what
- * turned ch1_office's thirteen-trick line into 0.0 m/s in a single frame.
- */
-const bay = (pitch: number, n: number): number => (n + 0.5) * pitch;
-
-/**
- * The kickers and pads that go in the bays. Derived from the lane pitch rather
- * than hand-placed, so the staging cannot drift into a lane when a level's
- * density is retuned — which it will be, because density is the dial that
- * decides whether a run is one long line or four short ones.
- *
- * Pads are 0.4 m: STEP_HEIGHT is 0.42, so the casters roll straight up them and
- * they extend a line as manual pads. At 0.8 m the same box is a wall that
- * deflects the run and, hit square, ends it.
- */
-const bayStaging = (pitch: number): LevelObject[] => {
-  const b = (n: number) => bay(pitch, n);
-  const w = pitch - 1.6;             // transverse size: never touches a lane
-  const l = pitch * 1.8;             // along the bay, where there is room
-  return [
-    ...kickerGap(-b(2), 0, pitch * 2.2),
-    ...kickerGap(b(2), 0, pitch * 2.2),
-    ...kickerGap(0, -b(2), pitch * 2.2, false),
-    ...kickerGap(0, b(2), pitch * 2.2, false),
-    kicker(-b(1), -b(0), 0), kicker(b(1), b(0), 180),
-    kicker(-b(0), b(1), 270), kicker(b(0), -b(1), 90),
-    kicker(-b(3), b(1), 90), kicker(b(3), -b(1), 270),
-    funbox(-b(1), b(2), l, w, 0.4),
-    funbox(b(1), -b(2), l, w, 0.4),
-    funbox(-b(2), -b(1), w, l, 0.4),
-    funbox(b(2), b(1), w, l, 0.4),
-    funbox(b(0), b(0), w, w, 0.4),
-  ];
-};
-
-// ===========================================================================
-// THE HOLDING PENS — the thing that was actually ending every line.
-//
-// Measured, with ScoreSystem instrumented inside the play harness: EVERY combo
-// break in a 20 s probe of story_2 and story_5 was `bail('police')`. Not a
-// lapsed combo clock, not a blown balance, not a collision — an officer's
-// 1.75 m catch radius. Removing the squad from the harness (and changing
-// nothing else) took story_2 from 8.6 s to 19.2 s and story_5 from 7.7 s to
-// 19.3 s, in one unbroken line each. The rail spacing in this file was never
-// the problem; the police were standing on it.
-//
-// Game.spawnPolice() drops four officers on a 17 m ring around the LEVEL'S
-// SPAWN POINT, at four fixed bearings 90 degrees apart, each patrolling a chord
-// back across the middle of that ring. On the open floorplates in this file
-// that is four mines wandering the skate floor, and at the 15-19 m/s these
-// levels actually run at the player blunders into one every five to eight
-// seconds. Note what that means for the author: the squad's position is a
-// function of `spawnPoint`, so it IS level design, and it is the only handle
-// this file has on it.
-//
-// ch1_office survives the identical squad — 17-25 s lines — purely by accident
-// of its floorplan: the cubicle block between the corridors breaks the
-// officers' line of sight, and an officer who never reaches the CHASING state
-// cannot catch you at all (PoliceAI: the catch test lives in `case 'chasing'`).
-// Their view cone is 24 m, and the line-of-sight ray is a real physics ray.
-//
-// So every patrol post that lands on the skate floor gets a blockhouse built on
-// it. The officer starts inside a solid box with no sightline — the ch1_office
-// condition, reproduced deliberately instead of by luck — and the level keeps
-// its squad, its chase fiction and its arrest, instead of having the police
-// deleted. Posts that land outside the floorplate are left alone: those
-// officers are already behind a wall or off the plate, and they read as the
-// cordon closing in from outside.
-// ===========================================================================
-
-/** Radius of the patrol ring Game.spawnPolice() builds around the spawn point. */
-const POLICE_RING = 17;
-
-/**
- * The four patrol posts Game.spawnPolice() derives from a spawn point. Kept in
- * lockstep with it by construction: same radius, same 0.4 rad bearing offset,
- * same four quarters.
- */
-const policePosts = (sx: number, sz: number): [number, number][] =>
-  [0, 1, 2, 3].map((i) => {
-    const a = (i / 4) * Math.PI * 2 + 0.4;
-    return [sx + Math.cos(a) * POLICE_RING, sz + Math.sin(a) * POLICE_RING] as [number, number];
-  });
-
-/**
- * A blockhouse on each patrol post that lands INSIDE the skate floor. From a
- * spawn tucked into a corner — which is where every level in this file spawns —
- * that is one or two of the four; the other posts are already off the plate.
- * The four bearings are fixed and 90 degrees apart, so no spawn point anywhere
- * inside a square floorplate can push all four off it. That is why this exists
- * rather than a cleverer spawn.
- *
- * `reach` is how far out a post still needs penning, and it is NOT the same
- * number indoors and out. Indoors it is the skate floor: an officer posted
- * beyond the room's wall has no line of sight into it and never leaves patrol.
- * Outdoors there is no wall, and a post 6 m past the last lane is an officer who
- * strolls onto the floorplate and takes the line at t = 7.2 s — measured, on
- * story_5, with the on-floor post already penned. Outdoor levels therefore pass
- * the whole ground plate.
- *
- * `size` is deliberately small (4 m). It has to be big enough to break a
- * sightline from inside it and small enough that a run which does hit it is a
- * clip, not a wall.
- */
-const holdingPens = (
-  spawn: [number, number],
-  reach: number,
-  kind: 'wall_indoor' | 'building_small',
-  size = 4,
-  height = 4,
-): LevelObject[] =>
-  policePosts(spawn[0], spawn[1])
-    .filter(([x, z]) => Math.abs(x) < reach && Math.abs(z) < reach)
-    .map(([x, z]) =>
-      kind === 'wall_indoor'
-        ? {
-            type: 'wall_indoor' as const,
-            position: [x, height / 2, z] as [number, number, number],
-            params: { width: size, height, depth: size },
-          }
-        : {
-            type: 'building_small' as const,
-            position: [x, 0, z] as [number, number, number],
-            params: { width: size, depth: size, height },
-          },
-    );
-
-/** Ground footprint of a staged object, for the keep-out test below. */
-const footprint = (o: LevelObject): { x0: number; x1: number; z0: number; z1: number } => {
-  const [px, , pz] = o.position;
-  if (o.type === 'rail' || o.type === 'rail_angled' || o.type === 'rail_curved') {
-    // Matches Game.createLevelObject's endpoint maths exactly.
-    const rad = ((o.rotation?.[1] ?? 0) * Math.PI) / 180;
-    const h = ((o.params?.length as number) ?? 10) / 2;
-    const dx = Math.abs(Math.cos(rad) * h);
-    const dz = Math.abs(Math.sin(rad) * h);
-    return { x0: px - dx, x1: px + dx, z0: pz - dz, z1: pz + dz };
-  }
-  if (o.type === 'fun_box') {
-    const w = ((o.params?.width as number) ?? 6) / 2;
-    const d = ((o.params?.depth as number) ?? 4) / 2;
-    return { x0: px - w, x1: px + w, z0: pz - d, z1: pz + d };
-  }
-  // Kickers: RAMP_W 3.4 by RAMP_D 1.8, any yaw — treat as the circumscribed square.
-  return { x0: px - 1.7, x1: px + 1.7, z0: pz - 1.7, z1: pz + 1.7 };
-};
-
-/**
- * Drop anything that would be buried in a blockhouse. A rail inside a wall is a
- * grind that drives the player into it, and a kicker against one is a launch
- * into masonry. The grid is dense enough (5-6 m lane pitch) that losing a
- * segment or two around a 4 m box reads as the lift core interrupting a desk
- * row, and the parallel lane 5 m over still catches the run.
- */
-const clearOf = (objs: LevelObject[], pens: LevelObject[], pad = 0.9): LevelObject[] => {
-  const rects = pens.map((p) => ({
-    x: p.position[0],
-    z: p.position[2],
-    s: ((p.params?.width as number) ?? 4) / 2 + pad,
-  }));
-  return objs.filter((o) => {
-    const b = footprint(o);
-    return !rects.some(
-      (r) => b.x1 > r.x - r.s && b.x0 < r.x + r.s && b.z1 > r.z - r.s && b.z0 < r.z + r.s,
-    );
-  });
-};
-
-// ===========================================
-// CHAPTER 1: THE ESCAPE
-// ===========================================
 
 const LEVEL_1_OFFICE: StoryLevelData = {
   id: 'story_1_office',
@@ -482,8 +162,6 @@ const LEVEL_2_STAIRWELL: StoryLevelData = {
   ]
 };
 
-const LEVEL_3_PENS = holdingPens([-18.75, -22], 28.5, 'wall_indoor');
-
 const LEVEL_3_LOBBY: StoryLevelData = {
   id: 'story_3_lobby',
   chapter: 1,
@@ -501,28 +179,26 @@ const LEVEL_3_LOBBY: StoryLevelData = {
   fogFar: 100,
   ambientLight: 0.7,
   sunIntensity: 1.0,
-  
-  // A 64 m marble hall. The old lobby had five rails on a 100 m floor — a probe
-  // run spent 26 seconds pinned at max speed with a 2.7 s best line, because
-  // there was nothing between the spawn and the far wall to hold onto.
+
+  // Built by src/world/LobbyLevel.ts: the tower's ground floor, upper lobby to front doors.
   groundSize: 64,
   groundColor: '#d4c4a8',  // Marble floor
 
   spawnPoint: {
-    position: [-18.75, 0.6, -22],   // Off the south doors, facing up the west aisle
+    position: [0, 3.0, -27],
     rotation: 0
   },
 
   bounds: {
-    minX: -30,
-    maxX: 30,
-    minZ: -30,
-    maxZ: 30
+    minX: -22,
+    maxX: 22,
+    minZ: -32,
+    maxZ: 41
   },
 
   checkpoints: [
     {
-      position: [0, 0.6, 27],
+      position: [0, 0.6, 35.5],
       rotation: 0,
       name: 'Escaped the building!',
       dialogue: [
@@ -532,46 +208,7 @@ const LEVEL_3_LOBBY: StoryLevelData = {
     }
   ],
 
-  objects: [
-    // ---- the hall ----------------------------------------------------------
-    { type: 'wall_indoor', position: [0, 7, 31], params: { width: 62, height: 14, depth: 1 } },
-    { type: 'wall_indoor', position: [0, 7, -31], params: { width: 62, height: 14, depth: 1 } },
-    { type: 'wall_indoor', position: [31, 7, 0], rotation: [0, 90, 0], params: { width: 62, height: 14, depth: 1 } },
-    { type: 'wall_indoor', position: [-31, 7, 0], rotation: [0, 90, 0], params: { width: 62, height: 14, depth: 1 } },
-
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(30, 5, 15), ...bayStaging(5)], LEVEL_3_PENS),
-
-    // ---- the security desk island: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_3_PENS,
-
-    // ---- columns, benches and planters, on bay centres ---------------------
-    { type: 'planter', position: [-27.5, 0, -12.5] },
-    { type: 'planter', position: [-27.5, 0, 12.5] },
-    { type: 'planter', position: [27.5, 0, -12.5] },
-    { type: 'planter', position: [27.5, 0, 12.5] },
-    { type: 'planter', position: [-12.5, 0, -27.5] },
-    { type: 'planter', position: [12.5, 0, 27.5] },
-    { type: 'planter', position: [-27.5, 0, 27.5] },
-    { type: 'planter', position: [27.5, 0, -27.5] },
-    { type: 'bench', position: [-12.5, 0, 12.5] },
-    { type: 'bench', position: [12.5, 0, -12.5] },
-    { type: 'bench', position: [-22.5, 0, -2.5] },
-    { type: 'bench', position: [22.5, 0, 2.5] },
-    { type: 'trash_can', position: [-27.5, 0, -27.5] },
-    { type: 'trash_can', position: [27.5, 0, 27.5] },
-    { type: 'exit_sign', position: [0, 8, 30.4], params: { width: 8, height: 2 } },
-  ],
-
-  collectibles: [
-    { type: 'money', position: [0, 1.2, -18.75], value: 2000 },
-    { type: 'money', position: [-18.75, 1.2, 0], value: 1000 },
-    { type: 'money', position: [18.75, 1.2, 0], value: 1000 },
-    { type: 'special', position: [3.75, 1.6, 3.75], value: 5000 },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Crash through the front doors!', reward: 3000 },
@@ -588,8 +225,6 @@ const LEVEL_3_LOBBY: StoryLevelData = {
     'TONY: Try and catch me!'
   ]
 };
-
-const LEVEL_4_PENS = holdingPens([-28, -34], 40, 'building_small');
 
 const LEVEL_4_HIGHWAY: StoryLevelData = {
   id: 'story_4_highway',
@@ -608,71 +243,39 @@ const LEVEL_4_HIGHWAY: StoryLevelData = {
   fogFar: 200,
   ambientLight: 0.8,
   sunIntensity: 1.2,
-  
-  // The old highway was a 190 x 60 m corridor with six rails in it: the probe ran
-  // 473 m at a pinned 20 m/s and never strung more than 5.4 s together. It is now
-  // a 76 m interchange — same fiction, a tenth of the empty asphalt, jersey
-  // barriers every 8 m in both directions.
-  groundSize: 80,
+
+  // Built by src/world/HighwayLevel.ts: a jammed expressway, out of town along +z to exit 42.
+  groundSize: 150,
   groundColor: '#333333',  // Asphalt
 
   spawnPoint: {
-    position: [-28, 0.6, -34],   // Hard shoulder, pointed across the carriageway
-    rotation: 90
+    position: [-16, 0.6, -64],
+    rotation: 0
   },
 
   bounds: {
-    minX: -38,
-    maxX: 38,
-    minZ: -38,
-    maxZ: 38
+    minX: -21,
+    maxX: 21,
+    minZ: -74,
+    maxZ: 82
   },
 
   checkpoints: [
     {
-      position: [0, 0.6, 0],
-      rotation: 90,
+      position: [-7.4, 0.6, -8],
+      rotation: 0,
       name: 'Halfway across!',
       dialogue: ['TONY: Construction site ahead - shortcut!']
     },
     {
-      position: [34, 0.6, 0],
-      rotation: 90,
+      position: [-16, 0.6, 78],
+      rotation: 0,
       name: 'Made it to the suburbs!',
       dialogue: ['TONY: Home is just around the corner...']
     }
   ],
 
-  objects: [
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(40, 6, 16), ...bayStaging(6)], LEVEL_4_PENS),
-
-    // ---- the gantry pier: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_4_PENS,
-
-    // ---- stopped traffic and roadworks, parked on bay centres --------------
-    { type: 'car', position: [-27, 0, -21], rotation: [0, 90, 0] },
-    { type: 'car', position: [-27, 0, 3], rotation: [0, 90, 0] },
-    { type: 'car', position: [-15, 0, -27], rotation: [0, 0, 0] },
-    { type: 'car', position: [15, 0, 27], rotation: [0, 0, 0] },
-    { type: 'car', position: [27, 0, -3], rotation: [0, -90, 0] },
-    { type: 'car', position: [27, 0, 21], rotation: [0, -90, 0] },
-    { type: 'car', position: [-3, 0, -33.25], rotation: [0, 0, 0] },
-    { type: 'car', position: [3, 0, 33.25], rotation: [0, 0, 0] },
-    { type: 'car', position: [-33.25, 0, 15], rotation: [0, 90, 0] },
-    { type: 'car', position: [33.25, 0, -15], rotation: [0, -90, 0] },
-    { type: 'cone', position: [-33.25, 0, -9] },
-    { type: 'cone', position: [-33.25, 0, 9] },
-    { type: 'cone', position: [33.25, 0, -9] },
-    { type: 'cone', position: [33.25, 0, 9] },
-    { type: 'cone', position: [-9, 0, -33.25] },
-    { type: 'cone', position: [9, 0, 33.25] },
-    { type: 'barrier', position: [-21, 0, 33.25], params: { length: 8 } },
-    { type: 'barrier', position: [21, 0, -33.25], params: { length: 8 } },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Make it to the suburbs!', reward: 3500 },
@@ -689,8 +292,6 @@ const LEVEL_4_HIGHWAY: StoryLevelData = {
     'TONY: Just need to get to my house and grab my go-bag!'
   ]
 };
-
-const LEVEL_5_PENS = holdingPens([-24.5, -17.5], 34, 'building_small');
 
 const LEVEL_5_HOME: StoryLevelData = {
   id: 'story_5_home',
@@ -709,74 +310,33 @@ const LEVEL_5_HOME: StoryLevelData = {
   fogFar: 120,
   ambientLight: 0.6,
   sunIntensity: 0.9,
-  
-  // Suburbia at skate scale: a 56 m block of back gardens with the fence lines,
-  // deck edges and kerbs all grindable. The old version had four rails, no grind
-  // in a 26 s probe at all, and a 2.15 s best line.
-  groundSize: 68,
+
+  // Built by src/world/HomeLevel.ts: Tony's street, his house, the drained pool behind it, the hole in the fence.
+  groundSize: 64,
   groundColor: '#4a7c29',  // Grass
 
   spawnPoint: {
-    position: [-24.5, 0.6, -17.5],   // Side gate, facing up the fence line
+    position: [-12, 0.6, -28.5],
     rotation: 0
   },
 
   bounds: {
-    minX: -30,
-    maxX: 30,
-    minZ: -30,
-    maxZ: 30
+    minX: -31,
+    maxX: 31,
+    minZ: -33,
+    maxZ: 36
   },
 
   checkpoints: [
     {
-      position: [0, 0.6, 25],
+      position: [0, 2.4, 33.6],
       rotation: 0,
       name: 'Into the forest!',
       dialogue: ['TONY: The forest behind the house - they\'ll never catch me in there!']
     }
   ],
 
-  objects: [
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(34, 5, 14), ...bayStaging(5)], LEVEL_5_PENS),
-
-    // ---- the garden studio: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_5_PENS,
-
-    // ---- Tony's house and the FBI, both parked outside the skate floor -----
-    // z = -36, not -31: the garden now runs out to the fence line at 32.5 and the
-    // barrier behind it at 34, so a house at -31 would have stood across the two
-    // outermost lanes — a 24 m wall in the middle of the skate floor, which is
-    // the exact thing the outer ledge exists to prevent.
-    { type: 'building_wide', position: [0, 0, -36], params: { width: 24, depth: 5, height: 8 } },
-    { type: 'car', position: [-17.5, 0, -36], rotation: [0, 30, 0] },
-    { type: 'car', position: [17.5, 0, -36], rotation: [0, -30, 0] },
-
-    // ---- planting, on bay centres ------------------------------------------
-    { type: 'tree_small', position: [-22.5, 0, 22.5] },
-    { type: 'tree_small', position: [-12.5, 0, 22.5] },
-    { type: 'tree_small', position: [-2.5, 0, 22.5] },
-    { type: 'tree_small', position: [7.5, 0, 22.5] },
-    { type: 'tree_small', position: [17.5, 0, 22.5] },
-    { type: 'tree_small', position: [22.5, 0, -2.5] },
-    { type: 'tree_small', position: [-22.5, 0, 2.5] },
-    { type: 'tree_small', position: [22.5, 0, 12.5] },
-    { type: 'tree_small', position: [-22.5, 0, -12.5] },
-    { type: 'shrub_medium', position: [-12.5, 0, 12.5] },
-    { type: 'shrub_medium', position: [12.5, 0, -12.5] },
-    { type: 'shrub_medium', position: [-2.5, 0, -22.5] },
-    { type: 'shrub_medium', position: [2.5, 0, 22.5] },
-  ],
-
-  collectibles: [
-    { type: 'money', position: [-17.5, 1.2, 10.5], value: 1500 },
-    { type: 'money', position: [17.5, 1.2, 10.5], value: 1500 },
-    { type: 'special', position: [3.5, 1.6, 3.5], value: 3000 },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Escape into the forest!', reward: 2500 },
@@ -793,8 +353,6 @@ const LEVEL_5_HOME: StoryLevelData = {
     'TONY: Through the backyard and into the forest!'
   ]
 };
-
-const LEVEL_6_PENS = holdingPens([-28, -20], 36, 'building_small');
 
 const LEVEL_6_FOREST: StoryLevelData = {
   id: 'story_6_forest',
@@ -816,36 +374,33 @@ const LEVEL_6_FOREST: StoryLevelData = {
   fogFar: 60,
   ambientLight: 0.4,
   sunIntensity: 0.5,
-  
-  // A 64 m clearing threaded with fallen logs. Trees are the one prop in this
-  // game whose collider floats clear of the chair (a 1 m box at y = 2.5), so the
-  // forest can be genuinely dense without a single line-ending collision — the
-  // trunks are scenery and the logs are the level.
-  groundSize: 72,
+
+  // Built by src/world/ForestLevel.ts: a wooded valley, Tony's fence to the railway's.
+  groundSize: 110,
   groundColor: '#3a5a3a',  // Forest floor
 
   spawnPoint: {
-    position: [-28, 0.6, -20],   // Treeline, facing up the first log run
-    rotation: 0
+    position: [0, 6.0, -45],
+    rotation: -20
   },
 
   bounds: {
     minX: -34,
     maxX: 34,
-    minZ: -34,
-    maxZ: 34
+    minZ: -50,
+    maxZ: 58
   },
 
   checkpoints: [
     {
-      position: [0, 0.6, 0],
-      rotation: 90,
+      position: [-8, 3.8, 9],
+      rotation: 0,
       name: 'Halfway through!',
       dialogue: ['TONY: I can hear them falling behind!']
     },
     {
-      position: [28, 0.6, 0],
-      rotation: 90,
+      position: [0, 3.2, 53],
+      rotation: 0,
       name: 'Lost them in the woods!',
       dialogue: [
         'TONY: *panting* I think... I lost them!',
@@ -854,43 +409,7 @@ const LEVEL_6_FOREST: StoryLevelData = {
     }
   ],
 
-  objects: [
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(36, 6, 16), ...bayStaging(6)], LEVEL_6_PENS),
-
-    // ---- the ranger hut: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_6_PENS,
-
-    // ---- the wood. Tree colliders are a 1 m box floating at y = 2.5, the one
-    // prop in the game that cannot end a line, so the forest can be dense.
-    { type: 'tree_small', position: [-27.25, 0, -27.25] },
-    { type: 'tree_small', position: [-21, 0, -15] },
-    { type: 'tree_small', position: [-15, 0, -27.25] },
-    { type: 'tree_small', position: [-27.25, 0, 3] },
-    { type: 'tree_small', position: [-21, 0, 27.25] },
-    { type: 'tree_small', position: [-15, 0, 9] },
-    { type: 'tree_small', position: [-3, 0, -21] },
-    { type: 'tree_small', position: [-3, 0, 27.25] },
-    { type: 'tree_small', position: [3, 0, -27.25] },
-    { type: 'tree_small', position: [3, 0, 21] },
-    { type: 'tree_small', position: [15, 0, -15] },
-    { type: 'tree_small', position: [15, 0, 27.25] },
-    { type: 'tree_small', position: [21, 0, -27.25] },
-    { type: 'tree_small', position: [21, 0, 9] },
-    { type: 'tree_small', position: [27.25, 0, -3] },
-    { type: 'tree_small', position: [27.25, 0, 27.25] },
-    { type: 'tree_small', position: [-27.25, 0, 15] },
-    { type: 'tree_small', position: [27.25, 0, -21] },
-    { type: 'tree_small', position: [9, 0, 9] },
-    { type: 'tree_small', position: [-9, 0, -9] },
-    { type: 'shrub_medium', position: [-27.25, 0, 21] },
-    { type: 'shrub_medium', position: [27.25, 0, -27.25] },
-    { type: 'shrub_medium', position: [-21, 0, 3] },
-    { type: 'shrub_medium', position: [21, 0, -9] },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Escape through the forest!', reward: 4000 },
@@ -907,8 +426,6 @@ const LEVEL_6_FOREST: StoryLevelData = {
     'TONY: Tricks give me speed boosts - time to show off!'
   ]
 };
-
-const LEVEL_7_PENS = holdingPens([-32, -28], 42, 'building_small');
 
 const LEVEL_7_TRAINYARD: StoryLevelData = {
   id: 'story_7_trainyard',
@@ -927,38 +444,33 @@ const LEVEL_7_TRAINYARD: StoryLevelData = {
   fogFar: 100,
   ambientLight: 0.35,
   sunIntensity: 0.4,
-  
-  // The train yard reads as long parallel track, which is exactly the shape that
-  // measures well — but the old one had five 180 m rails, and a 180 m rail is a
-  // guaranteed bail: BalanceSystem gives an uncorrected grind about 2.6 s deep in
-  // a line, and the probe duly sat at 61% grinding with a 10 s ceiling on the
-  // combo and a 10.6 m/s crawl. Same yard, track broken into sleepers-worth of
-  // 18 m runs you can actually hold.
-  groundSize: 84,
+
+  // Built by src/world/TrainyardLevel.ts: seven roads of freight, a dock, a crane, and a train about to go.
+  groundSize: 92,
   groundColor: '#3a3a3a',  // Gravel
 
   spawnPoint: {
-    position: [-32, 0.6, -28],   // Yard throat, facing up the running line
+    position: [4.6, 1.05, -38],
     rotation: 0
   },
 
   bounds: {
-    minX: -40,
-    maxX: 40,
-    minZ: -40,
-    maxZ: 40
+    minX: -38,
+    maxX: 38,
+    minZ: -44,
+    maxZ: 44
   },
 
   checkpoints: [
     {
-      position: [0, 0.6, 0],
-      rotation: 90,
+      position: [0, 2.6, 7],
+      rotation: 0,
       name: 'Past the yard office',
       dialogue: ['TONY: There\'s a freight train starting to move!']
     },
     {
-      position: [32, 0.6, 0],
-      rotation: 90,
+      position: [-32, 2.2, 15],
+      rotation: 0,
       name: 'Caught the train!',
       dialogue: [
         'TONY: Made it! This train will take me far away...',
@@ -967,43 +479,7 @@ const LEVEL_7_TRAINYARD: StoryLevelData = {
     }
   ],
 
-  objects: [
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(42, 6, 18), ...bayStaging(6)], LEVEL_7_PENS),
-
-    // ---- the signal box: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_7_PENS,
-
-    // ---- flat wagons: low decks you ride along, not blocks you hit ---------
-    funbox(-21, -15, 4.4, 16, 0.4),
-    funbox(-21, 15, 4.4, 16, 0.4),
-    funbox(21, -15, 4.4, 16, 0.4),
-    funbox(21, 15, 4.4, 16, 0.4),
-
-    // ---- yard buildings, clear of the outermost lane -----------------------
-    // Beyond the boundary ledge at 40.5, not inside it. A 10 m wide building
-    // cannot stand anywhere on this floor: the lanes running the other way are
-    // 6 m apart, so anything wider than a bay is crossed by one of them, and a
-    // grind that ends inside a wall is worse than no grind. They read as the
-    // yard offices across the running lines.
-    { type: 'building_small', position: [-27, 0, -43], params: { width: 10, depth: 3, height: 6 } },
-    { type: 'building_small', position: [27, 0, 43], params: { width: 10, depth: 3, height: 6 } },
-    { type: 'trash_can', position: [-33.25, 0, 27] },
-    { type: 'trash_can', position: [-15, 0, 33.25] },
-    { type: 'trash_can', position: [33.25, 0, -27] },
-    { type: 'trash_can', position: [15, 0, -33.25] },
-    { type: 'cone', position: [-3, 0, -33.25] },
-    { type: 'cone', position: [3, 0, 33.25] },
-  ],
-
-  collectibles: [
-    { type: 'money', position: [-20, 1.2, -12], value: 2000 },
-    { type: 'money', position: [20, 1.2, 12], value: 2000 },
-    { type: 'special', position: [4, 1.6, 4], value: 5000 },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Catch the freight train!', reward: 5000 },
@@ -1021,16 +497,6 @@ const LEVEL_7_TRAINYARD: StoryLevelData = {
   ]
 };
 
-// Spawn moved 4.6 m and the blockhouses shrunk, both for the same reason: at the
-// old spawn Game.spawnPolice() put a post at (-12.3, -17.4), which is 0.34 m off
-// the lane at z = -18, so the blockhouse standing on it was a 4 m wall square
-// across a rail. Measured: the run came up that lane at 10 m/s and went to
-// 0.00 m/s in one frame at t = 4.6 s, four tricks in. Moving the spawn to
-// (-31.5, -27) pushes the second post off the deck entirely and leaves the
-// remaining one 2.16 m off the nearest lane, and 2.6 m of box then clears that
-// lane by 0.86 m — enough for a chair on it (0.4 m half-width) to pass. It still
-// blocks the officer's line of sight, which is all the pen is for.
-const LEVEL_8_PENS = holdingPens([-31.5, -27], 38, 'building_small', 2.6, 5);
 
 const LEVEL_8_ROOFTOPS: StoryLevelData = {
   id: 'story_8_rooftops',
@@ -1049,80 +515,42 @@ const LEVEL_8_ROOFTOPS: StoryLevelData = {
   fogFar: 150,
   ambientLight: 0.3,
   sunIntensity: 0.2,
-  
-  // ONE roof, not nine. The old level stacked nine platforms from y = 18 to
-  // y = 30 and spawned the player at y = 20 — but Game.createLevelObject builds
-  // every fun box collider up from y = 0 and registers every rail at y = 0.80, so
-  // there was nothing at all up there: the probe fell to the ground plane, rolled
-  // 457 m across an empty asphalt square and never grinded once. The roofscape is
-  // now told with parapets, plant rooms and vent housings on a single 68 m deck.
-  groundSize: 76,
+
+  // Built by src/world/RooftopLevel.ts: six roofs at five heights, a low roof between, the helipad in the corner.
+  groundSize: 88,
   groundColor: '#333333',
 
   spawnPoint: {
-    position: [-31.5, 0.6, -27],   // Stairhead, facing along the parapet run
+    position: [-3, 3.7, -37],
     rotation: 0
   },
 
   bounds: {
-    minX: -36,
-    maxX: 36,
-    minZ: -36,
-    maxZ: 36
+    minX: -38,
+    maxX: 38,
+    minZ: -42,
+    maxZ: 42
   },
 
   checkpoints: [
     {
-      position: [0, 0.6, 0],
-      rotation: 90,
+      position: [1, 3, 0],
+      rotation: 0,
       name: 'Halfway across!',
       dialogue: ['TONY: I can see the helipad! Just a few more jumps!']
     },
     {
-      position: [28, 0.6, 0],
-      rotation: 90,
+      position: [20, 3.6, 30],
+      rotation: 0,
       name: 'Reached the helipad!',
       dialogue: [
         'TONY: The helicopter is waiting! Time for the finale!',
-        'PILOT: Mr. Stonks! We\'ve got one last obstacle...'
+        'PILOT: Can\'t hold here! Meet me at the end of the pier!'
       ]
     }
   ],
 
-  objects: [
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(38, 6, 16), ...bayStaging(6)], LEVEL_8_PENS),
-
-    // ---- the rooftop plant room: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_8_PENS,
-
-    // ---- the helipad, in the east bay where the escape zone sits -----------
-    // 27, not 28.25: the deck now runs out to 36.5, which puts a lane at 30 that
-    // the old pad straddled. 27 is the bay centre between 24 and 30.
-    funbox(27, 0, 4.4, 14, 0.4),
-
-    // ---- water tanks, stair heads and vents, on bay centres ----------------
-    { type: 'planter', position: [-27, 0, 27] },
-    { type: 'planter', position: [27, 0, 27] },
-    { type: 'planter', position: [-27, 0, -27] },
-    { type: 'planter', position: [-21, 0, 21] },
-    { type: 'planter', position: [21, 0, -21] },
-    { type: 'trash_can', position: [-15, 0, 27] },
-    { type: 'trash_can', position: [15, 0, -27] },
-    { type: 'trash_can', position: [-3, 0, -27] },
-    { type: 'trash_can', position: [3, 0, 27] },
-    { type: 'exit_sign', position: [34, 6, 0], rotation: [0, 90, 0], params: { width: 6, height: 1.6 } },
-  ],
-
-  collectibles: [
-    { type: 'money', position: [-20, 1.2, 0], value: 3000 },
-    { type: 'money', position: [0, 1.2, 20], value: 3000 },
-    { type: 'money', position: [20, 1.2, 0], value: 3000 },
-    { type: 'special', position: [27, 1.6, 0], value: 7500 },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Reach the helipad!', reward: 6000 },
@@ -1140,15 +568,13 @@ const LEVEL_8_ROOFTOPS: StoryLevelData = {
   ]
 };
 
-const LEVEL_9_PENS = holdingPens([-26.25, -22], 32, 'building_small');
-
 const LEVEL_9_FINALE: StoryLevelData = {
   id: 'story_9_finale',
   chapter: 3,
   storyOrder: 9,
   name: 'The Great Escape',
   subtitle: 'Freedom at Last',
-  description: 'One final gauntlet! Make it to the helicopter before the SEC catches up!',
+  description: 'Pier 42, one way, into the sunset. Make it to the helicopter before the SEC catches up!',
   
   hasChaseMechanic: true,
   chaseSpeed: 12,  // Faster chase in finale
@@ -1161,30 +587,27 @@ const LEVEL_9_FINALE: StoryLevelData = {
   fogFar: 120,
   ambientLight: 0.6,
   sunIntensity: 1.0,
-  
-  // The last gauntlet, at the density the rest of the chapter now runs at: a 60 m
-  // arena of rails and kickers with the helipad in the east bay. The old finale
-  // put eight rails and a helicopter platform at y = 4 (a collider the engine
-  // built at ground level) across a 140 m square.
-  groundSize: 64,
+
+  // Built by src/world/PierLevel.ts: Pier 42 at sunset, quay to helideck.
+  groundSize: 150,
   groundColor: '#444444',
 
   spawnPoint: {
-    position: [-26.25, 0.6, -22],   // Rooftop plaza, facing up the first rail run
+    position: [0, 0.7, -66],
     rotation: 0
   },
 
   bounds: {
-    minX: -30,
-    maxX: 30,
-    minZ: -30,
-    maxZ: 30
+    minX: -14,
+    maxX: 14,
+    minZ: -76,
+    maxZ: 88
   },
 
   checkpoints: [
     {
-      position: [26, 0.6, 0],
-      rotation: 90,
+      position: [-3.6, 1.6, 72.4],
+      rotation: 0,
       name: 'FREEDOM!',
       dialogue: [
         'TONY: I DID IT! STONKS TO THE MOON!',
@@ -1199,41 +622,7 @@ const LEVEL_9_FINALE: StoryLevelData = {
     }
   ],
 
-  objects: [
-    // ---- the lanes, and the kickers and pads staged on the bay centres
-    // between them. Anything that would end up buried in a blockhouse is
-    // dropped rather than left inside it.
-    ...clearOf([...skateFloor(32, 5, 15), ...bayStaging(5)], LEVEL_9_PENS),
-
-    // ---- the plaza service block: a blockhouse standing on the police patrol post
-    // that lands inside the floorplate. See THE HOLDING PENS above.
-    ...LEVEL_9_PENS,
-
-    // ---- the helipad, in the east bay --------------------------------------
-    funbox(27.5, 0, 3.4, 14, 0.4),
-
-    // ---- the roadblock, parked clear of every lane -------------------------
-    { type: 'car', position: [-27.5, 0, -12.5], rotation: [0, 30, 0] },
-    { type: 'car', position: [-27.5, 0, 12.5], rotation: [0, -30, 0] },
-    { type: 'car', position: [-12.5, 0, -27.5], rotation: [0, 0, 0] },
-    { type: 'car', position: [12.5, 0, 27.5], rotation: [0, 0, 0] },
-    { type: 'cone', position: [-2.5, 0, -27.5] },
-    { type: 'cone', position: [2.5, 0, 27.5] },
-    { type: 'cone', position: [12.5, 0, -27.5] },
-    { type: 'cone', position: [-12.5, 0, 27.5] },
-    { type: 'trash_can', position: [-27.5, 0, 27.5] },
-    { type: 'trash_can', position: [27.5, 0, -27.5] },
-    { type: 'barrier', position: [-17.5, 0, 27.5], params: { length: 8 } },
-    { type: 'barrier', position: [17.5, 0, -27.5], params: { length: 8 } },
-  ],
-
-  collectibles: [
-    { type: 'money', position: [-18.75, 1.2, 0], value: 2500 },
-    { type: 'money', position: [0, 1.2, -18.75], value: 2500 },
-    { type: 'money', position: [0, 1.2, 18.75], value: 5000 },
-    { type: 'money', position: [11.25, 1.2, 0], value: 5000 },
-    { type: 'special', position: [26.25, 1.6, 0], value: 10000 },
-  ],
+  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'REACH THE HELICOPTER!', reward: 10000 },
@@ -1245,7 +634,7 @@ const LEVEL_9_FINALE: StoryLevelData = {
   timeLimit: 120,
   
   introDialogue: [
-    'PILOT: Mr. Stonks! They\'re right behind you!',
+    'PILOT: I couldn\'t stay on that roof! End of Pier 42, Mr. Stonks. They\'re right behind you!',
     'SEC AGENT: This is your last chance, Stonks! Give up!',
     'TONY: NEVER! DIAMOND HANDS FOREVER! 💎🙌',
     'TONY: ONE LAST RIDE!'

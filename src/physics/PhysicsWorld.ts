@@ -141,6 +141,7 @@ export class PhysicsWorld {
       .setFriction(0.5)
       .setRestitution(0.0);
     this.world.createCollider(groundColliderDesc, groundBody);
+    this.staticBodies.push(groundBody);      // the level's, like everything else in it: goes when it goes
     
     // Walls (invisible barriers)
     const wallHeight = 5;
@@ -164,6 +165,7 @@ export class PhysicsWorld {
       .setFriction(0.3)
       .setRestitution(0.3);
     this.world.createCollider(wallCollider, wallBody);
+    this.staticBodies.push(wallBody);      // these used to outlive their level, and stand invisible across the next one
   }
   
   /**
@@ -533,6 +535,12 @@ export class PhysicsWorld {
     this.staticBodies = [];
   }
   
+  /** Rays only see what was there at the last step. Call this after building a level, before asking it anything. */
+  refreshQueries(): void {
+    if (!this.initialized) return;
+    this.world.propagateModifiedBodyPositionsToColliders(); this.world.updateSceneQueries();
+  }
+
   /**
    * Step physics simulation
    */

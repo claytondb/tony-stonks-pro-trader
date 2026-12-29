@@ -56,7 +56,7 @@ export class LampPool {
       const fade = o && o.key < 1e5 ? Math.min(1, Math.max(0, (cut - o.key) / 3)) : 0;
       l.intensity = fade > 0 ? o.src.intensity * fade : 0;
       if (fade > 0) { l.position.copy(o.pos); l.color.copy(o.src.color); l.distance = o.src.distance; l.decay = o.src.decay; }
-      g.position.set(l.position.x, l.position.y, l.position.z, l.intensity * 0.02); g.color.copy(l.color);
+      g.position.set(l.position.x, l.position.y, l.position.z, Math.min(l.intensity, 3) * 0.02);      // the halo is the lamp's, not its beam's g.color.copy(l.color);
     }
   }
 }

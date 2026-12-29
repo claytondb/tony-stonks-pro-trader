@@ -35,6 +35,8 @@ const AREAS = [
   { n: 'server', level: 'ch1_office', p: [-41, 0.75, 8, Math.PI], v: 9 },
   { n: 'garage', level: 'ch1_garage', p: null, v: 0 },
   { n: 'downtown', level: 'ch2_downtown', p: null, v: 0 },
+  // The story's places, when asked for by name (--only lobby,highway,...).
+  ...[['lobby', 'story_3_lobby'], ['highway', 'story_4_highway'], ['home', 'story_5_home'], ['forest', 'story_6_forest'], ['yard', 'story_7_trainyard'], ['roofs', 'story_8_rooftops'], ['pier', 'story_9_finale']].filter(([n]) => ONLY?.includes(n)).map(([n, level]) => ({ n, level, p: null, v: 0 })),
 ];
 
 const server = http.createServer((q, s) => {

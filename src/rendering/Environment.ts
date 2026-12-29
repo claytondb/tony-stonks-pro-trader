@@ -384,8 +384,8 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
 
   lobby: {
     interior: true,
-    exposure: 1.05,
-    envIntensity: 1.1,
+    exposure: 0.98,
+    envIntensity: 0.5,
     sky: {
       zenith: 0xdfe9f7,
       horizon: 0xf3ecdd,
@@ -410,14 +410,15 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
       floor: 0xb8ae9d,
       floorEnergy: 0.16,
     },
-    sun: { color: 0xfff0d6, intensity: 3.4, dir: [0.85, 0.62, 0.35] },
-    fill: { color: 0xa8c8ff, intensity: 0.6, dir: [-0.7, 0.45, -0.6] },
-    bounce: { color: 0xffd8a8, intensity: 0.45, dir: [0.2, -1.0, -0.1] },
-    rim: { color: 0xdcebff, intensity: 0.85, yaw: 154, pitch: 22 },
-    hemi: { sky: 0xe4f0ff, ground: 0xa08f76, intensity: 0.35 },
-    ambient: { color: 0xcdd8e6, intensity: 0.1 },
+    // The lamps overhead, taken together: soft, from above. The daylight is the sunbeam through the glass (LobbyLevel).
+    sun: { color: 0xffe9cc, intensity: 1.5, dir: [0.25, 1.0, -0.18] },
+    fill: { color: 0xa8c8ff, intensity: 0.25, dir: [-0.7, 0.45, -0.6] },
+    bounce: { color: 0xffd8a8, intensity: 0.15, dir: [0.2, -1.0, -0.1] },
+    rim: { color: 0xdcebff, intensity: 0.7, yaw: 154, pitch: 22 },
+    hemi: { sky: 0xe4f0ff, ground: 0xa08f76, intensity: 0.1 },
+    ambient: { color: 0xcdd8e6, intensity: 0.03 },
     shadow: { ...SHADOW_INDOOR, radius: 26, distance: 55 },
-    fog: { kind: 'linear', color: 0xc9cfd6, near: 30, far: 130 },
+    fog: { kind: 'linear', color: 0xd9c8b0, near: 60, far: 320 },
     background: 0xc9cfd6,
     clouds: 0,
   },
@@ -477,22 +478,22 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
     exposure: 1.25,
     envIntensity: 1.2,
     sky: {
-      zenith: 0x05070f,
-      horizon: 0x1b2440,
+      zenith: 0x0a0d1c,
+      horizon: 0x4a3a46,
       ground: 0x14161c,
       skyEnergy: 4.0,
       groundEnergy: 1.2,
       sunDiscEnergy: 4,
       bgGain: 1.0,
     },
-    sun: { color: 0x9db4e8, intensity: 1.1, dir: [-0.5, 0.8, 0.45] },
-    fill: { color: 0x3f5a9c, intensity: 0.45, dir: [0.6, 0.3, -0.6] },
+    sun: { color: 0xb9c2e0, intensity: 1.3, dir: [-0.5, 0.8, 0.45] },
+    fill: { color: 0x6a6f9c, intensity: 0.4, dir: [0.6, 0.3, -0.6] },
     // sodium street lamps overhead, not a floor bounce
     bounce: { color: 0xff9c3c, intensity: 0.55, dir: [-0.2, 1.0, -0.3] },
-    hemi: { sky: 0x27324f, ground: 0x2a2118, intensity: 0.7 },
-    ambient: { color: 0x2b3554, intensity: 0.4 },
+    hemi: { sky: 0x4a4658, ground: 0x3a2c1c, intensity: 0.8 },
+    ambient: { color: 0x3a3c50, intensity: 0.45 },
     shadow: { ...SHADOW_OUTDOOR, radius: 28, distance: 50 },
-    fog: { kind: 'exp2', color: 0x0c1120, density: 0.011 },
+    fog: { kind: 'exp2', color: 0x241f2a, density: 0.0062 },
     background: 'sky',
     clouds: 0,
   },
@@ -510,7 +511,7 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
       sunDiscEnergy: 34,
       bgGain: 1.2,
     },
-    sun: { color: 0xffc98a, intensity: 3.4, dir: [0.9, 0.4, 0.28] },
+    sun: { color: 0xffc98a, intensity: 3.4, dir: [0.72, 0.44, -0.52] },
     fill: { color: 0x8fb4ff, intensity: 0.5, dir: [-0.8, 0.4, -0.4] },
     bounce: { color: 0xd9b184, intensity: 0.3, dir: [0.0, -1.0, 0.1] },
     hemi: { sky: 0x9dc0ea, ground: 0x6d5c42, intensity: 0.3 },
@@ -550,23 +551,23 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
     exposure: 1.1,
     envIntensity: 1.1,
     sky: {
-      zenith: 0xc3ccd6,
-      horizon: 0xdfe4e9,
+      zenith: 0x9fb0c2,
+      horizon: 0xe6dfd4,
       ground: 0x5f5c58,
       skyEnergy: 0.62,
       groundEnergy: 0.2,
       sunDiscEnergy: 0, // fully diffuse
       bgGain: 1.15,
     },
-    sun: { color: 0xdde6f0, intensity: 1.6, dir: [0.3, 1.0, 0.5] },
+    sun: { color: 0xf0e6d8, intensity: 2.0, dir: [0.3, 1.0, 0.5] },
     fill: { color: 0xbccbd8, intensity: 0.45, dir: [-0.5, 0.5, -0.6] },
     bounce: { color: 0xa9a49c, intensity: 0.3, dir: [0.0, -1.0, 0.0] },
     hemi: { sky: 0xd5dee8, ground: 0x5d5a55, intensity: 0.45 },
     ambient: { color: 0xb8c0c8, intensity: 0.1 },
     shadow: { ...SHADOW_OUTDOOR, radius: 40 },
-    fog: { kind: 'exp2', color: 0xc4ccd4, density: 0.007 },
+    fog: { kind: 'exp2', color: 0xc4ccd4, density: 0.0055 },
     background: 'sky',
-    clouds: 0,
+    clouds: 12,
   },
 
   rooftopSunset: {
@@ -582,7 +583,7 @@ export const ENV_PRESETS: Record<EnvPreset, PresetSpec> = {
       sunDiscEnergy: 38,
       bgGain: 1.25,
     },
-    sun: { color: 0xff9a4d, intensity: 3.6, dir: [1.0, 0.2, -0.15] },
+    sun: { color: 0xff9a4d, intensity: 3.6, dir: [0.46, 0.24, 0.86] },
     fill: { color: 0x7a86d8, intensity: 0.6, dir: [-0.9, 0.4, 0.25] },
     bounce: { color: 0xe89a62, intensity: 0.32, dir: [0.05, -1.0, 0.05] },
     rim: { color: 0xffb072, intensity: 1.0, yaw: 150, pitch: 18 },
@@ -961,7 +962,7 @@ export class EnvironmentRig {
       this.updateSky(preset, spec);
       if (this.skyMesh) this.skyMesh.visible = true;
       this.ensureClouds(spec.clouds);
-      if (this.cloudGroup) this.cloudGroup.visible = spec.clouds > 0;
+      if (this.cloudGroup) this.cloudGroup.visible = false;      // the sky's own shader paints better ones; `clouds` still says how much weather there is
     } else {
       if (this.scene.background instanceof THREE.Color) {
         this.scene.background.setHex(spec.background, THREE.SRGBColorSpace);
@@ -1174,7 +1175,7 @@ export class EnvironmentRig {
     this.skyMat?.dispose();
     this.skyMat = skyDomeMaterial({
       zenith: spec.sky.zenith, mid: mid.getHex(THREE.SRGBColorSpace), horizon: spec.sky.horizon, ground: spec.sky.ground, sun: spec.sun.color,
-      energy: spec.sky.bgGain, disc: spec.sky.sunDiscEnergy > 0 ? 20 : 0, cloud: spec.clouds > 0 ? 0.34 : 0, city: /city|rooftop|highway/i.test(preset) ? 1 : 0,
+      energy: spec.sky.bgGain, disc: spec.sky.sunDiscEnergy > 0 ? 20 : 0, cloud: spec.clouds > 0 ? 0.34 : 0, city: /city|highway/i.test(preset)      /* the finale is at sea */ ? 1 : 0,
     }, sun);
     if (!this.skyMesh) {
       this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), this.skyMat);

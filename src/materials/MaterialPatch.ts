@@ -27,6 +27,9 @@ export function patchMaterial(mat: THREE.Material, name: string, patch: ShaderPa
   mat.needsUpdate = true;
 }
 
+/** A copy that keeps its patches. (Copying `onBeforeCompile` across by hand would patch the copy twice: the list would not know.) */
+export function clonePatched<T extends THREE.Material>(mat: T): T { const c = mat.clone() as T; for (const p of patches.get(mat) ?? []) patchMaterial(c, p.name, p.patch); return c; }
+
 /** Give the fragment shader the world position and (geometric) world normal, once, whoever asks. */
 export function needWorld(shader: { vertexShader: string; fragmentShader: string }): void {
   if (shader.vertexShader.includes('vPatchWorld')) return;

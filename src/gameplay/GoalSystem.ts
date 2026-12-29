@@ -46,6 +46,13 @@ export type GoalKind =
 
 /** World-space position, matching the [x, y, z] tuples used everywhere in level data. */
 import { OFFICE_LETTERS, OFFICE_GAPS, OFFICE_COOLERS, OFFICE_CASH, OFFICE_HIDDEN } from '../world/CubicleChaosGoals';
+import { LOBBY } from '../world/LobbyLevel';
+import { HIGHWAY } from '../world/HighwayLevel';
+import { HOME } from '../world/HomeLevel';
+import { FOREST } from '../world/ForestLevel';
+import { YARD } from '../world/TrainyardLevel';
+import { ROOFS } from '../world/RooftopLevel';
+import { PIER } from '../world/PierLevel';
 import { STAIR_LETTERS, STAIR_BUCKETS, STAIR_HIDDEN, STAIR_GAPS, STAIR_EXIT_ZONE } from '../world/StairwellLevel';
 import { GARAGE_LETTERS, GARAGE_GAPS, GARAGE_CONES, GARAGE_HIDDEN, GARAGE_EXIT_ZONE } from '../world/GarageLevel';
 
@@ -1423,8 +1430,8 @@ register({
 });
 
 // =========================================================================
-// STORY 3 — Lobby Showdown. 90x90 marble hall, reception rail at z=-25,
-// fountain fun box at origin, glass doors at z=+40.
+// STORY 3 — Lobby Showdown. src/world/LobbyLevel.ts: upper lobby, five ways down, reception island,
+// ticket gates, front doors at z = 35. Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_3_lobby',
@@ -1434,72 +1441,20 @@ register({
   sickScore: 150000,
   goals: [
     ...scoreTierGoals(15000, 80000, 150000, { high: 2000, pro: 5000, sick: 12500 }),
-
-    lettersGoal(
-      letters([
-        [0, 3.0, -25], // S — over the reception counter
-        [-20, 2.5, -20], // T — on the northwest planter
-        [20, 2.5, 0], // O — on the east planter
-        [0, 3.0, 0], // N — above the fountain
-        [-10, 1.8, 10], // K — on the southwest bench
-        [10, 1.8, 30], // S — by the exit ramp
-      ]),
-      3500
-    ),
-
-    hiddenFileGoal([-40, 2.5, -2], 6000, 'on top of the west quarter pipe'),
-
-    smashGoal('Smash 6 lobby planters', 6, 3000, [
-      { id: 'planter_nw', label: 'Marble Planter', position: [-20, 0, -20] },
-      { id: 'planter_ne', label: 'Marble Planter', position: [20, 0, -20] },
-      { id: 'planter_w', label: 'Marble Planter', position: [-20, 0, 0] },
-      { id: 'planter_e', label: 'Marble Planter', position: [20, 0, 0] },
-      { id: 'planter_sw', label: 'Marble Planter', position: [-20, 0, 20] },
-      { id: 'planter_se', label: 'Marble Planter', position: [20, 0, 20] },
-      { id: 'column_nw', label: 'Marble Column', position: [-30, 0, -15] },
-      { id: 'column_ne', label: 'Marble Column', position: [30, 0, -15] },
-    ]),
-
-    trickAtGoal(
-      'grind_reception',
-      'Grind the reception desk',
-      { id: 'reception_desk', label: 'the reception desk', center: [0, 1.4, -25], radius: 14, height: 8 },
-      GRIND_TRICK_IDS,
-      3,
-      2500
-    ),
-
+    lettersGoal(letters(LOBBY.letters), 3500),
+    hiddenFileGoal(LOBBY.hidden, 6000, 'above the bank in the upper lobby'),
+    smashGoal('Smash 6 of the lobby plants', 6, 3000, LOBBY.plants.map((p, i) => ({ id: `lobby_plant_${i + 1}`, label: 'Lobby Plant', position: p }))),
+    trickAtGoal('grind_reception', 'Grind the reception desk', { id: 'reception_desk', label: 'the reception desk', center: [0, 1.4, 7], radius: 6.5, height: 5 }, GRIND_TRICK_IDS, 3, 2500),
     comboGoal(25000, 4000),
-
-    gapListGoal(
-      [
-        { id: 'fountain_gap', name: 'Fountain Gap', bonus: 300, from: [-7, 0, 0], to: [7, 0, 0], radius: 5 },
-        { id: 'reception_gap', name: 'Over The Desk', bonus: 250, from: [0, 0, -30], to: [0, 0, -20], radius: 5 },
-        { id: 'bench_to_bench', name: 'Bench To Bench', bonus: 200, from: [-10, 0, -10], to: [-10, 0, 10], radius: 5 },
-        { id: 'glass_doors', name: 'Glass Door Gap', bonus: 750, from: [0, 0, 30], to: [0, 0, 42], radius: 8 },
-      ],
-      3500
-    ),
-
-    cashGoal('lobby_cash', 'Grab the petty cash', 2000, [
-      { id: 'cash_desk', label: 'Petty Cash', position: [0, 2, -25], value: 2000 },
-      { id: 'cash_w', label: 'Petty Cash', position: [-20, 1.5, 0], value: 1000 },
-      { id: 'cash_e', label: 'Petty Cash', position: [20, 1.5, 0], value: 1000 },
-    ]),
-
-    escapeReachGoal('Crash through the front doors', {
-      id: 'front_doors',
-      label: 'the front doors',
-      center: [0, 1, 40],
-      radius: 14,
-      height: 10,
-    }, 3000),
+    gapListGoal(LOBBY.gaps, 3500),
+    cashGoal('lobby_cash', 'Grab the petty cash', 2000, LOBBY.cash.map((p, i) => ({ id: `cash_${i + 1}`, label: 'Petty Cash', position: p, value: i ? 1000 : 2000 }))),
+    escapeReachGoal('Crash out of the front doors', { id: 'front_doors', label: 'the front doors', center: LOBBY.exit.center, radius: LOBBY.exit.radius, height: LOBBY.exit.height }, 3000),
   ],
 });
 
 // =========================================================================
-// STORY 4 — Highway Havoc. A 190-long corridor, z in [-30, 30], barrier rails
-// at z = +/-25 and a centre divider, exit ramp at x = +85.
+// STORY 4 — Highway Havoc. src/world/HighwayLevel.ts: 150 m of jammed expressway, bridge, roadworks,
+// low-loader, roadblock, exit 42 at z = 78. Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_4_highway',
@@ -1509,66 +1464,20 @@ register({
   sickScore: 175000,
   goals: [
     ...scoreTierGoals(18000, 97500, 175000, { high: 2250, pro: 6000, sick: 15000 }),
-
-    lettersGoal(
-      letters([
-        [-70, 2.5, -25], // S — on the north barrier near spawn
-        [-40, 2.0, 12], // T — over the stopped traffic
-        [-10, 2.5, 25], // O — on the south barrier
-        [0, 4.0, -8], // N — above the construction quarter pipe
-        [35, 2.0, 0], // K — over the centre divider
-        [80, 3.0, 0], // S — at the exit ramp
-      ]),
-      4000
-    ),
-
-    hiddenFileGoal([60, 2.2, -10], 6000, 'in the boot of a stopped sedan'),
-
-    smashGoal('Flatten 6 construction cones', 6, 2500, [
-      { id: 'cone_1', label: 'Traffic Cone', position: [-5, 0, -5] },
-      { id: 'cone_2', label: 'Traffic Cone', position: [0, 0, -5] },
-      { id: 'cone_3', label: 'Traffic Cone', position: [5, 0, -5] },
-      { id: 'cone_4', label: 'Traffic Cone', position: [-5, 0, 5] },
-      { id: 'cone_5', label: 'Traffic Cone', position: [0, 0, 5] },
-      { id: 'cone_6', label: 'Traffic Cone', position: [5, 0, 5] },
-    ]),
-
-    trickAtGoal(
-      'grind_barriers',
-      'Grind the highway barriers',
-      { id: 'highway_barriers', label: 'the highway barriers', center: [0, 1.2, 0], radius: 95, height: 8 },
-      GRIND_TRICK_IDS,
-      8,
-      3000
-    ),
-
+    lettersGoal(letters(HIGHWAY.letters), 4000),
+    hiddenFileGoal(HIGHWAY.hidden, 6000, 'somebody left it on the roof of the bus'),
+    smashGoal('Flatten 6 construction cones', 6, 2500, HIGHWAY.cones.map((p, i) => ({ id: `cone_${i + 1}`, label: 'Traffic Cone', position: p }))),
+    trickAtGoal('grind_barriers', 'Grind the highway barriers', { id: 'highway_barriers', label: 'the highway barriers', center: [0, 1.2, 0], radius: 90, height: 8 }, GRIND_TRICK_IDS, 8, 3000),
     comboGoal(27500, 4500),
-
-    gapListGoal(
-      [
-        { id: 'traffic_gap_w', name: 'Traffic Jam Gap', bonus: 300, from: [-45, 0, -8], to: [-35, 0, -8], radius: 5 },
-        { id: 'median_gap', name: 'Median Gap', bonus: 350, from: [0, 0, -12], to: [0, 0, 8], radius: 6 },
-        { id: 'construction_gap', name: 'Construction Gap', bonus: 450, from: [-12, 0, 0], to: [12, 0, 0], radius: 6 },
-        { id: 'offramp_gap', name: 'Off-Ramp Gap', bonus: 750, from: [82, 0, 0], to: [93, 0, 0], radius: 7 },
-      ],
-      4000
-    ),
-
-    escapeReachGoal('Make it to the suburbs', {
-      id: 'suburbs_exit',
-      label: 'the off-ramp',
-      center: [88, 1, 0],
-      radius: 12,
-      height: 12,
-    }, 3500),
-
-    timeGoal('under', 90, 3000, 'Cross the highway in under 90 seconds'),
+    gapListGoal(HIGHWAY.gaps, 4000),
+    escapeReachGoal('Take exit 42 to the suburbs', { id: 'suburbs_exit', label: 'exit 42', center: HIGHWAY.exit.center, radius: HIGHWAY.exit.radius, height: HIGHWAY.exit.height }, 3500),
+    timeGoal('under', 90, 3000, 'Reach exit 42 in under 90 seconds'),
   ],
 });
 
 // =========================================================================
-// STORY 5 — Home Sweet Home... Not. 76x76 yard, house at z=-15, FBI SUVs at z=+5,
-// fence rails at x = +/-30, forest edge at z=+35.
+// STORY 5 — Home Sweet Home... Not. src/world/HomeLevel.ts: the street, the house, the pool, the hole in
+// the fence at z = 33. Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_5_home',
@@ -1578,64 +1487,21 @@ register({
   sickScore: 160000,
   goals: [
     ...scoreTierGoals(16000, 82500, 160000, { high: 2000, pro: 5500, sick: 13500 }),
-
-    lettersGoal(
-      letters([
-        [-30, 2.5, 8], // S — on the west fence rail
-        [-15, 2.2, 5], // T — over the west SUV
-        [0, 2.2, 10], // O — over the roadblock SUV
-        [30, 2.5, 8], // N — on the east fence rail
-        [-15, 3.0, 25], // K — over the west backyard ramp
-        [15, 3.0, 25], // S — over the east backyard ramp
-      ]),
-      3500
-    ),
-
-    hiddenFileGoal([0, 9.0, -15], 6000, 'on your own roof'),
-
-    smashGoal('Trash 4 neighbourhood shrubs', 4, 2000, [
-      { id: 'shrub_w1', label: 'Shrub', position: [-25, 0, 10] },
-      { id: 'shrub_w2', label: 'Shrub', position: [-25, 0, 20] },
-      { id: 'shrub_e1', label: 'Shrub', position: [25, 0, 10] },
-      { id: 'shrub_e2', label: 'Shrub', position: [25, 0, 20] },
-    ]),
-
-    trickAtGoal(
-      'grind_fence',
-      'Grind the neighbours’ fence',
-      { id: 'back_fence', label: 'the back fence', center: [0, 1.2, 15], radius: 34, height: 8 },
-      GRIND_TRICK_IDS,
-      4,
-      2500
-    ),
-
+    lettersGoal(letters(HOME.letters), 3500),
+    hiddenFileGoal(HOME.hidden, 6000, 'on your own garage roof'),
+    smashGoal('Send 4 of the neighbours’ bins flying', 4, 2000, HOME.bins.map((p, i) => ({ id: `bin_${i + 1}`, label: 'Trash Can', position: p }))),
+    trickAtGoal('grind_fence', 'Grind the picket fences', { id: 'picket_fence', label: 'the picket fences', center: [0, 2.8, 13], radius: 26, height: 5 }, GRIND_TRICK_IDS, 4, 2500),
     comboGoal(20000, 4000),
-
-    gapListGoal(
-      [
-        { id: 'suv_gap', name: 'Roadblock Gap', bonus: 350, from: [0, 0, 4], to: [0, 0, 16], radius: 5 },
-        { id: 'hedge_gap', name: 'Hedge Hop', bonus: 250, from: [-25, 0, 6], to: [-25, 0, 24], radius: 5 },
-        { id: 'backyard_gap', name: 'Backyard Gap', bonus: 450, from: [-15, 0, 27], to: [15, 0, 27], radius: 7 },
-      ],
-      3000
-    ),
-
+    gapListGoal(HOME.gaps, 3000),
     escapeSurviveGoal(30, 3000, 'Keep the FBI off you for 30 seconds'),
-
-    escapeReachGoal('Escape into the forest', {
-      id: 'forest_edge',
-      label: 'the tree line',
-      center: [0, 1, 34],
-      radius: 16,
-      height: 12,
-    }, 2500),
-
+    escapeReachGoal('Escape through the hole in the back fence', { id: 'forest_edge', label: 'the hole in the fence', center: HOME.exit.center, radius: HOME.exit.radius, height: HOME.exit.height }, 2500),
     timeGoal('under', 45, 3500, 'Get out in under 45 seconds'),
   ],
 });
 
 // =========================================================================
-// STORY 6 — Forest Chase. 140x80 wooded corridor, fallen-log rails, active chase.
+// STORY 6 — Forest Chase. src/world/ForestLevel.ts: a valley with a creek across it, logs, a boardwalk,
+// the ranger's cabin, the railway gate at z = 53. Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_6_forest',
@@ -1645,66 +1511,20 @@ register({
   sickScore: 205000,
   goals: [
     ...scoreTierGoals(22000, 115000, 205000, { high: 2750, pro: 7000, sick: 17500 }),
-
-    lettersGoal(
-      letters([
-        [-45, 2.2, 0], // S — over the first fallen log
-        [-20, 2.2, 10], // T — second log
-        [-15, 3.0, -20], // O — over the dirt-mound ramp
-        [5, 2.2, -8], // N — third log
-        [30, 2.2, 12], // K — fourth log
-        [55, 2.2, -3], // S — the last log before the tree line
-      ]),
-      4500
-    ),
-
-    hiddenFileGoal([20, 3.5, 0], 7000, 'on top of the stream crossing'),
-
-    smashGoal('Flatten 5 shrubs', 5, 2500, [
-      { id: 'shrub_a', label: 'Shrub', position: [-55, 0, -8] },
-      { id: 'shrub_b', label: 'Shrub', position: [-38, 0, 22] },
-      { id: 'shrub_c', label: 'Shrub', position: [-12, 0, -28] },
-      { id: 'shrub_d', label: 'Shrub', position: [8, 0, 28] },
-      { id: 'shrub_e', label: 'Shrub', position: [28, 0, -28] },
-      { id: 'shrub_f', label: 'Shrub', position: [48, 0, 15] },
-    ]),
-
-    trickAtGoal(
-      'grind_logs',
-      'Grind 5 fallen logs',
-      { id: 'log_run', label: 'the fallen logs', center: [5, 1.2, 0], radius: 70, height: 10 },
-      GRIND_TRICK_IDS,
-      5,
-      3000
-    ),
-
+    lettersGoal(letters(FOREST.letters), 4000),
+    hiddenFileGoal(FOREST.hidden, 6500, 'high on the bank behind the cabin'),
+    smashGoal('Flatten 4 of the ranger’s plants', 4, 2500, FOREST.plants.map((p, i) => ({ id: `ranger_plant_${i + 1}`, label: 'Prize Plant', position: p }))),
+    trickAtGoal('grind_logs', 'Grind 5 fallen logs', { id: 'forest_logs', label: 'the fallen logs', center: [0, 4, 0], radius: 62, height: 14 }, GRIND_TRICK_IDS, 5, 3500),
     comboGoal(30000, 5000),
-
-    gapListGoal(
-      [
-        { id: 'creek_gap', name: 'Creek Gap', bonus: 450, from: [14, 0, 0], to: [26, 0, 0], radius: 6 },
-        { id: 'log_to_log', name: 'Log To Log', bonus: 350, from: [-45, 0, 0], to: [-20, 0, 10], radius: 6 },
-        { id: 'ravine_gap', name: 'Ravine Gap', bonus: 550, from: [-15, 0, -20], to: [5, 0, -8], radius: 6 },
-        { id: 'thicket_gap', name: 'Thicket Gap', bonus: 600, from: [35, 0, -18], to: [55, 0, -3], radius: 7 },
-      ],
-      4500
-    ),
-
+    gapListGoal(FOREST.gaps, 4000),
     escapeSurviveGoal(60, 4000, 'Stay ahead of the agents for 60 seconds'),
-
-    escapeReachGoal('Escape through the forest', {
-      id: 'forest_exit',
-      label: 'the far tree line',
-      center: [62, 1, 0],
-      radius: 14,
-      height: 12,
-    }, 4000),
+    escapeReachGoal('Get through the railway gate', { id: 'rail_gate', label: 'the railway gate', center: FOREST.exit.center, radius: FOREST.exit.radius, height: FOREST.exit.height }, 4000),
   ],
 });
 
 // =========================================================================
-// STORY 7 — Train Yard Takeoff. 190x100 yard, five long track rails, freight
-// train platform at x = +80.
+// STORY 7 — Train Yard Takeoff. src/world/TrainyardLevel.ts: seven roads along z, the dock at x = 33,
+// the departing train at x = -32. Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_7_trainyard',
@@ -1714,66 +1534,20 @@ register({
   sickScore: 250000,
   goals: [
     ...scoreTierGoals(26000, 135000, 250000, { high: 3250, pro: 8500, sick: 21000 }),
-
-    lettersGoal(
-      letters([
-        [-60, 5.0, -25], // S — on the first train car
-        [-30, 2.2, -20], // T — over the second track
-        [0, 2.2, 0], // O — the centre track
-        [10, 5.0, 25], // N — on the north train car
-        [45, 5.0, 25], // K — on the far train car
-        [80, 6.0, 0], // S — on the departing freight
-      ]),
-      5000
-    ),
-
-    hiddenFileGoal([-20, 7.0, 40], 8000, 'on the yard office roof'),
-
-    smashGoal('Smash 4 oil barrels', 4, 3000, [
-      { id: 'barrel_a', label: 'Oil Barrel', position: [-55, 0, 35] },
-      { id: 'barrel_b', label: 'Oil Barrel', position: [-45, 0, 35] },
-      { id: 'barrel_c', label: 'Oil Barrel', position: [25, 0, -40] },
-      { id: 'barrel_d', label: 'Oil Barrel', position: [35, 0, -40] },
-    ]),
-
-    trickAtGoal(
-      'grind_tracks',
-      'Grind 10 railroad tracks',
-      { id: 'railroad', label: 'the railroad tracks', center: [0, 1.2, 0], radius: 95, height: 10 },
-      GRIND_TRICK_IDS,
-      10,
-      3500
-    ),
-
+    lettersGoal(letters(YARD.letters), 4500),
+    hiddenFileGoal(YARD.hidden, 8000, 'on the flat wagon by the dock'),
+    smashGoal('Smash 6 crates of evidence', 6, 3000, YARD.crates.map((p, i) => ({ id: `crate_${i + 1}`, label: 'Cardboard Box', position: p }))),
+    trickAtGoal('grind_tracks', 'Grind 10 railroad tracks', { id: 'yard_tracks', label: 'the tracks', center: [0, 1.4, 0], radius: 60, height: 8 }, GRIND_TRICK_IDS, 10, 4000),
     comboGoal(35000, 6000),
-
-    gapListGoal(
-      [
-        { id: 'track_gap_1', name: 'Track To Track', bonus: 350, from: [-40, 0, -30], to: [-40, 0, -20], radius: 5 },
-        { id: 'boxcar_gap', name: 'Boxcar Gap', bonus: 600, from: [-60, 3, -25], to: [-35, 3, -25], radius: 7 },
-        { id: 'crossing_gap', name: 'Level Crossing Gap', bonus: 450, from: [-30, 0, 0], to: [30, 0, 0], radius: 8 },
-        { id: 'freight_gap', name: 'Catch The Freight', bonus: 1200, from: [70, 0, 0], to: [80, 4, 0], radius: 8 },
-      ],
-      5000
-    ),
-
-    cashGoal('yard_cash', 'Grab the shipping payouts', 2500, [
-      { id: 'cash_car_w', label: 'Cash Bundle', position: [-50, 4, -25], value: 2000 },
-      { id: 'cash_car_e', label: 'Cash Bundle', position: [20, 4, 25], value: 2000 },
-    ]),
-
-    escapeReachGoal('Catch the freight train', {
-      id: 'freight_train',
-      label: 'the freight train',
-      center: [80, 4.5, 0],
-      radius: 12,
-      height: 14,
-    }, 5000),
+    gapListGoal(YARD.gaps, 4500),
+    cashGoal('yard_cash', 'Grab the shipping payouts', 2500, YARD.cash.map((p, i) => ({ id: `yard_cash_${i + 1}`, label: 'Shipping Payout', position: p, value: 1500 }))),
+    escapeReachGoal('Catch the freight train', { id: 'freight_train', label: 'the last flat wagon of the westbound', center: YARD.exit.center, radius: YARD.exit.radius, height: YARD.exit.height }, 5000),
   ],
 });
 
 // =========================================================================
-// STORY 8 — Rooftop Run. Nine rooftops from y=18 to y=30 across 190 units of x.
+// STORY 8 — Rooftop Run. src/world/RooftopLevel.ts: six roofs from 1.6 to 3 m over a low one, gangways,
+// skylights, the pad at (24.5, 31). Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_8_rooftops',
@@ -1783,63 +1557,20 @@ register({
   sickScore: 300000,
   goals: [
     ...scoreTierGoals(32000, 170000, 300000, { high: 4000, pro: 10000, sick: 25000 }),
-
-    lettersGoal(
-      letters([
-        [-65, 22.0, -12], // S — over the first railing
-        [-50, 24.5, 20], // T — the raised north-west roof
-        [-25, 26.5, 10], // O — over the long railing
-        [0, 29.0, 5], // N — the angled rail
-        [30, 30.5, -12], // K — the big east roof rail
-        [80, 33.0, 0], // S — over the helipad
-      ]),
-      5500
-    ),
-
-    hiddenFileGoal([-70, 22.0, 10], 9000, 'behind the west AC unit'),
-
-    smashGoal('Wreck 3 AC units', 3, 3500, [
-      { id: 'ac_west', label: 'AC Unit', position: [-70, 20, 10] },
-      { id: 'ac_mid', label: 'AC Unit', position: [-20, 25, -8] },
-      { id: 'ac_east', label: 'AC Unit', position: [35, 28, 10] },
-    ]),
-
-    trickAtGoal(
-      'grind_rooftop_rails',
-      'Grind 8 rooftop railings',
-      { id: 'skyline', label: 'the rooftop railings', center: [0, 25, 0], radius: 95, height: 24 },
-      GRIND_TRICK_IDS,
-      8,
-      4000
-    ),
-
+    lettersGoal(letters(ROOFS.letters), 5000),
+    hiddenFileGoal(ROOFS.hidden, 9000, 'under the garden water tank'),
+    smashGoal('Smash 4 of the roof garden plants', 4, 3000, ROOFS.plants.map((p, i) => ({ id: `roof_plant_${i + 1}`, label: 'Roof Plant', position: p }))),
+    trickAtGoal('grind_rooftops', 'Grind 10 rooftop ledges', { id: 'roof_edges', label: 'the rooftops', center: [0, 2, 0], radius: 62, height: 12 }, GRIND_TRICK_IDS, 10, 4500),
     comboGoal(42500, 7000),
-
-    gapListGoal(
-      [
-        { id: 'alley_gap_1', name: 'Alley Gap', bonus: 600, from: [-60, 18, 0], to: [-50, 20, -20], radius: 7 },
-        { id: 'alley_gap_2', name: 'Fire Escape Gap', bonus: 650, from: [-38, 22, 15], to: [-25, 23, 0], radius: 7 },
-        { id: 'boulevard_gap', name: 'Boulevard Gap', bonus: 900, from: [-12, 23, 0], to: [0, 25, -15], radius: 8 },
-        { id: 'skyline_gap', name: 'Skyline Gap', bonus: 1000, from: [12, 25, 10], to: [30, 26, 0], radius: 8 },
-        { id: 'helipad_gap', name: 'Helipad Gap', bonus: 1500, from: [70, 28, 5], to: [80, 30, 0], radius: 9 },
-      ],
-      6000
-    ),
-
-    escapeReachGoal('Reach the helipad', {
-      id: 'helipad',
-      label: 'the helipad',
-      center: [80, 31, 0],
-      radius: 14,
-      height: 16,
-    }, 6000),
-
+    gapListGoal(ROOFS.gaps, 5000),
+    escapeReachGoal('Reach the helipad', { id: 'helipad', label: 'the helipad', center: ROOFS.exit.center, radius: ROOFS.exit.radius, height: ROOFS.exit.height }, 6000),
     timeGoal('under', 150, 4000, 'Cross the skyline in under 150 seconds'),
   ],
 });
 
 // =========================================================================
-// STORY 9 — The Great Escape. 140x80 finale gauntlet, chase active, chopper at x=+60.
+// STORY 9 — The Great Escape. src/world/PierLevel.ts: Pier 42, z -76 to 88, funfair, lifting bridge,
+// helideck at z = 74. Positions come from that file.
 // =========================================================================
 register({
   levelId: 'story_9_finale',
@@ -1849,62 +1580,14 @@ register({
   sickScore: 415000,
   goals: [
     ...scoreTierGoals(40000, 200000, 415000, { high: 5000, pro: 12500, sick: 35000 }),
-
-    lettersGoal(
-      letters([
-        [-45, 2.5, -15], // S — over the first SEC cruiser
-        [-20, 2.5, -20], // T — north rail
-        [-20, 2.5, 20], // O — south rail
-        [0, 5.0, 0], // N — over the quarter pipe lip
-        [20, 2.0, 0], // K — in the cone gauntlet
-        [40, 5.0, 0], // S — on the final fun box
-      ]),
-      6000
-    ),
-
-    hiddenFileGoal([-30, 2.5, 0], 10000, 'in the SEC cruiser blocking the road'),
-
-    smashGoal('Total 5 SEC roadblocks', 5, 4000, [
-      { id: 'cone_a', label: 'Roadblock Cone', position: [20, 0, -5] },
-      { id: 'cone_b', label: 'Roadblock Cone', position: [20, 0, 0] },
-      { id: 'cone_c', label: 'Roadblock Cone', position: [20, 0, 5] },
-      { id: 'bin_n', label: 'Barrel', position: [25, 0, -15] },
-      { id: 'bin_s', label: 'Barrel', position: [25, 0, 15] },
-      { id: 'barrier_n', label: 'Barrier', position: [15, 0, -10] },
-      { id: 'barrier_s', label: 'Barrier', position: [15, 0, 10] },
-    ]),
-
-    trickAtGoal(
-      'special_on_helipad',
-      'Land a special on the helipad',
-      { id: 'chopper_pad', label: 'the helipad', center: [60, 5, 0], radius: 12, height: 14 },
-      SPECIAL_TRICK_IDS,
-      1,
-      8000
-    ),
-
+    lettersGoal(letters(PIER.letters), 6000),
+    hiddenFileGoal(PIER.hidden, 10000, 'on top of the crates by the first roadblock'),
+    smashGoal('Flatten 5 of the SEC’s cones', 5, 4000, PIER.cones.map((p, i) => ({ id: `sec_cone_${i + 1}`, label: 'SEC Cone', position: p }))),
+    trickAtGoal('grind_pier', 'Grind 6 stretches of the pier', { id: 'pier_edges', label: 'the pier', center: [0, 1, 6], radius: 84, height: 9 }, GRIND_TRICK_IDS, 6, 5000),
     comboGoal(60000, 8000),
-
-    gapListGoal(
-      [
-        { id: 'cruiser_gap', name: 'Cruiser Gap', bonus: 600, from: [-45, 0, -15], to: [-45, 0, 15], radius: 7 },
-        { id: 'rail_transfer', name: 'Rail Transfer', bonus: 750, from: [-20, 0, -20], to: [-20, 0, 0], radius: 7 },
-        { id: 'gauntlet_gap', name: 'Gauntlet Gap', bonus: 900, from: [12, 0, 0], to: [28, 0, 0], radius: 8 },
-        { id: 'liftoff_gap', name: 'Liftoff Gap', bonus: 1800, from: [50, 2, 0], to: [60, 4, 0], radius: 9 },
-      ],
-      7500
-    ),
-
+    gapListGoal(PIER.gaps, 6000),
     escapeSurviveGoal(45, 6000, 'Outrun the SEC for 45 seconds'),
-
-    escapeReachGoal('REACH THE HELICOPTER', {
-      id: 'helicopter',
-      label: 'the helicopter',
-      center: [60, 5, 0],
-      radius: 12,
-      height: 16,
-    }, 10000),
-
+    escapeReachGoal('REACH THE HELICOPTER', { id: 'helicopter', label: 'the helicopter', center: PIER.exit.center, radius: PIER.exit.radius, height: PIER.exit.height }, 10000),
     timeGoal('under', 60, 8000, 'Escape in under 60 seconds'),
   ],
 });

@@ -144,6 +144,32 @@ balcony. The numbers above are from the build with all of it.
 
 | # | Sev | Issue |
 |---|---|---|
-| 18 | S1 | **Story levels 3 to 9 are placeholders**: a grid of handrails on a flat floor with plain boxes. Better light does not hide it. Content work, so it waits for the owner's word |
+| 18 | S1 | ~~Story levels 3 to 9 are placeholders: a grid of handrails on a flat floor with plain boxes.~~ Fixed 2026-12-29: seven designed places, each with its own plan, lines, gaps, goals, guards' beats and baked light. See "The story's places" below |
 | 19 | S2 | ~~The rider is flat-shaded blocks and is in every picture.~~ Fixed 2026-12-28: he, his chair and the guards are sculpted figures (`tools/sculpt`), 46,000 triangles, 25,000 and 31,000, in four, three and three draws. Cloth folds, hands that grip and let go, a face that reacts, tie and shirt tail that swing |
-| 20 | S3 | Cars in the garage are plain wedges with painted windows |
+| 20 | S3 | ~~Cars in the garage are plain wedges with painted windows.~~ Fixed 2026-12-29: sculpted cars (`tools/sculpt/fleet.py`), the same fleet as the highway |
+
+## The story's places (2026-12-29)
+
+| Level | Place | What makes it that place | `place-test`: metres in 60 s, share over 9 m/s |
+|---|---|---|---|
+| 3 | `LobbyLevel.ts` the tower's lobby | grand stair, mirror terrazzo, marble banks, reception island, ticket gates, sun through the glass front | 537 m, 75% |
+| 4 | `HighwayLevel.ts` expressway at night | jam of sculpted cars, bridge with traffic over it, roadworks, low-loader, wet road | 469 m, 56% |
+| 5 | `HomeLevel.ts` Tony's street | the drained pool, ramp to the garage roof, picket fences, black cars, a helicopter | 528 m, 72% |
+| 6 | `ForestLevel.ts` wooded valley | real hills (`Terrain.ts`), a creek bed for a half pipe, logs, boardwalk, cabin, fire tower | 580 m, 69% |
+| 7 | `TrainyardLevel.ts` freight yard | seven roads of wagons, dock, gantry crane, puddles, a freight going by | 537 m, 71% |
+| 8 | `RooftopLevel.ts` rooftops at dusk | six roofs at five heights, skylights, ducts, roof garden, the helipad | 482 m, 61% |
+| 9 | `PierLevel.ts` Pier 42 at sunset | funfair and turning wheel, lifting bridge over a barge, roadblocks, the sea | 498 m, 63% |
+
+For scale, on the same test the garage does 459 m with 58% over 9 m/s and the stairwell 554 m with 79%.
+No level has a spot where the chair can be dropped and not get out (6,500 tried), an edge with something standing on it, or a pickup nobody can reach.
+
+### Bugs the new levels brought to light (all older than they are, all fixed)
+
+| What a player would have met | Why |
+|---|---|
+| Invisible walls partway down the bigger levels, if the office or garage was played first | A level's boundary was never removed with it |
+| Starting inside the floor of a level with a raised start | The spawn height was measured on the level before |
+| Last level's loose chairs, cones and bins standing in this one | They were put back in place instead of taken away |
+| "Skate again" on a finished story level ended at once | The last checkpoint is the exit, and runs resumed from it. Runs now start at the start |
+
+None shows when a level is tested alone, so `smoke-levels.mjs` and `exits.mjs` now play them in a row, and twice.

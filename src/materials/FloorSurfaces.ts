@@ -10,7 +10,7 @@ import { bytesToTexture, fbm, heightToNormalBytes, ormToTexture, ridged, worleyC
 import { makeReflective } from '../rendering/PlanarReflections';
 import { addWear } from './MaterialPatch';
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 const rgb = (h: number): RGB => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -18,7 +18,7 @@ const hash = (x: number, y: number, s = 0) => { let h = (Math.imul(x + 17, 37476
 
 interface Texel { c: RGB; h: number; r: number; ao: number; m?: number }
 
-function bake(size: number, strength: number, at: (u: number, v: number, i: number) => Texel): { map: THREE.Texture; normalMap: THREE.Texture; orm: THREE.Texture } {
+export function bake(size: number, strength: number, at: (u: number, v: number, i: number) => Texel): { map: THREE.Texture; normalMap: THREE.Texture; orm: THREE.Texture } {
   const n = size * size, a = new Uint8ClampedArray(n * 4), h = new Float32Array(n), r = new Float32Array(n), ao = new Float32Array(n), me = new Float32Array(n);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = y * size + x, t = at((x + 0.5) / size, (y + 0.5) / size, i);
@@ -28,7 +28,7 @@ function bake(size: number, strength: number, at: (u: number, v: number, i: numb
   return { map: bytesToTexture(a, size, true), normalMap: bytesToTexture(heightToNormalBytes(h, size, strength), size, false), orm: ormToTexture(size, r, ao, me) };
 }
 
-function material(name: string, t: ReturnType<typeof bake>, o: THREE.MeshStandardMaterialParameters & { repeat?: [number, number]; relief?: number }): THREE.MeshStandardMaterial {
+export function material(name: string, t: ReturnType<typeof bake>, o: THREE.MeshStandardMaterialParameters & { repeat?: [number, number]; relief?: number }): THREE.MeshStandardMaterial {
   const { repeat, relief = 1, ...p } = o;
   if (repeat) for (const x of [t.map, t.normalMap, t.orm]) x.repeat.set(...repeat);
   const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, aoMap: t.orm, roughness: 1, metalness: 0, ...p });

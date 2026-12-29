@@ -2104,6 +2104,17 @@ export class DestructibleManager {
     this.debrisField.clear();
   }
 
+  /** Take every prop away, bodies and all, and keep the shapes and paint for the next level's. */
+  clear(): void {
+    this.disposeBatch();
+    for (const inst of this.instances) {
+      if (inst.body && this.world) { try { this.world.removeRigidBody(inst.body); } catch { /* the world went first */ } }
+      inst.body = null; inst.colliders.length = 0; inst.root.removeFromParent();
+    }
+    this.instances.length = 0; this.dynamics.length = 0; this.byId.clear(); this.grid.clear(); this.awake = 0;
+    this.smashedCountInternal = 0; this.pendingDrag = 0; this.batchDirty = false; this.debrisField.clear();
+  }
+
   /** Tear everything down: bodies, meshes, geometry and the materials we cloned. */
   dispose(): void {
     this.disposeBatch();

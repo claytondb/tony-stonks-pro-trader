@@ -42,7 +42,8 @@ Chain tricks together without landing to build multipliers. Land clean to bank y
 ### Presentation  
 - **Title screen** with animated logo
 - **Main menu** - Career Mode, Free Skate, Options
-- **Level select** - 3 levels defined (Cubicle Chaos, Parking Lot Panic, Street Smart)
+- **Free Skate** - Cubicle Chaos, Parking Lot Panic, Street Smart
+- **Career** - nine levels: office, stairwell, lobby, highway, Tony's street, forest, train yard, rooftops, Pier 42
 - **Pause menu** - Resume, Retry, Quit
 - **Results screen** - Score, time, rank (S/A/B/C/D)
 - **HUD** - Score, combo display, trick popups, special meter, balance indicator
@@ -120,6 +121,8 @@ MIT
 
 - **Changed a level's walls, colours or lamps?** Its bounced light is baked: `npm run build && node tools/bake-light.mjs --only ch1_office`, then build again. Without it the room is lit as it used to be.
 - The rider, his chair and the guards are sculpted in Python as distance fields: `tools/sculpt/tony.py`, `chair.py`, `guard.py` write `public/rig/*.bin` (needs `pip install bpy scikit-image`; Blender only thins the meshes out). Shapes are in `head.py` and `body.py`, joints and weights in `rig.py`; the game does the same sums in `RiderBody.ts` and `GuardBody.ts`. Colours are in the game (`RIDER_LOOKS`, `SCULPTED`, `GuardBody.PAINT`). Look at him with `node tools/rider-shots.mjs --out DIR`; the title picture is `tools/sculpt/hero.py`.
+- **The story's places** are one file each in `src/world/` (`LobbyLevel.ts` to `PierLevel.ts`), with a plan drawn at the top. They are built from `PlaceKit.ts` (ledges, rails, ramps, signs, lamps), `Foliage.ts`, `Terrain.ts`, `Skyline.ts`, `Railway.ts` and `Fleet.ts`. Spawn, letters, gaps, guards' beats and the way out are in the same file, so moving something means one edit. After any change: `node tools/place-test.mjs story_5_home` (traps, blocked rails, pickups out of reach, a rider let loose for a minute), then bake its light.
+- Vehicles and the helicopter: `tools/sculpt/fleet.py` writes `public/rig/fleet.bin`; `Fleet.ts` paints and parks them.
 - Menu and loading pictures: `node tools/level-cards.mjs`, `node tools/rider-cards.mjs`.
-- `npm run check` plays the game ten ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves.
+- `npm run check` plays the game twelve ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves.
 - How it should look, and what is left to do: `VISUAL_REALISM_RUBRIC.md`, `VISUAL_AUDIT_BACKLOG.md`. Same views every time: `node tools/golden.mjs --out DIR`. Timings on a real card: `tools/visual-audit.mjs`, or `tools/quiet-audit.mjs` on a machine that is busy with other things.
