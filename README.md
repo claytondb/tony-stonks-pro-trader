@@ -41,8 +41,9 @@ Chain tricks together without landing to build multipliers. Land clean to bank y
 
 ### Presentation  
 - **Title screen** with animated logo
-- **Main menu** - Story, Free Skate, Upgrades, Level editor, Options
-- **Free Skate** - Cubicle Chaos, Parking Lot Panic, Street Smart, and every story place once the story has reached it
+- **Main menu** - Story, Free Skate, Upgrades, Floor planner, Options
+- **Free Skate** - Cubicle Chaos, Parking Lot Panic, Street Smart, every story place once the story has reached it, and every floor built in the planner
+- **Floor planner** - build a floor out of 54 pieces on one of three empty sites, in the game itself, and ride it with goals and a clock; a whole floor fits in a line of text to send to somebody (`src/park/`)
 - **Upgrades** - stonks from any run buy five parts for the chair, five steps each (`src/ui/Shop.ts`)
 - **Story** - nine levels: office, stairwell, lobby, highway, Tony's street, forest, train yard, rooftops, Pier 42
 - **Pause menu** - Resume, Retry, Quit
@@ -52,7 +53,7 @@ Chain tricks together without landing to build multipliers. Land clean to bank y
 ### Technical
 - **Procedural audio** - Web Audio API sound effects (no external files needed)
 - **Camera shake** - Impact feedback on bail and landing
-- **3D models** - GLB chair and player models
+- **Everything drawn is made in code** - rider, chair, guards and cars are sculpted by `tools/sculpt/`; rooms and streets are built by `src/world/`
 - **Physics** - Rapier.js WASM physics engine
 - **PWA ready** - Installable on mobile devices
 
@@ -79,23 +80,25 @@ src/
 ├── audio/          # Sound system (procedural + Howler)
 ├── game/           # Main Game class
 ├── input/          # Keyboard/gamepad input
-├── levels/         # Level data and loader
+├── levels/         # Level data
+├── park/           # The floor planner: pieces, sites, saving and sharing, the planner itself
 ├── physics/        # Rapier physics, grind system
 ├── player/         # Player model and animations
-├── rendering/      # Camera controller
-├── tricks/         # Trick detection, combo system
-└── ui/             # HUD, menus, game state manager
+├── rendering/      # Light, camera, post effects
+├── tricks/         # Trick detection
+├── ui/             # HUD, menus, game state manager
+└── world/          # The levels, and the kit they are built from
 
 public/
-├── models/         # GLB 3D models
-└── sounds/         # Audio files (optional)
+├── light/          # Baked bounced light, one file a level
+├── rig/            # Sculpted rider, chair, guard and vehicles
+└── ui/             # Pictures for the menus and the planner's shelf
+
+assets/old-models/  # The GLB and FBX files the game used to load. Nothing uses them; not shipped
 ```
 
 ## 🎯 Roadmap
 
-- [ ] Integrate LevelManager for actual level loading
-- [ ] Add collectible system
-- [ ] Story mode cutscenes
 - [ ] Mobile touch controls
 - [ ] Leaderboards
 
@@ -123,7 +126,8 @@ MIT
 - **Changed a level's walls, colours or lamps?** Its bounced light is baked: `npm run build && node tools/bake-light.mjs --only ch1_office`, then build again. Without it the room is lit as it used to be.
 - The rider, his chair and the guards are sculpted in Python as distance fields: `tools/sculpt/tony.py`, `chair.py`, `guard.py` write `public/rig/*.bin` (needs `pip install bpy scikit-image`; Blender only thins the meshes out). Shapes are in `head.py` and `body.py`, joints and weights in `rig.py`; the game does the same sums in `RiderBody.ts` and `GuardBody.ts`. Colours are in the game (`RIDER_LOOKS`, `SCULPTED`, `GuardBody.PAINT`). Look at him with `node tools/rider-shots.mjs --out DIR`; the title picture is `tools/sculpt/hero.py`.
 - **The story's places** are one file each in `src/world/` (`LobbyLevel.ts` to `PierLevel.ts`), with a plan drawn at the top. They are built from `PlaceKit.ts` (ledges, rails, ramps, signs, lamps), `Foliage.ts`, `Terrain.ts`, `Skyline.ts`, `Railway.ts` and `Fleet.ts`. Spawn, letters, gaps, guards' beats and the way out are in the same file, so moving something means one edit. After any change: `node tools/place-test.mjs story_5_home` (traps, blocked rails, pickups out of reach, three riders let loose for a minute) and `node tools/gaps.mjs story_5_home` (every named gap ridden at sixty ways), then bake its light. Street Smart (`PlazaLevel.ts`) is made the same way.
+- **The floor planner** is `src/park/`: `Pieces.ts` is the shelf (add a piece there, with an id nobody has used: share codes depend on them), `Sites.ts` the three empty places, `Park.ts` what a floor is and how it is kept, sent and turned into a level, `Planner.ts` the camera and the mouse, `PlannerUI.ts` the shelf and the pages. New piece: `node tools/piece-cards.mjs --only KEY` takes its picture. After a change: `node tools/park.mjs` works the planner like a person, and `node tools/place-test.mjs park:everything` rides a floor with one of each on it.
 - Vehicles and the helicopter: `tools/sculpt/fleet.py` writes `public/rig/fleet.bin`; `Fleet.ts` paints and parks them.
 - Menu and loading pictures: `node tools/level-cards.mjs`, `node tools/rider-cards.mjs`.
-- `npm run check` plays the game twelve ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves.
+- `npm run check` plays the game fifteen ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves. `tools/zfight.mjs` finds surfaces that share a plane and would flicker.
 - How it should look, and what is left to do: `VISUAL_REALISM_RUBRIC.md`, `VISUAL_AUDIT_BACKLOG.md`. Same views every time: `node tools/golden.mjs --out DIR`. Timings on a real card: `tools/visual-audit.mjs`, or `tools/quiet-audit.mjs` on a machine that is busy with other things.

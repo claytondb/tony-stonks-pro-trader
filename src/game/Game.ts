@@ -4,7 +4,6 @@
  */
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { InputManager } from '../input/InputManager';
 import { keyLabel, THPSControls, type ControlAction, type ControlIntent } from '../input/THPSControls';
@@ -23,7 +22,7 @@ import { TrickAnimator } from '../gameplay/TrickAnimator';
 import { DestructibleManager, scatterDestructibles, type DestructibleDef, type SmashEvent } from '../gameplay/Destructibles';
 import { readyGuards, PoliceSquad, type SquadEvent } from '../gameplay/PoliceAI';
 import { PaperStorm } from '../vfx/PaperStorm';
-import { HUD, minimapFootprints } from '../ui/HUD';
+import { HUD } from '../ui/HUD';
 import { warmDisplay } from '../ui/WarmDisplay';
 import { PlayerModel } from '../player/PlayerModel';
 import { proceduralSounds } from '../audio/ProceduralSounds';
@@ -31,7 +30,7 @@ import { soundManager } from '../audio/SoundManager';
 import { GrindParticles } from '../effects/GrindParticles';
 import { LandingParticles } from '../effects/LandingParticles';
 import { SpeedLines } from '../effects/SpeedLines';
-import { LevelData, LevelObject, getLevelById } from '../levels/LevelData';
+import { LevelData, getLevelById } from '../levels/LevelData';
 import { EnvironmentRig, type EnvPreset } from '../rendering/Environment';
 import { PostFX } from '../rendering/PostFX';
 import { AREA_MOODS, DAYLIGHT } from '../rendering/AreaGrade';
@@ -46,15 +45,17 @@ import { NO_REFLECT_LAYER, PlanarReflections } from '../rendering/PlanarReflecti
 import { installSoftShadows } from '../rendering/SoftShadows';
 import { Sunbeam } from '../rendering/Sunbeam';
 import { DustMotes } from '../vfx/DustMotes';
-import { MaterialLibrary } from '../materials/MaterialLibrary';
-import { addWear, HERO_AT } from '../materials/MaterialPatch';
+import { HERO_AT } from '../materials/MaterialPatch';
 import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
+import { find as findPark, parkDef, parkGoals, usePark, type Park } from '../park/Park';
 import { buildOfficeInterior, disposeOfficeInterior, officeMoverY, type OfficeInterior, type OfficeMover } from '../world/OfficeLevel';
-import { batchStaticLevelObjects, makeFilingCabinet, makeGrindRail, makeKickerRamp, makePrinter, makeTrashCan, makeWaterCooler } from '../world/OfficeProps';
 import { dressChair, buildOfficeChair, spinCasters, type ChairParts } from '../world/ChairModel';
 import { loadSculpture } from '../player/Sculpture';
 import { readyFleet } from '../world/Fleet';
+import { levelOf } from '../park/Sites';
+import { Planner, type PlannerEvents } from '../park/Planner';
+import { restoreGoals, saveGoals } from '../gameplay/Records';
 import { readyStatue } from '../world/PlazaLevel';
 import { storyProgress, getStoryLevelById, StoryLevelData, StoryCheckpoint } from '../story';
 import { ChaseMechanic, ChaseState } from '../story/ChaseMechanic';
@@ -73,7 +74,6 @@ const DEG2RAD = Math.PI / 180;
 const MAX_FRAME_DELTA = 0.1;
 /** Seconds a line may run past the final whistle before the session ends anyway. */
 const SESSION_OVERTIME = 20;
-const GOALS_KEY = 'tsp_goals_';
 /** The secret file: on the level, never on the map. */
 const HIDDEN_PICKUP = 'confidential_file';
 
@@ -114,7 +114,7 @@ function hashString(s: string): number {
 export const FREE = '~free';
 export const splitLevelId = (id: string): [string, boolean] => (id.endsWith(FREE) ? [id.slice(0, -FREE.length), true] : [id, false]);
 
-const DAYLIT = new Set(['ch2_downtown', 'story_5_home', 'story_6_forest', 'story_7_trainyard']);
+const DAYLIT = new Set(['ch2_downtown', 'park_square', 'story_5_home', 'story_6_forest', 'story_7_trainyard']);
 
 export class Game {
   // Core
@@ -144,7 +144,9 @@ export class Game {
   private caught = false;
   /** A story place skated for its own sake. Kept apart from the story's record: see saveKey. */
   private freeSkate = false;
-  private get saveKey(): string { return this.currentLevelId + (this.freeSkate ? FREE : ''); }
+  /** The planned floor being skated, if it is one. Its records are its own, not its site's. */
+  private park: Park | null = null;
+  private get saveKey(): string { return this.park ? `park:${this.park.uid}` : this.currentLevelId + (this.freeSkate ? FREE : ''); }
   private checkpoints: StoryCheckpoint[] = [];
   private lastCheckpointIndex = -1;
   private checkpointPosition: THREE.Vector3 | null = null;
@@ -264,6 +266,9 @@ export class Game {
   private hud!: HUD;
   private playerModel!: PlayerModel;
 
+
+  
+  
   // Game objects
   private chair!: THREE.Group;
   /**
@@ -279,16 +284,7 @@ export class Game {
   
   // Level objects (can be cleared and reloaded)
   private levelObjects: THREE.Object3D[] = [];
-  // The merged draw-call batch for the static half of `levelObjects`. Held separately because
-  // it must be removed on teardown but must NOT reach `minimapFootprints`, which would draw
-  // one level-wide rectangle over the whole map. See OfficeProps.batchStaticLevelObjects.
-  private levelBatch: THREE.Object3D | null = null;
 
-  // Pre-loaded GLB models for level objects
-  private modelCache: Map<string, THREE.Object3D> = new Map();
-  private gltfLoader!: GLTFLoader;
-  
-  
   // Player state
   private playerState: PlayerTrickState = {
     isGrounded: true,
@@ -650,9 +646,6 @@ export class Game {
       report(70, 'Wiring gameplay systems...');
       this.initGameplaySystems();
 
-      report(75, 'Loading level assets...');
-      await this.preloadLevelModels();
-      
       report(80, 'Generating surface textures...');
       warmup(['officeCarpet', 'ceilingTile', 'cubicleFabric', 'deskLaminate', 'drywall', 'darkPlastic', 'brushedMetal', 'paper', 'cardboard']);
 
@@ -794,7 +787,7 @@ export class Game {
     this.envRig.update(0, this.chair.position, this.camera);
     this.renderer.setRenderTarget(this.warmTarget); const built = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null); await built;
     this.lamps.update(this.chair.position);
-    this.sunbeam.bake(this.renderer, [this.officeInterior?.root, this.levelBatch].filter((o): o is THREE.Object3D => !!o), [this.envRig.sun]);
+    this.sunbeam.bake(this.renderer, this.officeInterior ? [this.officeInterior.root] : [], [this.envRig.sun]);
     this.postFX.shaftSource.sun = this.sunbeam.shaft; this.postFX.shaftSource.lamps = this.lamps.glow;      // with and without windows are two different shaders
     const specks = shadowSamples(this.chair.position); this.scene.add(specks.group);
     const shown: THREE.Object3D[] = [], culled: THREE.Object3D[] = [];
@@ -851,6 +844,9 @@ export class Game {
       story_7_trainyard: 'trainyardOvercast',
       story_8_rooftops: 'cityDusk',
       story_9_finale: 'rooftopSunset',
+      park_floor: 'officeInterior',
+      park_roof: 'cityDusk',
+      park_square: 'plazaDay',
     };
     return map[levelId] ?? 'cityDay';
   }
@@ -1490,21 +1486,8 @@ export class Game {
     proceduralSounds.playTimeUp();
   }
 
-  /** The checklist outlives the run: what is done stays done (GoalTracker.saveState). */
-  private saveGoals(): void {
-    if (!this.goals || !this.currentLevelId) return;
-    try {
-      localStorage.setItem(GOALS_KEY + this.saveKey, JSON.stringify(this.goals.saveState()));
-      // How far along, for the level card in the menu, which has not got the level loaded to ask.
-      const p = this.goals.progress, gaps = this.goals.gapStatus;
-      localStorage.setItem('tsp_level_' + this.saveKey, JSON.stringify({ goals: p.filter((g) => g.complete).length, goalsTotal: p.length, gaps: gaps.filter((g) => g.done).length, gapsTotal: gaps.length }));
-    } catch { /* private mode */ }
-  }
+  private saveGoals(): void { if (this.goals && this.currentLevelId) saveGoals(this.saveKey, this.goals); }
 
-  private restoreGoals(levelId: string): void {
-    try { this.goals?.restore(JSON.parse(localStorage.getItem(GOALS_KEY + levelId) ?? 'null')); } catch { /* unreadable save: start fresh */ }
-  }
-  
   private async initPlayer(): Promise<void> {
     // Create chair group
     this.chair = new THREE.Group();
@@ -1923,321 +1906,8 @@ export class Game {
     return chair;
   }
   
-  /**
-   * Pre-load GLB models for level objects
-   */
-  private async preloadLevelModels(): Promise<void> {
-    this.gltfLoader = new GLTFLoader();
-    
-    const modelPaths: Record<string, string> = {
-      // 'cubicle': './models/cubicle.glb',  // Disabled: GLB renders as flat slab; use procedural mesh instead
-      'quarter_pipe_small': './models/qtr-pipe-small.glb',
-      'quarter_pipe_med': './models/qtr-pipe-med.glb',
-      'quarter_pipe_large': './models/qtr-pipe-lg.glb',
-    };
-    
-    for (const [key, path] of Object.entries(modelPaths)) {
-      try {
-        const gltf = await this.gltfLoader.loadAsync(path);
-        const model = gltf.scene;
-        
-        // Enable shadows on all meshes
-        model.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-          }
-        });
-        
-        this.modelCache.set(key, model);
-        console.log(`Loaded model: ${key}`);
-      } catch (error) {
-        console.warn(`Failed to load model ${key} from ${path}:`, error);
-        // Model will use primitive fallback when not in cache
-      }
-    }
-  }
-  
-  private initEnvironment(): void {
-    const groundSize = 200;  // Much bigger ground
-
-    // NOTE: no sky dome and no background are created here. EnvironmentRig owns
-    // scene.background / scene.environment / scene.fog and draws its own sky for
-    // exterior presets. Two competing sky domes used to fight over the horizon.
-
-    // Placeholder ground for free-skate before any level is loaded. Every real
-    // level replaces this in loadLevelObjects().
-    const groundGeometry = new THREE.PlaneGeometry(groundSize, groundSize);
-    groundGeometry.setAttribute('uv1', groundGeometry.getAttribute('uv').clone());
-    const groundMaterial = MaterialLibrary.get('concreteFloor', { repeat: [groundSize / 3, groundSize / 3] });
-    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-    this.levelObjects.push(ground);  // Track for clearing
-
-    // Add visible walls around the perimeter
-    const wallHeight = 3;
-    const wallMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0x888888,
-      roughness: 0.8
-    });
-    
-    // Create walls (visual)
-    const halfSize = groundSize / 2;
-    const wallGeometry = new THREE.BoxGeometry(groundSize, wallHeight, 1);
-    
-    const northWall = new THREE.Mesh(wallGeometry, wallMaterial);
-    northWall.position.set(0, wallHeight/2, halfSize);
-    this.scene.add(northWall);
-    this.levelObjects.push(northWall);  // Track for clearing
-    
-    const southWall = new THREE.Mesh(wallGeometry, wallMaterial);
-    southWall.position.set(0, wallHeight/2, -halfSize);
-    this.scene.add(southWall);
-    this.levelObjects.push(southWall);  // Track for clearing
-    
-    const eastWallGeom = new THREE.BoxGeometry(1, wallHeight, groundSize);
-    const eastWall = new THREE.Mesh(eastWallGeom, wallMaterial);
-    eastWall.position.set(halfSize, wallHeight/2, 0);
-    this.scene.add(eastWall);
-    this.levelObjects.push(eastWall);  // Track for clearing
-    
-    const westWall = new THREE.Mesh(eastWallGeom, wallMaterial);
-    westWall.position.set(-halfSize, wallHeight/2, 0);
-    this.scene.add(westWall);
-    this.levelObjects.push(westWall);  // Track for clearing
-    
-    // Add ground and walls to physics
-    this.physics.createGround(halfSize);
-    
-    // Create skate park elements
-    this.createRails();
-    this.createRamps();
-    this.createFunBoxes();
-  }
-  
-  private createRails(): void {
-    const railMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0xcccccc,
-      metalness: 0.8,
-      roughness: 0.2
-    });
-    
-    // Long center rail
-    this.createRail(0, 10, 15, railMaterial);
-    
-    // Side rails
-    this.createRail(-8, 5, 10, railMaterial);
-    this.createRail(8, 5, 10, railMaterial);
-    
-    // Diagonal rails
-    this.createRailAngled(-12, 20, 8, Math.PI / 6, railMaterial);
-    this.createRailAngled(12, 20, 8, -Math.PI / 6, railMaterial);
-    
-    // Curved rail (series of short segments)
-    const curveSegments = 8;
-    for (let i = 0; i < curveSegments; i++) {
-      const angle = (i / curveSegments) * Math.PI * 0.5;
-      const nextAngle = ((i + 1) / curveSegments) * Math.PI * 0.5;
-      const radius = 12;
-      const x = -20 + Math.cos(angle) * radius;
-      const z = -15 + Math.sin(angle) * radius;
-      const rotation = (angle + nextAngle) / 2 + Math.PI / 2;
-      this.createRailAngled(x, z, 2, rotation, railMaterial);
-    }
-  }
-  
-  private createRail(x: number, z: number, length: number, material: THREE.Material): void {
-    const railGeometry = new THREE.BoxGeometry(length, 0.08, 0.08);
-    const rail = new THREE.Mesh(railGeometry, material);
-    rail.position.set(x, 0.8, z);
-    rail.castShadow = true;
-    this.scene.add(rail);
-    this.levelObjects.push(rail);  // Track for clearing
-    
-    // Rail support posts
-    const postGeometry = new THREE.CylinderGeometry(0.04, 0.04, 0.8);
-    const postMaterial = new THREE.MeshStandardMaterial({ color: 0x666666 });
-    
-    for (let i = -1; i <= 1; i += 2) {
-      const post = new THREE.Mesh(postGeometry, postMaterial);
-      post.position.set(x + i * (length / 2 - 0.2), 0.4, z);
-      post.castShadow = true;
-      this.scene.add(post);
-      this.levelObjects.push(post);  // Track for clearing
-    }
-    
-    // NO physics collider for rails - grind system handles them
-    // Player passes through unless grinding
-    
-    // Register with grind system (rail runs along X axis)
-    const start = new THREE.Vector3(x - length / 2, 0.8, z);
-    const end = new THREE.Vector3(x + length / 2, 0.8, z);
-    this.grindSystem.addRail(start, end, `rail_${x}_${z}`, rail);
-  }
-  
-  private createRailAngled(x: number, z: number, length: number, rotation: number, material: THREE.Material): void {
-    const railGeometry = new THREE.BoxGeometry(length, 0.08, 0.08);
-    const rail = new THREE.Mesh(railGeometry, material);
-    rail.position.set(x, 0.8, z);
-    rail.rotation.y = rotation;
-    rail.castShadow = true;
-    this.scene.add(rail);
-    this.levelObjects.push(rail);  // Track for clearing
-    
-    // NO physics collider for rails - grind system handles them
-    
-    // Register with grind system (calculate rotated endpoints)
-    const halfLen = length / 2;
-    const dx = Math.cos(rotation) * halfLen;
-    const dz = Math.sin(rotation) * halfLen;
-    const start = new THREE.Vector3(x - dx, 0.8, z - dz);
-    const end = new THREE.Vector3(x + dx, 0.8, z + dz);
-    this.grindSystem.addRail(start, end, `rail_angled_${x}_${z}`, rail);
-  }
-  
-  private createRamps(): void {
-    const rampMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0x8B4513,
-      roughness: 0.7
-    });
-    
-    // Launch ramps
-    this.createRamp(-6, -8, Math.PI, rampMaterial);
-    this.createRamp(6, -8, Math.PI, rampMaterial);
-    
-    // Quarter pipes at edges
-    this.createQuarterPipe(-25, 0, Math.PI / 2);
-    this.createQuarterPipe(25, 0, -Math.PI / 2);
-    this.createQuarterPipe(0, -30, 0);
-    this.createQuarterPipe(0, 30, Math.PI);
-  }
-  
-  private createRamp(x: number, z: number, rotation: number, material: THREE.Material): void {
-    const rampGroup = new THREE.Group();
-    
-    // Ramp surface
-    const rampGeometry = new THREE.BoxGeometry(4, 0.15, 3);
-    const ramp = new THREE.Mesh(rampGeometry, material);
-    ramp.position.set(0, 0.6, 0);
-    ramp.rotation.x = -Math.PI / 8;
-    ramp.castShadow = true;
-    ramp.receiveShadow = true;
-    rampGroup.add(ramp);
-    
-    // Side walls
-    const sideGeometry = new THREE.BoxGeometry(0.1, 0.8, 3.2);
-    const leftSide = new THREE.Mesh(sideGeometry, material);
-    leftSide.position.set(-2, 0.4, 0);
-    leftSide.castShadow = true;
-    rampGroup.add(leftSide);
-    
-    const rightSide = new THREE.Mesh(sideGeometry, material);
-    rightSide.position.set(2, 0.4, 0);
-    rightSide.castShadow = true;
-    rampGroup.add(rightSide);
-    
-    rampGroup.position.set(x, 0, z);
-    rampGroup.rotation.y = rotation;
-    this.scene.add(rampGroup);
-    this.levelObjects.push(rampGroup);  // Track for clearing
-    
-    // Physics - thicker collider with gentler angle for smoother riding
-    const physPos = new THREE.Vector3(x, 0.5, z);
-    this.physics.createStaticBox(
-      physPos,
-      new THREE.Vector3(2.2, 0.2, 1.8),
-      new THREE.Euler(-Math.PI / 12, rotation, 0)  // Gentler angle (15 deg instead of 22.5)
-    );
-  }
-  
-  private createQuarterPipe(x: number, z: number, rotation: number): void {
-    const material = new THREE.MeshStandardMaterial({ 
-      color: 0x666666,
-      roughness: 0.6,
-      side: THREE.DoubleSide
-    });
-    
-    // Curved surface using ExtrudeGeometry
-    const shape = new THREE.Shape();
-    const radius = 4;
-    const segments = 16;
-    
-    shape.moveTo(0, 0);
-    for (let i = 0; i <= segments; i++) {
-      const angle = (i / segments) * Math.PI / 2;
-      shape.lineTo(
-        radius - Math.cos(angle) * radius,
-        Math.sin(angle) * radius
-      );
-    }
-    shape.lineTo(radius, 0);
-    shape.lineTo(0, 0);
-    
-    const extrudeSettings = {
-      steps: 1,
-      depth: 10,
-      bevelEnabled: false
-    };
-    
-    const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
-    const quarterPipe = new THREE.Mesh(geometry, material);
-    quarterPipe.position.set(x, 0, z);
-    quarterPipe.rotation.y = rotation;
-    quarterPipe.castShadow = true;
-    quarterPipe.receiveShadow = true;
-    this.scene.add(quarterPipe);
-    this.levelObjects.push(quarterPipe);  // Track for clearing
-    
-    // Physics - simplified as angled ramp
-    // Create a ramp collision at the base of the quarter pipe
-    this.physics.createStaticBox(
-      new THREE.Vector3(x, 1.5, z),
-      new THREE.Vector3(5, 1.5, 5),
-      new THREE.Euler(0, rotation, 0)
-    );
-  }
-  
-  private createFunBoxes(): void {
-    const material = new THREE.MeshStandardMaterial({ 
-      color: 0x4a4a4a,
-      roughness: 0.8
-    });
-    
-    // Center fun box
-    const boxGeometry = new THREE.BoxGeometry(6, 0.8, 4);
-    const funBox = new THREE.Mesh(boxGeometry, material);
-    funBox.position.set(0, 0.4, -5);
-    funBox.castShadow = true;
-    funBox.receiveShadow = true;
-    this.scene.add(funBox);
-    this.levelObjects.push(funBox);  // Track for clearing
-    
-    // Rails on top
-    const railMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0xcccccc,
-      metalness: 0.8,
-      roughness: 0.2
-    });
-    
-    const railGeometry = new THREE.BoxGeometry(6, 0.06, 0.06);
-    const topRail1 = new THREE.Mesh(railGeometry, railMaterial);
-    topRail1.position.set(0, 0.85, -5 - 1.5);
-    this.scene.add(topRail1);
-    this.levelObjects.push(topRail1);  // Track for clearing
-    
-    const topRail2 = new THREE.Mesh(railGeometry, railMaterial);
-    topRail2.position.set(0, 0.85, -5 + 1.5);
-    this.scene.add(topRail2);
-    this.levelObjects.push(topRail2);  // Track for clearing
-    
-    // Physics - make collider slightly larger for better detection
-    this.physics.createStaticBox(
-      new THREE.Vector3(0, 0.5, -5),
-      new THREE.Vector3(3.2, 0.5, 2.2)
-    );
-  }
+  /** Something to stand on until a level is there; each brings its own. */
+  private initEnvironment(): void { this.physics.createGround(100); }
   
   start(): void {
     this.isRunning = true;
@@ -2253,6 +1923,30 @@ export class Game {
     if (this.intro.length) { this.toldIntro.add(this.currentLevelId); const lines = this.intro; this.intro = []; this.tell(lines); }
   }
   
+  // ---- the floor planner -------------------------------------------------------------------------------------------------------
+  /** While it is open the level stands still and this moves the camera. */
+  private planner: Planner | null = null;
+  /** One of everything on its shelf, for the card to have seen; given back when it closes. */
+  private shelf: THREE.Object3D | null = null;
+  /** Lay out a floor to be planned: its bare site in its own light, Tony on his chair, and nothing that moves. */
+  async openPlanner(park: Park, page: HTMLElement, events: PlannerEvents): Promise<void> {
+    this.closePlanner(); this.hold(); this.freeSkate = false; this.currentStoryLevel = null; this.checkpoints = []; this.chaseMechanic?.stop(); this.chaseHUD?.hide();
+    this.park = null; usePark(null); this.loadCustomLevel(getLevelById(levelOf(park.site))!); this.paperStorm?.reset();
+    for (let i = 0; i < 30; i++) this.fixedUpdate(this.PHYSICS_TIMESTEP);      // long enough to sit down
+    this.chair.updateMatrixWorld(true);
+    const all = (this.shelf = Planner.catalogue()); this.scene.add(all); try { await this.prepare(); } finally { all.removeFromParent(); }
+    this.planner = new Planner({ scene: this.scene, camera: this.camera, canvas: this.renderer.domElement, rider: this.chair, relight: () => this.lamps.scan(), snapshot: (w, h) => this.snapshot(w, h) }, page, park, events);
+    this.isRunning = true; this.isPaused = true; this.lastTime = performance.now(); soundManager.onSong = null; soundManager.startMusic(); this.nextFrame();
+  }
+  closePlanner(): void { if (this.shelf) { this.cleaner.retire(this.shelf); this.shelf = null; } if (!this.planner) return; this.planner.dispose(); this.planner = null; this.controls.letGo(); this.stop(); }
+  plannerMenu(): void { this.planner?.menu(); }
+  get plannerScreen(): HTMLElement | null { return this.planner?.screen ?? null; }
+  /** What the camera sees now, small, for a list. Drawn twice: a jump of the camera is a smear the first time. */
+  private snapshot(w: number, h: number): string {
+    this.render(); this.render(); const from = this.renderer.domElement, c = document.createElement('canvas'), k = Math.max(w / from.width, h / from.height), sw = w / k, sh = h / k; c.width = w; c.height = h;
+    const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(from, (from.width - sw) / 2, (from.height - sh) / 2, sw, sh, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.84);
+  }
+
   private songFor = '';
   /** M: something else, please. */
   skipSong(): void { if (this.isRunning && !this.isPaused) soundManager.nextSong(); }
@@ -2293,7 +1987,8 @@ export class Game {
   /** `free`: a story level as a free-skate one, with a clock and without the story. */
   loadLevel(levelId: string, free = false): void {
     console.log(`Loading level: ${levelId}${free ? ' (free skate)' : ''}`);
-    this.freeSkate = false;
+    this.freeSkate = false; this.park = levelId.startsWith('park:') ? findPark(levelId.slice(5)) : null; usePark(this.park);
+    if (this.park) levelId = levelOf(this.park.site);
     
     // Check if it's a story level first
     const storyLevel = getStoryLevelById(levelId);
@@ -2353,7 +2048,7 @@ export class Game {
     storyProgress.setCurrentLevel(level.id);
   }
   
-  /** With FREE on the end if it is being free-skated: hand it back to loadLevel through `splitLevelId`. */
+  /** Whatever loadLevel was asked for: with FREE on the end if it is being free-skated, through `splitLevelId`. */
   getCurrentLevelId(): string {
     return this.saveKey;
   }
@@ -2410,9 +2105,9 @@ export class Game {
     if (this.chairTilt) this.chairTilt.rotation.set(0, 0, 0);
 
     // ---- goals ---------------------------------------------------------------------------
-    const goalSet = this.freeSkate ? freeGoalSetFor(level.id) : defaultGoalSetFor(level.id);
+    const goalSet = parkGoals(level.id) ?? (this.freeSkate ? freeGoalSetFor(level.id) : defaultGoalSetFor(level.id));
     this.goals = new GoalTracker(goalSet);
-    this.restoreGoals(level.id + (this.freeSkate ? FREE : ''));
+    restoreGoals(this.saveKey, this.goals);
     this.session = 'running';
     this.lastClockSecond = -1;
     this.goals.on((goal) => this.onGoalComplete(goal));
@@ -2431,8 +2126,7 @@ export class Game {
     // fields in LevelData are intentionally no longer read.
     this.envRig.apply(this.presetForLevel(level.id));
 
-    // Load level objects
-    this.loadLevelObjects(level.objects, level.groundSize, level.groundColor || '#555555');
+    this.raiseLevel();
     
     // Set player spawn. The floor to stand on is the one just built.
     this.physics.refreshQueries();
@@ -2466,8 +2160,7 @@ export class Game {
     this.hud?.reset();
     this.hud?.setMinimapLayout(this.isOfficeLevel()
       ? officeMinimapFootprints()
-      : BUILT_LEVELS[this.currentLevelId] ? BUILT_LEVELS[this.currentLevelId].minimap()
-      : minimapFootprints(this.levelObjects));
+      : this.built?.minimap() ?? []);
     this.hud?.setScore(this.score.balance);
     this.hud?.setGoals(this.goals ? this.goals.progress : []);
     this.goalHudTimer = 0;
@@ -2510,6 +2203,7 @@ export class Game {
         // Authored height counts (stairwell landings, decks); on the floor it is 0 anyway.
         position: new THREE.Vector3(t.position[0], Math.max(groundY, t.position[1] ?? 0), t.position[2]),
         rotationY: 0,
+        ...(this.park && kind === 'pottedPlant' ? { variant: 2 } : {}),      // the one on the planner's shelf
       });
     }
 
@@ -2520,7 +2214,7 @@ export class Game {
     const scattered = scatterDestructibles(
       new THREE.Vector3(spawnPos.x, groundY, spawnPos.z),
       half * 2, half * 2,
-      this.isOfficeLevel() ? 30 : BUILT_LEVELS[this.currentLevelId] ? (BUILT_LEVELS[this.currentLevelId].scatterCandidates ?? 0) : 20,
+      this.isOfficeLevel() ? 30 : this.built?.scatterCandidates ?? 0,
       seed,
     );
     if (this.isOfficeLevel()) {
@@ -2528,11 +2222,9 @@ export class Game {
       // and on the rail approaches — the obstacles nobody placed. Keep the ones that sit off
       // the lines levelsim laid out, and at most a dozen of those.
       defs.push(...scattered.filter((d) => !inSkateLane(CUBICLE_CHAOS_LAYOUT, d.position.x, d.position.z)).slice(0, 12));
-    } else if (BUILT_LEVELS[this.currentLevelId]) {
-      const ok = BUILT_LEVELS[this.currentLevelId].scatterOk;
-      if (ok) defs.push(...scattered.filter((d) => ok(d.position.x, d.position.z)).slice(0, 10));
     } else {
-      defs.push(...scattered);
+      const ok = this.built?.scatterOk;
+      if (ok) defs.push(...scattered.filter((d) => ok(d.position.x, d.position.z)).slice(0, 10));
     }
 
     this.destructibles.spawnMany(defs);
@@ -2561,7 +2253,7 @@ export class Game {
     for (const o of this.police.roots) this.interpolator.untrack(o);
     this.police.clear();
 
-    const beats = BUILT_LEVELS[this.currentLevelId]?.police;
+    const beats = this.built?.police;
     if (beats) {
       for (const [a, b] of beats) this.police.spawn({ position: new THREE.Vector3(...a), patrolPoints: [new THREE.Vector3(...a), new THREE.Vector3(...b)] });
       for (const o of this.police.roots) this.interpolator.track(o);
@@ -2702,16 +2394,6 @@ export class Game {
       this.scene.remove(obj);
     }
     this.levelObjects = [];
-    if (this.levelBatch) {
-      this.cleaner.retire(this.levelBatch);
-      this.scene.remove(this.levelBatch);
-      this.levelBatch.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh && m.geometry) m.geometry.dispose();
-      });
-      this.levelBatch = null;
-    }
-
     this.clearCollectibles();
 
     // The office floorplate owns real geometry; free it rather than leaking it.
@@ -2743,197 +2425,15 @@ export class Game {
    * shared a perception model, a catch rule or a score consequence.
    */
 
-  /**
-   * Load objects from level data with instancing optimization
-   */
-  private loadLevelObjects(objects: LevelObject[], groundSize: number, groundColor: string = '#555555'): void {
-    // Enclosed office levels build a full interior shell (carpet, walls, suspended
-    // ceiling, cubicle farm) instead of a bare ground quad under open sky.
-    if (this.isOfficeLevel()) {
-      this.buildOfficeFloorplate();
-    } else if (BUILT_LEVELS[this.currentLevelId]) {
-      this.installInterior(BUILT_LEVELS[this.currentLevelId].build());
-    } else {
-      this.createLevelGround(groundSize, groundColor);
-    }
+  /** Put up the level: the office, which has its own lift and layout, or whatever LevelRegistry or the floor planner says. */
+  private raiseLevel(): void {
+    if (this.isOfficeLevel()) this.buildOfficeFloorplate();
+    else if (this.built) this.installInterior(this.built.build());
+    else console.error(`Nothing builds ${this.currentLevelId}`);
+  }
+  /** How the level on screen is built, unless it is the office. */
+  private get built() { return BUILT_LEVELS[this.currentLevelId] ?? parkDef(this.currentLevelId); }
 
-    // Types that can be instanced (decorative objects with simple/no physics)
-    const instanceableTypes = new Set([
-      'shrub_small', 'shrub_medium', 'shrub_large', 
-      'tree_small', 'cone', 'trash_can', 'planter'
-    ]);
-    
-    // Group objects by type for instancing
-    const instanceGroups = new Map<string, LevelObject[]>();
-    const regularObjects: LevelObject[] = [];
-    
-    for (const objData of objects) {
-      if (instanceableTypes.has(objData.type)) {
-        if (!instanceGroups.has(objData.type)) {
-          instanceGroups.set(objData.type, []);
-        }
-        instanceGroups.get(objData.type)!.push(objData);
-      } else {
-        regularObjects.push(objData);
-      }
-    }
-    
-    // Create instanced meshes for grouped objects
-    for (const [type, group] of instanceGroups) {
-      if (group.length > 0) {
-        this.createInstancedObjects(type, group);
-      }
-    }
-    
-    // Create regular objects individually
-    const placed: THREE.Object3D[] = [];
-    for (const objData of regularObjects) {
-      const mesh = this.createLevelObject(objData);
-      if (mesh) {
-        this.scene.add(mesh);
-        this.levelObjects.push(mesh);
-        placed.push(mesh);
-      }
-    }
-
-    // ...then collapse the static ones into a single per-material batch. Ten props built one
-    // at a time were 28 visible meshes and ~84 draw calls a frame; they are authored where
-    // they stand and never move, so they have no business costing a draw call each. The
-    // sources stay in `levelObjects` (detached, geometry intact) so the minimap footprints
-    // and teardown below are unaffected.
-    this.levelBatch = batchStaticLevelObjects(placed, this.scene);
-  }
-  
-  /**
-   * Create instanced mesh for multiple objects of the same type
-   */
-  private createInstancedObjects(type: string, objects: LevelObject[]): void {
-    // Get template geometry and material
-    const template = this.getInstanceTemplate(type);
-    if (!template) return;
-    
-    const { geometry, material } = template;
-    
-    // Create instanced mesh
-    const instancedMesh = new THREE.InstancedMesh(geometry, material, objects.length);
-    instancedMesh.castShadow = true;
-    instancedMesh.receiveShadow = true;
-    
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const rotation = new THREE.Euler();
-    const quaternion = new THREE.Quaternion();
-    const scale = new THREE.Vector3(1, 1, 1);
-    
-    objects.forEach((objData, i) => {
-      position.set(objData.position[0], objData.position[1] || 0, objData.position[2]);
-      
-      if (objData.rotation) {
-        rotation.set(
-          THREE.MathUtils.degToRad(objData.rotation[0] || 0),
-          THREE.MathUtils.degToRad(objData.rotation[1] || 0),
-          THREE.MathUtils.degToRad(objData.rotation[2] || 0)
-        );
-        quaternion.setFromEuler(rotation);
-      } else {
-        quaternion.identity();
-      }
-      
-      matrix.compose(position, quaternion, scale);
-      instancedMesh.setMatrixAt(i, matrix);
-      
-      // Still create physics colliders for each instance
-      this.createInstancePhysics(type, objData);
-    });
-    
-    instancedMesh.instanceMatrix.needsUpdate = true;
-    this.scene.add(instancedMesh);
-    this.levelObjects.push(instancedMesh);
-  }
-  
-  /**
-   * Get template geometry and material for instanced objects
-   */
-  private getInstanceTemplate(type: string): { geometry: THREE.BufferGeometry; material: THREE.Material } | null {
-    switch (type) {
-      case 'shrub_small': {
-        const geo = new THREE.SphereGeometry(0.5, 8, 6);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x228B22, roughness: 0.9 });
-        return { geometry: geo, material: mat };
-      }
-      case 'shrub_medium': {
-        const geo = new THREE.SphereGeometry(0.8, 8, 6);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x228B22, roughness: 0.9 });
-        return { geometry: geo, material: mat };
-      }
-      case 'shrub_large': {
-        const geo = new THREE.SphereGeometry(1.2, 8, 6);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x228B22, roughness: 0.9 });
-        return { geometry: geo, material: mat };
-      }
-      case 'tree_small': {
-        // Tree foliage cone - no trunk visual (physics will match this)
-        const leavesGeo = new THREE.ConeGeometry(1.5, 3, 8);
-        leavesGeo.translate(0, 3.5, 0); // Foliage centered at y=3.5
-        const mat = new THREE.MeshStandardMaterial({ color: 0x228B22, roughness: 0.9 });
-        return { geometry: leavesGeo, material: mat };
-      }
-      case 'cone': {
-        const geo = new THREE.ConeGeometry(0.3, 0.7, 8);
-        geo.translate(0, 0.35, 0);
-        const mat = new THREE.MeshStandardMaterial({ color: 0xff6600, roughness: 0.8 });
-        return { geometry: geo, material: mat };
-      }
-      case 'trash_can': {
-        const geo = new THREE.CylinderGeometry(0.3, 0.25, 0.8, 8);
-        geo.translate(0, 0.4, 0);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.6, metalness: 0.4 });
-        return { geometry: geo, material: mat };
-      }
-      case 'planter': {
-        const geo = new THREE.BoxGeometry(1.5, 1.2, 1.5);
-        geo.translate(0, 0.6, 0);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x666666, roughness: 0.9 });
-        return { geometry: geo, material: mat };
-      }
-      default:
-        return null;
-    }
-  }
-  
-  /**
-   * Create physics collider for an instanced object
-   */
-  private createInstancePhysics(type: string, data: LevelObject): void {
-    const pos = new THREE.Vector3(data.position[0], 0, data.position[2]);
-    
-    switch (type) {
-      case 'shrub_small':
-        this.physics.createStaticBox(pos.clone().setY(0.3), new THREE.Vector3(0.25, 0.3, 0.25));
-        break;
-      case 'shrub_medium':
-        this.physics.createStaticBox(pos.clone().setY(0.5), new THREE.Vector3(0.4, 0.5, 0.4));
-        break;
-      case 'shrub_large':
-        this.physics.createStaticBox(pos.clone().setY(0.75), new THREE.Vector3(0.6, 0.75, 0.6));
-        break;
-      case 'tree_small':
-        // Physics matches visible foliage cone (centered at y=3.5, height 3, radius ~1.5)
-        // Using a box that approximates the lower portion of the cone
-        this.physics.createStaticBox(pos.clone().setY(2.5), new THREE.Vector3(1.0, 0.5, 1.0));
-        break;
-      case 'cone':
-        this.physics.createStaticBox(pos.clone().setY(0.25), new THREE.Vector3(0.15, 0.25, 0.15));
-        break;
-      case 'trash_can':
-        this.physics.createStaticBox(pos.clone().setY(0.4), new THREE.Vector3(0.2, 0.4, 0.2));
-        break;
-      case 'planter':
-        this.physics.createStaticBox(pos.clone().setY(0.75), new THREE.Vector3(0.75, 0.75, 0.75));
-        break;
-    }
-  }
-  
   /**
    * Build the office floor plan: hallways, break room, boardroom, cubicle farm, server room,
    * corner offices, a stair set and a working lift up to a mezzanine deck over the north half.
@@ -3029,1053 +2529,6 @@ export class Game {
     }
   }
 
-  /**
-   * Create ground plane for a level
-   */
-  private createLevelGround(size: number, groundColor: string = '#555555'): void {
-    const groundGeometry = new THREE.PlaneGeometry(size, size);
-    groundGeometry.setAttribute('uv1', groundGeometry.getAttribute('uv').clone());
-
-    // Textured PBR ground. The level's groundColor is now a tint over real
-    // asphalt (albedo/normal/roughness/AO) instead of a flat untextured colour,
-    // which is what made every non-office level read as a grey void.
-    // concreteFloor, not asphalt: the asphalt map is authored near-black, and
-    // `color` is a multiplicative tint (it can only darken further), so an
-    // asphalt ground reads as a void. Normalise the level's hex to a fixed
-    // brightness and let it tint a mid-value concrete instead.
-    const tint = new THREE.Color(groundColor);
-    const level = Math.max(0.06, (tint.r + tint.g + tint.b) / 3);
-    tint.multiplyScalar(Math.min(1 / Math.max(tint.r, tint.g, tint.b, 0.001), 0.78 / level));
-    // The plaza is paved; the interchange is tarmac; everything else is a poured slab. Each takes broad patches of wear in
-    // world space on top, so a hundred and fifty metres of it never shows its tile.
-    const paved = this.currentLevelId === 'ch2_downtown', road = this.currentLevelId === 'story_4_highway';
-    const groundMaterial = MaterialLibrary.get(paved ? 'sidewalk' : road ? 'asphalt' : 'concreteFloor', paved ? { repeat: [size / 2.4, size / 2.4], color: 0x9c9a94 }
-      : road ? { repeat: [size / 3, size / 3], color: 0xffffff } : { repeat: [size / 5, size / 5], color: tint.getHex() });
-    addWear(groundMaterial, { albedo: 0.26, rough: 0.14, scale: 0.041 });
-    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-    this.levelObjects.push(ground);
-    
-    // Add physics ground
-    this.physics.createGround(size / 2);
-  }
-  
-  /**
-   * Create a single level object from data
-   */
-  private createLevelObject(data: LevelObject): THREE.Object3D | null {
-    let mesh: THREE.Object3D | null = null;
-    
-    // Shared, cached PBR materials. These used to be five fresh
-    // MeshStandardMaterials allocated per object (131 meshes -> 69 materials).
-    const railMaterial = MaterialLibrary.get('grindMetal');
-    // Ramps in this game are improvised from office furniture, so desk laminate
-    // rather than skatepark plywood (which read as garish orange planks).
-    const woodMaterial = MaterialLibrary.get('deskLaminate', { repeat: [1.1, 1.1], color: 0xa8adb4 });
-    const concreteMaterial = MaterialLibrary.get('concreteFloor', { repeat: [3, 3] });
-    const metalMaterial = MaterialLibrary.get('brushedMetal');
-    const officeMaterial = MaterialLibrary.get('cubicleFabric', { repeat: [3, 2] });
-
-    switch (data.type) {
-      case 'rail':
-      case 'rail_angled':
-      case 'rail_curved': {
-        const length = (data.params?.length as number) || 10;
-        mesh = this.createRailMesh(length);
-        // Register with grind system
-        const rot = data.rotation?.[1] || 0;
-        const radRot = rot * Math.PI / 180;
-        const halfLen = length / 2;
-        const dx = Math.cos(radRot) * halfLen;
-        const dz = Math.sin(radRot) * halfLen;
-        const start = new THREE.Vector3(data.position[0] - dx, 0.8, data.position[2] - dz);
-        const end = new THREE.Vector3(data.position[0] + dx, 0.8, data.position[2] + dz);
-        this.grindSystem.addRail(start, end, `rail_${data.position[0]}_${data.position[2]}`, mesh);
-        break;
-      }
-      
-      case 'ramp': {
-        mesh = this.createRampMesh();
-        // Collider is a thin slab lying on the slope, matching the wedge mesh.
-        const rampRot = (data.rotation?.[1] || 0) * Math.PI / 180;
-        const slope = Math.atan2(Game.RAMP_H, Game.RAMP_D);
-        const cx = Math.sin(rampRot) * 0;
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0] + cx, Game.RAMP_H / 2, data.position[2]),
-          new THREE.Vector3(Game.RAMP_W / 2, 0.09, Math.hypot(Game.RAMP_D, Game.RAMP_H) / 2),
-          // 'YXZ': yaw FIRST, then pitch about the ramp's own X. The default 'XYZ' order
-          // composes Rx*Ry, which tilts the collider out of the slope for any yaw other
-          // than 0 — it only went unnoticed while every ramp in the game faced the same way.
-          new THREE.Euler(-slope, rampRot, 0, 'YXZ')
-        );
-        // The coping lip along the top of the kicker is a grind edge (makeKickerRamp
-        // publishes it in userData.grindEdges). Register it so a kicker can be ledged as
-        // well as launched off — that is what turns two ramps into a line.
-        for (const e of ((mesh.userData.grindEdges as { start: number[]; end: number[] }[]) ?? [])) {
-          const c = Math.cos(rampRot);
-          const s = Math.sin(rampRot);
-          const map = (p: number[]) => new THREE.Vector3(
-            data.position[0] + p[0] * c + p[2] * s,
-            p[1],
-            data.position[2] - p[0] * s + p[2] * c
-          );
-          this.grindSystem.addRail(map(e.start), map(e.end), `ramp_${data.position[0]}_${data.position[2]}`, mesh);
-        }
-        break;
-      }
-        
-      case 'quarter_pipe':
-      case 'quarter_pipe_small':
-      case 'quarter_pipe_med':
-      case 'quarter_pipe_large': {
-        // DELIBERATELY PROCEDURAL, and deliberately not the qtr-pipe-*.glb models. The
-        // collider is generated from this mesh's own vertices; an art asset whose curve we
-        // cannot read would put us straight back to a mesh that disagrees with what the
-        // player rides, which is the whole defect being fixed here.
-        const qpRadius = data.type === 'quarter_pipe_small' ? 2.0
-          : data.type === 'quarter_pipe_large' ? 4.2 : 3.0;
-        const qpWidth = data.type === 'quarter_pipe_small' ? 5
-          : data.type === 'quarter_pipe_large' ? 9 : 7;
-        const qpWorld = {
-          x: data.position[0], z: data.position[2],
-          yaw: (data.rotation?.[1] || 0) * Math.PI / 180,
-        };
-        mesh = this.createQuarterPipeMesh(concreteMaterial, qpRadius, qpWidth, 1.4, qpWorld);
-        break;
-      }
-
-      case 'half_pipe': {
-        const width = (data.params?.width as number) || 15;
-        const length = (data.params?.length as number) || 20;
-        mesh = this.createHalfPipeMesh(concreteMaterial, width, length, {
-          x: data.position[0], z: data.position[2],
-          yaw: (data.rotation?.[1] || 0) * Math.PI / 180,
-        });
-        break;
-      }
-      
-      case 'fun_box': {
-        const width = (data.params?.width as number) || 6;
-        const depth = (data.params?.depth as number) || 4;
-        const height = (data.params?.height as number) || 0.8;
-        mesh = this.createFunBoxMesh(MaterialLibrary.get('deskLaminate', { repeat: [2.4, 1.4] }), railMaterial, width, depth, height);
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], height / 2, data.position[2]),
-          new THREE.Vector3(width / 2, height / 2, depth / 2)
-        );
-        break;
-      }
-      
-      case 'stairs': {
-        const steps = (data.params?.steps as number) || 5;
-        mesh = this.createStairsMesh(concreteMaterial, steps);
-        // Collision: approximate as ramp-like box
-        const stairHeight = steps * 0.25;
-        const stairDepth = steps * 0.3;
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], stairHeight / 2, data.position[2]),
-          new THREE.Vector3(1.5, stairHeight / 2, stairDepth / 2)
-        );
-        break;
-      }
-      
-      case 'cubicle': {
-        const cubWidth = (data.params?.width as number) || 3;
-        const cubDepth = (data.params?.depth as number) || 3;
-        const cubHeight = (data.params?.height as number) || 1.5;
-        // Try to use GLB model
-        const cubCached = this.modelCache.get('cubicle');
-        if (cubCached) {
-          mesh = cubCached.clone();
-        } else {
-          // Fallback to procedural mesh
-          mesh = this.createCubicleMesh(officeMaterial, woodMaterial, cubWidth, cubDepth, cubHeight);
-        }
-        // Collision: cubicle walls — height matches the walls
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], cubHeight / 2, data.position[2]),
-          new THREE.Vector3(cubWidth / 2, cubHeight / 2, cubDepth / 2)
-        );
-        break;
-      }
-      
-      case 'car':
-        mesh = this.createCarMesh();
-        // Collision: car body (approx 4x1.5x2)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.75, data.position[2]),
-          new THREE.Vector3(2, 0.75, 1)
-        );
-        break;
-        
-      case 'bench':
-        mesh = this.createBenchMesh(woodMaterial, metalMaterial);
-        // Collision: bench (approx 2x0.5x0.5)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.3, data.position[2]),
-          new THREE.Vector3(1, 0.3, 0.25)
-        );
-        break;
-        
-      case 'planter':
-        mesh = this.createPlanterMesh(concreteMaterial);
-        // Collision: planter box (approx 1.5x1.5x1.5)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.75, data.position[2]),
-          new THREE.Vector3(0.75, 0.75, 0.75)
-        );
-        break;
-        
-      case 'water_cooler':
-        mesh = makeWaterCooler({ seed: Math.round(data.position[0] * 7 + data.position[2] * 3) });
-        // Collision: water cooler (approx 0.4x1.2x0.4)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.6, data.position[2]),
-          new THREE.Vector3(0.2, 0.6, 0.2)
-        );
-        break;
-        
-      case 'trash_can':
-        mesh = makeTrashCan({ seed: Math.round(data.position[0] * 5 + data.position[2] * 11) });
-        // Collision: trash can cylinder approx as box (0.4x0.8x0.4)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.4, data.position[2]),
-          new THREE.Vector3(0.2, 0.4, 0.2)
-        );
-        break;
-        
-      case 'cone':
-        mesh = this.createConeMesh();
-        // Collision: small cone base (0.3x0.5x0.3)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.25, data.position[2]),
-          new THREE.Vector3(0.15, 0.25, 0.15)
-        );
-        break;
-        
-      case 'barrier': {
-        const length = (data.params?.length as number) || 5;
-        mesh = this.createBarrierMesh(metalMaterial, length);
-        // Collision: barrier (length x 0.8 x 0.1)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.5, data.position[2]),
-          new THREE.Vector3(length / 2, 0.4, 0.05)
-        );
-        break;
-      }
-      
-      case 'building_small':
-      case 'building_medium':
-      case 'building_large':
-      case 'building_wide': {
-        const defaults: Record<string, { width: number; depth: number; height: number }> = {
-          'building_small': { width: 10, depth: 10, height: 15 },
-          'building_medium': { width: 15, depth: 15, height: 30 },
-          'building_large': { width: 20, depth: 20, height: 50 },
-          'building_wide': { width: 30, depth: 15, height: 12 },
-        };
-        const def = defaults[data.type] || defaults['building_small'];
-        const bWidth = (data.params?.width as number) || def.width;
-        const bDepth = (data.params?.depth as number) || def.depth;
-        const bHeight = (data.params?.height as number) || def.height;
-        mesh = this.createBuildingMesh(data.type, data.params);
-        // Collision: full building box
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], bHeight / 2, data.position[2]),
-          new THREE.Vector3(bWidth / 2, bHeight / 2, bDepth / 2)
-        );
-        break;
-      }
-      
-      case 'shrub_small':
-        mesh = this.createShrubMesh(0.5, 0.6);
-        // Collision: small sphere approx (0.5x0.6x0.5)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.3, data.position[2]),
-          new THREE.Vector3(0.25, 0.3, 0.25)
-        );
-        break;
-        
-      case 'shrub_medium':
-        mesh = this.createShrubMesh(0.8, 1.0);
-        // Collision: medium shrub (0.8x1.0x0.8)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.5, data.position[2]),
-          new THREE.Vector3(0.4, 0.5, 0.4)
-        );
-        break;
-        
-      case 'shrub_large':
-        mesh = this.createShrubMesh(1.2, 1.5);
-        // Collision: large shrub (1.2x1.5x1.2)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.75, data.position[2]),
-          new THREE.Vector3(0.6, 0.75, 0.6)
-        );
-        break;
-        
-      case 'tree_small':
-        mesh = this.createTreeMesh();
-        // Collision: matches visible foliage cone (lower portion)
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 2.5, data.position[2]),
-          new THREE.Vector3(1.0, 0.5, 1.0)
-        );
-        break;
-
-      // =============================================
-      // INDOOR OFFICE OBJECTS
-      // =============================================
-
-      case 'wall_indoor': {
-        const wWidth = (data.params?.width as number) || 10;
-        const wHeight = (data.params?.height as number) || 8;
-        const wDepth = (data.params?.depth as number) || 1;
-        mesh = this.createIndoorWallMesh(wWidth, wHeight, wDepth);
-        // Physics: solid wall box centered at the given position
-        const wallRot = data.rotation
-          ? new THREE.Euler(
-              data.rotation[0] * Math.PI / 180,
-              data.rotation[1] * Math.PI / 180,
-              data.rotation[2] * Math.PI / 180
-            )
-          : new THREE.Euler(0, 0, 0);
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], data.position[1], data.position[2]),
-          new THREE.Vector3(wWidth / 2, wHeight / 2, wDepth / 2),
-          wallRot
-        );
-        break;
-      }
-
-      case 'ceiling_slab': {
-        const csWidth = (data.params?.width as number) || 80;
-        const csDepth = (data.params?.depth as number) || 80;
-        mesh = this.createCeilingSlabMesh(csWidth, csDepth);
-        // Physics: ceiling acts as a blocker
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], data.position[1], data.position[2]),
-          new THREE.Vector3(csWidth / 2, 0.5, csDepth / 2)
-        );
-        break;
-      }
-
-      case 'ceiling_panel': {
-        const cpWidth = (data.params?.width as number) || 6;
-        const cpDepth = (data.params?.depth as number) || 0.8;
-        mesh = this.createCeilingPanelMesh(cpWidth, cpDepth);
-        // Ceiling panels don't need physics (they're at the ceiling, player can't reach)
-        // But add a point light for illumination
-        const panelLight = new THREE.PointLight(0xffeedd, 1.8, 22);
-        panelLight.position.set(data.position[0], data.position[1] - 2, data.position[2]);
-        this.scene.add(panelLight);
-        this.levelObjects.push(panelLight);
-        break;
-      }
-
-      case 'filing_cabinet': {
-        mesh = makeFilingCabinet({ seed: Math.round(data.position[0] * 13 + data.position[2] * 5) });
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.9, data.position[2]),
-          new THREE.Vector3(0.4, 0.9, 0.3)
-        );
-        break;
-      }
-
-      case 'printer': {
-        mesh = makePrinter({ seed: Math.round(data.position[0] * 17 + data.position[2] * 7) });
-        this.physics.createStaticBox(
-          new THREE.Vector3(data.position[0], 0.35, data.position[2]),
-          new THREE.Vector3(0.35, 0.35, 0.3)
-        );
-        break;
-      }
-
-      case 'exit_sign': {
-        const esWidth = (data.params?.width as number) || 3;
-        const esHeight = (data.params?.height as number) || 0.8;
-        mesh = this.createExitSignMesh(esWidth, esHeight);
-        // Signs don't block player (mounted high on wall)
-        break;
-      }
-
-      default:
-        // Unknown type - create placeholder cube
-        const geom = new THREE.BoxGeometry(1, 1, 1);
-        mesh = new THREE.Mesh(geom, concreteMaterial);
-    }
-    
-    if (mesh) {
-      mesh.position.set(data.position[0], data.position[1], data.position[2]);
-      if (data.rotation) {
-        mesh.rotation.set(
-          data.rotation[0] * Math.PI / 180,
-          data.rotation[1] * Math.PI / 180,
-          data.rotation[2] * Math.PI / 180
-        );
-      }
-    }
-    
-    return mesh;
-  }
-  
-  // =============================================
-  // LEVEL OBJECT MESH CREATION HELPERS
-  // =============================================
-  
-  /**
-   * A grind rail. Delegates to OfficeProps.makeGrindRail: round steel shaft with a
-   * caster-polished contact strip, welded base plates and a mid-brace, instead of the box
-   * on two pins this used to be. Top of the shaft is still at y = 0.80, so every existing
-   * grind registration is unchanged.
-   */
-  private createRailMesh(length: number): THREE.Group {
-    return makeGrindRail(length, { seed: Math.round(length * 13) + 1 });
-  }
-  
-  // Ramp dimensions, shared by the mesh and its collider so they can't drift.
-  private static readonly RAMP_W = 3.4;
-  private static readonly RAMP_D = 1.8;
-  private static readonly RAMP_H = 0.85;
-
-  /**
-   * A kicker ramp. Delegates to OfficeProps.makeKickerRamp: beveled plywood deck, steel
-   * coping lip along the top edge (which is also a grind edge), deck battens, bolt heads,
-   * side cheek plates and a floor transition plate. The previous version was a bare
-   * ExtrudeGeometry wedge with hard 90-degree corners — the most obviously prototype-grade
-   * geometry in the level, and the object the player stares at longest during a trick.
-   */
-  private createRampMesh(): THREE.Group {
-    return makeKickerRamp({
-      width: Game.RAMP_W,
-      depth: Game.RAMP_D,
-      height: Game.RAMP_H,
-      seed: 4211,
-    });
-  }
-  
-  // ---- TRANSITIONS ------------------------------------------------------------------
-  //
-  // THE ARC WAS UPSIDE DOWN. Every quarter pipe and half pipe in this game was cut from
-  // the profile `(x, y) = (r - r·cos a, r·sin a)`. At a = 0 that curve is VERTICAL and at
-  // a = π/2 it is HORIZONTAL — it is a hump, the convex outside of a roll, not a
-  // transition. You could not ride up it because it started as a wall.
-  //
-  // A transition is the other half of the circle: flat where it meets the floor, vertical
-  // at the coping. Centre the circle at (z = 0, y = r) and walk it:
-  //
-  //     z = r·sin a          a = 0    -> (0, 0)   tangent horizontal, meets the floor
-  //     y = r·(1 - cos a)    a = π/2  -> (r, r)   tangent vertical, this is the coping
-  //
-  // The solid is the material OUTSIDE that circle: the corner under the curve, plus a flat
-  // deck behind the coping to land on and roll out over. Local +Z is up the transition and
-  // local X is the width, so a transition uses the same yaw convention as everything else.
-  //
-  // Both the visual geometry and the physics collider come out of this one function, and
-  // the collider is fed the mesh's OWN vertices — the two cannot drift apart, which is the
-  // failure the old quarter pipe embodied (curved mesh, cuboid collider).
-  private static readonly QP_SEGMENTS = 14;
-
-  /**
-   * The extruded solid for one transition. Returns geometry in local space (ride direction
-   * +Z, width centred on X, floor at y = 0) plus the numbers the caller needs to dress it:
-   * where the coping sits and how deep the whole footprint is.
-   */
-  private buildTransitionSolid(radius: number, width: number, deck: number): {
-    geometry: THREE.BufferGeometry;
-    vertices: Float32Array;
-    indices: Uint32Array;
-    copingZ: number;
-    copingY: number;
-    footprint: number;
-  } {
-    const seg = Game.QP_SEGMENTS;
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    for (let i = 1; i <= seg; i++) {
-      const a = (i / seg) * Math.PI / 2;
-      shape.lineTo(radius * Math.sin(a), radius * (1 - Math.cos(a)));
-    }
-    shape.lineTo(radius + deck, radius);   // deck, flat, behind the coping
-    shape.lineTo(radius + deck, 0);        // back wall
-    shape.lineTo(0, 0);                    // floor
-
-    const geometry = new THREE.ExtrudeGeometry(shape, { steps: 1, depth: width, bevelEnabled: false });
-    // ExtrudeGeometry lays the profile in XY and extrudes along +Z. Put the width on X and
-    // the profile on Z instead, centred across the width and with the toe of the
-    // transition at the local origin.
-    geometry.translate(0, 0, -width / 2);
-    geometry.rotateY(-Math.PI / 2);
-    geometry.computeVertexNormals();
-
-    const posAttr = geometry.getAttribute('position');
-    const vertices = new Float32Array(posAttr.array as ArrayLike<number>);
-    const idx = geometry.getIndex();
-    const indices = idx
-      ? new Uint32Array(idx.array as ArrayLike<number>)
-      : new Uint32Array(Array.from({ length: posAttr.count }, (_, i) => i));
-
-    return {
-      geometry, vertices, indices,
-      copingZ: radius, copingY: radius, footprint: radius + deck,
-    };
-  }
-
-  /**
-   * A dressed transition: the solid, a steel coping tube along the lip, and a scuff line
-   * where every caster in the building has hit the same spot on the curve.
-   */
-  private createTransitionMesh(
-    material: THREE.Material, radius: number, width: number, deck: number,
-  ): { group: THREE.Group; vertices: Float32Array; indices: Uint32Array; copingZ: number; copingY: number } {
-    const solid = this.buildTransitionSolid(radius, width, deck);
-    const group = new THREE.Group();
-
-    const body = new THREE.Mesh(solid.geometry, material);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    group.add(body);
-
-    // Coping. Sits proud of the lip like real coping does, so the eye can find the launch
-    // point from across the room — you cannot aim at a transition whose top edge you
-    // cannot see.
-    const coping = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, width, 10),
-      MaterialLibrary.get('grindMetal'),
-    );
-    coping.rotation.z = Math.PI / 2;
-    coping.position.set(0, solid.copingY + 0.03, solid.copingZ - 0.02);
-    coping.castShadow = true;
-    group.add(coping);
-
-    return {
-      group,
-      vertices: solid.vertices,
-      indices: solid.indices,
-      copingZ: solid.copingZ,
-      copingY: solid.copingY,
-    };
-  }
-
-  /**
-   * Spawn one transition. The MESH goes into `parent` at a local offset (createLevelObject
-   * applies the object's own position and yaw to the parent afterwards); the COLLIDER and
-   * the coping grind edge have to be placed in world space themselves, so `world` carries
-   * the object's authored placement.
-   *
-   * `localYaw` is the direction the transition RISES in, in the parent's frame.
-   */
-  private addTransition(
-    parent: THREE.Object3D, material: THREE.Material,
-    localOrigin: THREE.Vector3, localYaw: number,
-    world: { x: number; z: number; yaw: number },
-    radius: number, width: number, deck: number,
-  ): void {
-    const t = this.createTransitionMesh(material, radius, width, deck);
-    t.group.position.copy(localOrigin);
-    t.group.rotation.y = localYaw;
-    parent.add(t.group);
-
-    // Local -> world. A yaw of θ about +Y maps local (x, z) to
-    // (x·cosθ + z·sinθ, −x·sinθ + z·cosθ); the same mapping puts the coping where the
-    // player will actually meet it.
-    const cw = Math.cos(world.yaw);
-    const sw = Math.sin(world.yaw);
-    const toWorld = (lx: number, ly: number, lz: number) => new THREE.Vector3(
-      world.x + lx * cw + lz * sw,
-      ly,
-      world.z - lx * sw + lz * cw,
-    );
-    const worldYaw = world.yaw + localYaw;
-    this.physics.createStaticTrimesh(
-      toWorld(localOrigin.x, localOrigin.y, localOrigin.z), t.vertices, t.indices,
-      new THREE.Euler(0, worldYaw, 0),
-    );
-
-    // Coping grind edge. Runs across the width at the lip, in world space.
-    const cy = Math.cos(worldYaw);
-    const sy = Math.sin(worldYaw);
-    const lipWorld = (lx: number) => {
-      const px = localOrigin.x + (lx * cy + t.copingZ * sy);
-      const pz = localOrigin.z + (-lx * sy + t.copingZ * cy);
-      return toWorld(px, localOrigin.y + t.copingY + 0.06, pz);
-    };
-    this.grindSystem.addRail(
-      lipWorld(-width / 2), lipWorld(width / 2),
-      `coping_${world.x.toFixed(1)}_${world.z.toFixed(1)}_${worldYaw.toFixed(2)}`,
-      t.group,
-    );
-  }
-
-  /**
-   * A free-standing quarter pipe, centred on its authored position.
-   *
-   * `rotation` is the direction the transition FACES — the side you ride in from — which
-   * is the convention the existing levels were authored against (the garage's pipes sit at
-   * x = ±40 facing the middle of the room, and now actually work that way).
-   */
-  private createQuarterPipeMesh(
-    material: THREE.Material, radius: number, width: number, deck: number,
-    world: { x: number; z: number; yaw: number },
-  ): THREE.Group {
-    const group = new THREE.Group();
-    // Rises AWAY from the side it faces, and centred so the authored position is the
-    // middle of the footprint rather than the toe.
-    const half = (radius + deck) / 2;
-    const localOrigin = new THREE.Vector3(0, 0, half);
-    this.addTransition(group, material, localOrigin, Math.PI, world, radius, width, deck);
-    return group;
-  }
-
-  /**
-   * A half pipe: two transitions facing each other across a flat, with the flat wide enough
-   * to build speed on and pump across. `width` is the whole span wall to wall (so the flat
-   * is what is left after two footprints), `length` is how far it runs.
-   *
-   * The old version had NO COLLIDER AT ALL — the two curved meshes were decoration and the
-   * player rolled straight through them across bare floor. That is the literal reason
-   * "halfpipes don't work how halfpipes should": there was no halfpipe, only a picture of
-   * one.
-   */
-  private createHalfPipeMesh(
-    material: THREE.Material, width: number, length: number,
-    world: { x: number; z: number; yaw: number },
-  ): THREE.Group {
-    const group = new THREE.Group();
-    const deck = 1.4;
-    // Keep at least 5 m of flat between the toes whatever the authored width, and never a
-    // wall taller than the span can carry.
-    const radius = Math.max(1.4, Math.min(3.2, (width - 5) / 2 - deck));
-    const flat = Math.max(1, width - 2 * (radius + deck));
-    const toe = flat / 2;
-
-    // Ride direction is across the width (local X), so each transition rises outward from
-    // the edge of the flat and the whole thing still spans exactly `width`.
-    this.addTransition(group, material, new THREE.Vector3(-toe, 0, 0), -Math.PI / 2,
-      world, radius, length, deck);
-    this.addTransition(group, material, new THREE.Vector3(toe, 0, 0), Math.PI / 2,
-      world, radius, length, deck);
-
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(flat, 0.1, length), material);
-    floor.position.set(0, 0.05, 0);
-    floor.receiveShadow = true;
-    group.add(floor);
-
-    return group;
-  }
-  
-  private createFunBoxMesh(material: THREE.Material, railMat: THREE.Material, width: number, depth: number, height: number): THREE.Group {
-    const group = new THREE.Group();
-    
-    const boxGeom = new THREE.BoxGeometry(width, height, depth);
-    const box = new THREE.Mesh(boxGeom, material);
-    box.position.y = height / 2;
-    box.castShadow = true;
-    group.add(box);
-    
-    const railGeom = new THREE.BoxGeometry(width, 0.06, 0.06);
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(railGeom, railMat);
-      rail.position.set(0, height + 0.03, side * (depth / 2 - 0.03));
-      group.add(rail);
-    }
-    
-    return group;
-  }
-  
-  private createStairsMesh(material: THREE.Material, steps: number): THREE.Group {
-    const group = new THREE.Group();
-    
-    const stepWidth = 4;
-    const stepHeight = 0.2;
-    const stepDepth = 0.3;
-    
-    for (let i = 0; i < steps; i++) {
-      const stepGeom = new THREE.BoxGeometry(stepWidth, stepHeight, stepDepth);
-      const step = new THREE.Mesh(stepGeom, material);
-      step.position.set(0, stepHeight / 2 + i * stepHeight, i * stepDepth);
-      step.castShadow = true;
-      group.add(step);
-    }
-    
-    return group;
-  }
-  
-  private createCubicleMesh(_wallMat: THREE.Material, _deskMat: THREE.Material, width: number, depth: number, height: number = 1.5): THREE.Group {
-    const group = new THREE.Group();
-
-    // Cubicle wall color — fabric-covered panels (dark teal, per spec #2d5a5a)
-    const fabricMat = new THREE.MeshStandardMaterial({
-      color: 0x2d5a5a,
-      roughness: 0.95,
-      metalness: 0.0
-    });
-    // Light wood desk surface (per spec #c8a96e)
-    const lightWoodMat = new THREE.MeshStandardMaterial({
-      color: 0xc8a96e,
-      roughness: 0.6,
-      metalness: 0.0
-    });
-
-    // Back wall panel
-    const wallGeom = new THREE.BoxGeometry(width, height, 0.08);
-    const backWall = new THREE.Mesh(wallGeom, fabricMat);
-    backWall.position.set(0, height / 2, depth / 2);
-    backWall.castShadow = true;
-    backWall.receiveShadow = true;
-    group.add(backWall);
-
-    // Side wall panels
-    const sideWallGeom = new THREE.BoxGeometry(0.08, height, depth);
-    for (const side of [-1, 1]) {
-      const sideWall = new THREE.Mesh(sideWallGeom, fabricMat);
-      sideWall.position.set(side * width / 2, height / 2, 0);
-      sideWall.castShadow = true;
-      sideWall.receiveShadow = true;
-      group.add(sideWall);
-    }
-
-    // Desk surface (light wood laminate)
-    const deskGeom = new THREE.BoxGeometry(width * 0.85, 0.06, depth * 0.42);
-    const desk = new THREE.Mesh(deskGeom, lightWoodMat);
-    desk.position.set(0, 0.76, depth * 0.2);
-    desk.castShadow = true;
-    desk.receiveShadow = true;
-    group.add(desk);
-
-    // Desk legs (metal)
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x666666, metalness: 0.7, roughness: 0.4 });
-    const legGeom = new THREE.BoxGeometry(0.06, 0.76, 0.06);
-    for (const lx of [-1, 1]) {
-      for (const lz of [-1, 1]) {
-        const leg = new THREE.Mesh(legGeom, legMat);
-        leg.position.set(lx * (width * 0.38), 0.38, depth * 0.2 + lz * (depth * 0.18));
-        group.add(leg);
-      }
-    }
-
-    // Monitor (dark screen)
-    const monitorBaseMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 });
-    const monitorScreenMat = new THREE.MeshStandardMaterial({
-      color: 0x112233,
-      emissive: 0x0a1a2a,
-      emissiveIntensity: 0.4
-    });
-    const monitorGeom = new THREE.BoxGeometry(0.5, 0.35, 0.04);
-    const monitor = new THREE.Mesh(monitorGeom, monitorScreenMat);
-    monitor.position.set(0, 1.1, depth * 0.35);
-    group.add(monitor);
-    const monitorBaseGeom = new THREE.BoxGeometry(0.15, 0.22, 0.08);
-    const monitorBase = new THREE.Mesh(monitorBaseGeom, monitorBaseMat);
-    monitorBase.position.set(0, 0.87, depth * 0.35);
-    group.add(monitorBase);
-
-    return group;
-  }
-  
-  private createCarMesh(): THREE.Group {
-    const group = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2244aa, metalness: 0.8, roughness: 0.3 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
-    
-    const bodyGeom = new THREE.BoxGeometry(2, 1, 4);
-    const body = new THREE.Mesh(bodyGeom, bodyMat);
-    body.position.y = 0.8;
-    body.castShadow = true;
-    group.add(body);
-    
-    const topGeom = new THREE.BoxGeometry(1.5, 0.6, 2);
-    const top = new THREE.Mesh(topGeom, bodyMat);
-    top.position.set(0, 1.6, -0.3);
-    group.add(top);
-    
-    const wheelGeom = new THREE.CylinderGeometry(0.3, 0.3, 0.15, 12);
-    const positions = [
-      [-0.9, 0.3, 1.3], [0.9, 0.3, 1.3],
-      [-0.9, 0.3, -1.3], [0.9, 0.3, -1.3]
-    ];
-    
-    for (const [x, y, z] of positions) {
-      const wheel = new THREE.Mesh(wheelGeom, wheelMat);
-      wheel.position.set(x, y, z);
-      wheel.rotation.z = Math.PI / 2;
-      group.add(wheel);
-    }
-    
-    return group;
-  }
-  
-  private createBenchMesh(woodMat: THREE.Material, metalMat: THREE.Material): THREE.Group {
-    const group = new THREE.Group();
-    
-    const seatGeom = new THREE.BoxGeometry(2, 0.1, 0.5);
-    const seat = new THREE.Mesh(seatGeom, woodMat);
-    seat.position.y = 0.5;
-    group.add(seat);
-    
-    const legGeom = new THREE.BoxGeometry(0.1, 0.5, 0.4);
-    for (const side of [-0.8, 0.8]) {
-      const leg = new THREE.Mesh(legGeom, metalMat);
-      leg.position.set(side, 0.25, 0);
-      group.add(leg);
-    }
-    
-    return group;
-  }
-  
-  private createPlanterMesh(boxMat: THREE.Material): THREE.Group {
-    const group = new THREE.Group();
-    
-    const boxGeom = new THREE.BoxGeometry(2, 0.8, 2);
-    const box = new THREE.Mesh(boxGeom, boxMat);
-    box.position.y = 0.4;
-    group.add(box);
-    
-    const trunkGeom = new THREE.CylinderGeometry(0.1, 0.15, 1);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3020 });
-    const trunk = new THREE.Mesh(trunkGeom, trunkMat);
-    trunk.position.y = 1.3;
-    group.add(trunk);
-    
-    const foliageGeom = new THREE.SphereGeometry(0.6, 8, 8);
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x228b22 });
-    const foliage = new THREE.Mesh(foliageGeom, foliageMat);
-    foliage.position.y = 2;
-    group.add(foliage);
-    
-    return group;
-  }
-  
-  
-  
-  private createConeMesh(): THREE.Mesh {
-    const geometry = new THREE.ConeGeometry(0.2, 0.5, 8);
-    const material = new THREE.MeshStandardMaterial({ color: 0xff6600 });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = 0.25;
-    return mesh;
-  }
-  
-  private createBarrierMesh(metalMat: THREE.Material, length: number): THREE.Group {
-    const group = new THREE.Group();
-    
-    const barrierGeom = new THREE.BoxGeometry(length, 0.8, 0.1);
-    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffcc00 });
-    const barrier = new THREE.Mesh(barrierGeom, barrierMat);
-    barrier.position.y = 0.5;
-    group.add(barrier);
-    
-    const legGeom = new THREE.CylinderGeometry(0.05, 0.05, 0.8);
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(legGeom, metalMat);
-      leg.position.set(side * (length / 2 - 0.1), 0.4, 0);
-      group.add(leg);
-    }
-    
-    return group;
-  }
-  
-  private createBuildingMesh(type: string, params?: Record<string, unknown>): THREE.Group {
-    const group = new THREE.Group();
-    
-    // Default sizes based on type
-    const defaults: Record<string, { width: number; depth: number; height: number }> = {
-      'building_small': { width: 10, depth: 10, height: 15 },
-      'building_medium': { width: 15, depth: 15, height: 30 },
-      'building_large': { width: 20, depth: 20, height: 50 },
-      'building_wide': { width: 30, depth: 15, height: 12 },
-    };
-    
-    const def = defaults[type] || defaults['building_small'];
-    const width = (params?.width as number) || def.width;
-    const depth = (params?.depth as number) || def.depth;
-    const height = (params?.height as number) || def.height;
-    
-    // Building body
-    const buildingMat = new THREE.MeshStandardMaterial({ 
-      color: 0x808090,
-      roughness: 0.7,
-      metalness: 0.1
-    });
-    const bodyGeom = new THREE.BoxGeometry(width, height, depth);
-    const body = new THREE.Mesh(bodyGeom, buildingMat);
-    body.position.y = height / 2;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    group.add(body);
-    
-    // Windows (simple stripes)
-    const windowMat = new THREE.MeshStandardMaterial({
-      color: 0x4488aa,
-      roughness: 0.1,
-      metalness: 0.8
-    });
-    
-    const windowRows = Math.floor(height / 3);
-    const windowCols = Math.floor(width / 3);
-    
-    for (let row = 0; row < windowRows; row++) {
-      for (let col = 0; col < windowCols; col++) {
-        const windowGeom = new THREE.BoxGeometry(1.5, 2, 0.1);
-        const windowMesh = new THREE.Mesh(windowGeom, windowMat);
-        windowMesh.position.set(
-          -width / 2 + 1.5 + col * 3,
-          2 + row * 3,
-          depth / 2 + 0.05
-        );
-        group.add(windowMesh);
-        
-        // Back side
-        const windowBack = windowMesh.clone();
-        windowBack.position.z = -depth / 2 - 0.05;
-        group.add(windowBack);
-      }
-    }
-    
-    return group;
-  }
-  
-  private createShrubMesh(radius: number, height: number): THREE.Group {
-    const group = new THREE.Group();
-    
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: 0x228833,
-      roughness: 0.8
-    });
-    
-    // Create multiple spheres for organic look
-    const numBalls = 5;
-    for (let i = 0; i < numBalls; i++) {
-      const r = radius * (0.6 + Math.random() * 0.4);
-      const sphereGeom = new THREE.SphereGeometry(r, 8, 6);
-      const sphere = new THREE.Mesh(sphereGeom, leafMat);
-      sphere.position.set(
-        (Math.random() - 0.5) * radius,
-        height * 0.5 + (Math.random() - 0.5) * height * 0.3,
-        (Math.random() - 0.5) * radius
-      );
-      sphere.castShadow = true;
-      group.add(sphere);
-    }
-    
-    return group;
-  }
-  
-  private createTreeMesh(): THREE.Group {
-    const group = new THREE.Group();
-    
-    // Trunk
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3728, roughness: 0.9 });
-    const trunkGeom = new THREE.CylinderGeometry(0.15, 0.2, 2, 8);
-    const trunk = new THREE.Mesh(trunkGeom, trunkMat);
-    trunk.position.y = 1;
-    trunk.castShadow = true;
-    group.add(trunk);
-    
-    // Foliage
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5a27, roughness: 0.8 });
-    const foliageGeom = new THREE.ConeGeometry(1.5, 3, 8);
-    const foliage = new THREE.Mesh(foliageGeom, leafMat);
-    foliage.position.y = 3.5;
-    foliage.castShadow = true;
-    group.add(foliage);
-    
-    return group;
-  }
-  
-  // =============================================
-  // INDOOR OFFICE MESH CREATORS
-  // =============================================
-
-  private createIndoorWallMesh(width: number, height: number, depth: number): THREE.Mesh {
-    const geom = new THREE.BoxGeometry(width, height, depth);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xd4cfc8,   // Off-white / cream office wall
-      roughness: 0.85,
-      metalness: 0.0
-    });
-    const mesh = new THREE.Mesh(geom, mat);
-    // Mesh is positioned by caller at the wall center
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    return mesh;
-  }
-
-  private createCeilingSlabMesh(width: number, depth: number): THREE.Mesh {
-    const geom = new THREE.BoxGeometry(width, 1.0, depth);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xd8d8d0,   // Light gray drop ceiling tiles
-      roughness: 0.9,
-      metalness: 0.0
-    });
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.receiveShadow = true;
-    return mesh;
-  }
-
-  private createCeilingPanelMesh(width: number, depth: number): THREE.Group {
-    const group = new THREE.Group();
-
-    // Light panel housing (aluminum frame)
-    const housingMat = new THREE.MeshStandardMaterial({
-      color: 0xcccccc,
-      roughness: 0.4,
-      metalness: 0.5
-    });
-    const housingGeom = new THREE.BoxGeometry(width + 0.1, 0.08, depth + 0.1);
-    const housing = new THREE.Mesh(housingGeom, housingMat);
-    housing.position.y = 0;
-    group.add(housing);
-
-    // Glowing fluorescent tube (emissive white)
-    const tubeMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xffeedd,
-      emissiveIntensity: 1.8,
-      roughness: 0.1
-    });
-    const tubeGeom = new THREE.BoxGeometry(width - 0.15, 0.06, depth - 0.05);
-    const tube = new THREE.Mesh(tubeGeom, tubeMat);
-    tube.position.y = -0.02;
-    group.add(tube);
-
-    return group;
-  }
-
-
-
-  private createExitSignMesh(width: number, height: number): THREE.Group {
-    const group = new THREE.Group();
-
-    // Sign backing (dark border)
-    const borderMat = new THREE.MeshStandardMaterial({ color: 0x002200 });
-    const borderGeom = new THREE.BoxGeometry(width, height, 0.05);
-    const border = new THREE.Mesh(borderGeom, borderMat);
-    border.position.y = 0;
-    group.add(border);
-
-    // Glowing green face
-    const signMat = new THREE.MeshStandardMaterial({
-      color: 0x00ff44,
-      emissive: 0x00cc33,
-      emissiveIntensity: 3.0,
-      roughness: 0.2
-    });
-    const signGeom = new THREE.BoxGeometry(width - 0.1, height - 0.08, 0.04);
-    const sign = new THREE.Mesh(signGeom, signMat);
-    sign.position.z = 0.03;
-    group.add(sign);
-
-    // Point light so the sign illuminates the surrounding area
-    const signLight = new THREE.PointLight(0x00ff66, 2.0, 6);
-    signLight.position.set(0, 0, 0.3);
-    group.add(signLight);
-
-    return group;
-  }
-
   /** Exactly one frame is ever waiting: starting twice must not run the game at double speed. */
   private nextFrame(): void { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame((t) => this.loop(t)); }
   private frame = 0;
@@ -4124,7 +2577,8 @@ export class Game {
     
     // From here to the end of the draw the chair, the camera and the officers sit where they are
     // BETWEEN the last two steps, so motion is as smooth as the display, not as the simulation.
-    this.interpolator.apply(this.accumulator / this.PHYSICS_TIMESTEP);
+    const plan = this.planner, at = plan ? plan.focus : this.chair.position;
+    if (plan) plan.update(deltaTime); else this.interpolator.apply(this.accumulator / this.PHYSICS_TIMESTEP);
 
     // Roof cutaway: drop the suspended ceiling when the camera is above it.
     this.officeInterior?.setCameraHeight(this.camera.position.y); this.officeInterior?.tick?.(this.simTime);
@@ -4132,7 +2586,7 @@ export class Game {
     // Environment rig: recentre + texel-snap the shadow frustum on the player,
     // and keep the sky dome / clouds riding along with them. Must run every frame.
     if (this.envRig && this.chair) {
-      this.envRig.update(deltaTime, this.chair.position, this.camera);
+      this.envRig.update(deltaTime, at, this.camera);
     }
 
     // Speed-driven radial blur + chromatic aberration.
@@ -4142,19 +2596,20 @@ export class Game {
       // Same response curve as the speed streaks, so lens and streaks ramp together.
       this.postFX.hero.copy(this.chair.position); HERO_AT.value.copy(this.chair.position); HERO_AT.value.y += 0.35;
       this.postFX.setMood(this.moodHere());
-      const f = this.lampFocus.set(0, 0, -5).applyQuaternion(this.camera.quaternion); f.y = 0;
-      this.lamps.update(f.add(this.chair.position));
-      this.sunbeam.bake(this.renderer, [this.officeInterior?.root, this.levelBatch].filter((o): o is THREE.Object3D => !!o), [this.envRig.sun]);
+      const f = this.lampFocus.set(0, 0, plan ? 0 : -5).applyQuaternion(this.camera.quaternion); f.y = 0;
+      this.lamps.update(f.add(at)); if (plan) for (const g of this.lamps.glow) if (g.position.y > 5.6 && this.camera.position.y > g.position.y) g.position.w = 0;      // its fitting went with the ceiling
+      this.sunbeam.bake(this.renderer, this.officeInterior ? [this.officeInterior.root] : [], [this.envRig.sun]);
       this.postFX.shaftSource.sun = this.sunbeam.shaft; this.postFX.shaftSource.lamps = this.lamps.glow;
       SKY_TIME.value += deltaTime;
       this.motes.update(deltaTime, this.camera, this.renderer.domElement.height, this.graphics.active === 'low' ? null : this.postFX.shaftSource.sun);
       this.graphics.watch(deltaTime);
-      this.postFX.setSpeed(this.speedLines ? this.speedLines.getBlurDrive() : Math.max(0, Math.min(1, speed / 22)));
+      this.postFX.still = !!plan;
+      this.postFX.setSpeed(plan ? 0 : this.speedLines ? this.speedLines.getBlurDrive() : Math.max(0, Math.min(1, speed / 22)));
     }
 
     // Always render (even when paused)
     this.render();
-    this.interpolator.restore();
+    if (!plan) this.interpolator.restore();
 
     this.nextFrame();
   }

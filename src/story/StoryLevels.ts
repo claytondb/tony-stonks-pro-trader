@@ -69,7 +69,6 @@ const LEVEL_1_OFFICE: StoryLevelData = {
   ],
 
   // Built by src/world/OfficeLevel.ts — the same building as Cubicle Chaos (see Game.isOfficeLevel).
-  objects: [],
 
   collectibles: [
     { type: 'document', position: [-6, 1.2, -14], value: 200 },
@@ -145,7 +144,6 @@ const LEVEL_2_STAIRWELL: StoryLevelData = {
   checkpoints: [],  // No checkpoints - it's one continuous descent
 
   // Built by src/world/StairwellLevel.ts: eight stacked switchback flights, 18.4 m of descent.
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Reach the lobby!', reward: 2500 },
@@ -208,7 +206,6 @@ const LEVEL_3_LOBBY: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Crash through the front doors!', reward: 3000 },
@@ -275,7 +272,6 @@ const LEVEL_4_HIGHWAY: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Make it to the suburbs!', reward: 3500 },
@@ -336,7 +332,6 @@ const LEVEL_5_HOME: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Escape into the forest!', reward: 2500 },
@@ -409,7 +404,6 @@ const LEVEL_6_FOREST: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Escape through the forest!', reward: 4000 },
@@ -479,7 +473,6 @@ const LEVEL_7_TRAINYARD: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Catch the freight train!', reward: 5000 },
@@ -550,7 +543,6 @@ const LEVEL_8_ROOFTOPS: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'Reach the helipad!', reward: 6000 },
@@ -622,7 +614,6 @@ const LEVEL_9_FINALE: StoryLevelData = {
     }
   ],
 
-  objects: [],
 
   goals: [
     { type: 'escape', target: 1, description: 'REACH THE HELICOPTER!', reward: 10000 },

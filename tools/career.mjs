@@ -14,6 +14,7 @@ const PLACES = ['story_2_stairwell', 'story_3_lobby', 'story_4_highway', 'story_
 // A new game: only what Career has reached is open.
 const list = () => page.evaluate(() => { window.gameState.setState('level_select'); return [...document.querySelectorAll('.fe-row')].map((b) => ({ id: b.dataset.id, off: b.disabled, text: b.textContent })); });
 let l = await list(); await shot('levels-new');
+{ const floors = l.filter((r) => r.id.startsWith('park:')); l = l.filter((r) => !r.id.startsWith('park:')); row('and three floors from the planner', floors.length === 3 && floors.every((r) => !r.off), floors); }
 row('a new game offers three levels and names eight more to reach', l.length === 11 && l.filter((r) => !r.off).length === 3 && l.filter((r) => /story first/.test(r.text)).length === 8, l);
 
 for (const id of PLACES) {

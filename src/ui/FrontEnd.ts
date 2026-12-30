@@ -69,17 +69,17 @@ export function menuMarkup(items: MenuItem[]): string {
       <div class="fe-note" aria-live="polite">${esc(items[0]?.note ?? '')}</div></div>`, '');
 }
 
-export interface LevelCard { /** A heading that starts with this one. */ part?: string; /** Not reached in Career yet. */ locked?: boolean; id: string; name: string; about: string; best: number | null; goals: number; goalsTotal: number; gaps: number; gapsTotal: number }
+export interface LevelCard { /** A heading that starts with this one. */ part?: string; /** Its picture, if it is not one of the game's own. */ pic?: string; /** Not reached in Career yet. */ locked?: boolean; id: string; name: string; about: string; best: number | null; goals: number; goalsTotal: number; gaps: number; gapsTotal: number }
 export const cardMarkup = (l: LevelCard) => {
-  const of = (n: number, t: number) => (t ? `${n} <small>/ ${t}</small>` : '<small>Not played</small>');
-  return `<div class="fe-shot" style="background-image:url('./ui/levels/${l.id.split('~')[0]}.jpg')"><b>${esc(l.name)}</b></div>
+  const of = (n: number, t: number) => (t ? `${n} <small>/ ${t}</small>` : `<small>${l.goalsTotal ? 'None here' : 'Not played'}</small>`);
+  return `<div class="fe-shot" style="background-image:url('${esc(l.pic ?? `./ui/levels/${l.id.split('~')[0]}.jpg`)}')"><b>${esc(l.name)}</b></div>
     <div class="fe-stats"><div class="fe-stat"><span>High score</span><b>${l.best === null ? '<small>None yet</small>' : '$' + l.best.toLocaleString('en-US')}</b></div>
       <div class="fe-stat"><span>Goals</span><b>${of(l.goals, l.goalsTotal)}</b></div><div class="fe-stat"><span>Gaps</span><b>${of(l.gaps, l.gapsTotal)}</b></div></div>
     <p class="fe-about">${esc(l.about)}</p>`;
 };
 export function levelsMarkup(levels: LevelCard[]): string {
   return frame(`<div class="fe-main"><h1><small>Free skate</small>Pick a level</h1>
-      <div class="fe-list">${levels.map((l, i) => `${l.part ? `<div class="fe-chapter">${esc(l.part)}</div>` : ''}<button class="fe-row ${i < 3 ? '' : 'small'}" data-id="${l.id}" ${i === 0 ? 'data-primary' : ''} ${l.locked ? 'disabled' : ''}>${esc(l.name)}<em>${l.locked ? 'Reach it in the story first' : l.goalsTotal ? `${l.goals} of ${l.goalsTotal} goals` : 'Not played yet'}</em></button>`).join('')}</div></div>
+      <div class="fe-list">${levels.map((l, i) => `${l.part ? `<div class="fe-chapter">${esc(l.part)}</div>` : ''}<button class="fe-row ${i < 3 ? '' : 'small'}" data-id="${esc(l.id)}" ${i === 0 ? 'data-primary' : ''} ${l.locked ? 'disabled' : ''}>${esc(l.name)}<em>${l.locked ? 'Reach it in the story first' : l.goalsTotal ? `${l.goals} of ${l.goalsTotal} goals` : 'Not played yet'}</em></button>`).join('')}</div></div>
     <div class="fe-card" id="fe-card">${levels[0] ? cardMarkup(levels[0]) : ''}</div>`);
 }
 

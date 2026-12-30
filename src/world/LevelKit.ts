@@ -188,7 +188,7 @@ export class LevelKit {
     const up = zB > zA;
     if (up) quad(0, 3, 2, 1, len, w); else quad(0, 1, 2, 3, w, len);
     if (up) quad(4, 5, 6, 7, w, len); else quad(4, 7, 6, 5, len, w);
-    quad(1, 5, 6, 2, th, len); quad(0, 3, 7, 4, len, th);
+    if (up) { quad(1, 2, 6, 5, len, th); quad(0, 4, 7, 3, th, len); } else { quad(1, 5, 6, 2, th, len); quad(0, 3, 7, 4, len, th); }      // outwards, whichever way it runs
     geo.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setAttribute('uv1', geo.getAttribute('uv'));
@@ -226,6 +226,18 @@ export class LevelKit {
         ...q(0, 1, 2, 3), ...q(4, 7, 6, 5), ...q(0, 4, 5, 1), ...q(1, 5, 6, 2), ...q(2, 6, 7, 3), ...q(3, 7, 4, 0)]) });
     }
     if (grind) this.rail([x, yA + h + 0.04, zA], [x, yB + h + 0.04, zB]);
+  }
+
+  /** Everything another kit has made, set down here: moved to (x, y, z), turned by `yaw`. Its meshes join this kit's merge. */
+  graft(from: LevelKit, x: number, y: number, z: number, yaw: number): void {
+    const M = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z), wrap = (list: THREE.Object3D[], add: (o: THREE.Object3D) => void) => { if (!list.length) return; const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; g.add(...list); add(g); };
+    wrap(from.meshes, (g) => this.add(g)); wrap(from.ceilMeshes, (g) => this.add(g)); wrap(from.loose, (g) => this.addLoose(g));
+    for (const c of from.colliders) {
+      if (c.trimesh) { const v = new Float32Array(c.trimesh.vertices), p = new THREE.Vector3(), own = new THREE.Matrix4().makeRotationY(c.rotationY).setPosition(c.position); for (let i = 0; i < v.length; i += 3) { p.set(v[i], v[i + 1], v[i + 2]).applyMatrix4(own).applyMatrix4(M); v[i] = p.x; v[i + 1] = p.y; v[i + 2] = p.z; } this.trimesh({ vertices: v, indices: c.trimesh.indices }); }
+      else this.colliders.push({ position: c.position.clone().applyMatrix4(M), halfExtents: c.halfExtents.clone(), rotationY: c.rotationY + yaw });
+    }
+    for (const r of from.rails) this.rails.push({ start: r.start.clone().applyMatrix4(M), end: r.end.clone().applyMatrix4(M) });
+    for (const l of from.lights) { l.position.applyMatrix4(M); this.root.add(l); this.lights.push(l); }
   }
 
   finish(size: { width: number; depth: number; height: number }, groundHalf: number, ceilingCutY = Infinity): OfficeInterior {

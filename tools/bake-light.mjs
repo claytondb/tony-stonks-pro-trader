@@ -30,6 +30,10 @@ const LEVELS = {
   story_7_trainyard: { box: [[-38, 0.8, -44], [38, 10, 44]], step: [5.8, 3.0, 5.8], gain: 2.4, ref: 1.5, sky: 1 },
   story_8_rooftops: { box: [[-37, 0.4, -41], [37, 9.4, 41]], step: [5.3, 2.9, 5.5], gain: 4.2, ref: 1, sky: 1, chroma: 0.8 },
   story_9_finale: { box: [[-14, 0.4, -75], [14, 9.4, 87]], step: [4.7, 3.0, 5.6], gain: 3, ref: 1, sky: 1, chroma: 0.8 },
+  // The empty sites of the floor planner. What is put on them is lit by these, and casts its own shadows.
+  park_floor: { box: [[-23.4, 0.35, -23.4], [23.4, 7.9, 23.4]], step: [3.2, 1.5, 3.2], gain: 8, ref: 1.0, rooms: [[[-24, 0, -24], [24, 8.4, 24]]] },
+  park_roof: { box: [[-25.4, 0.4, -25.4], [25.4, 8, 25.4]], step: [5.5, 2.6, 5.5], gain: 4.2, ref: 1, sky: 1, chroma: 0.8 },
+  park_square: { box: [[-28, 0.4, -28], [28, 9, 28]], step: [4.9, 2.8, 4.9], gain: 7, ref: 1.5, sky: 1, chroma: 0.3 },
 };
 for (const id of Object.keys(LEVELS)) {
   if (ONLY && !ONLY.includes(id)) continue;

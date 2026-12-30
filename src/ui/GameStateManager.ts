@@ -12,6 +12,9 @@ import { getStoryLevelById, storyProgress, STORY_LEVELS, type StoryLevelData } f
 import { bindRows, cardMarkup, creditsMarkup, levelsMarkup, menuMarkup, storyMarkup, titleMarkup, type LevelCard } from './FrontEnd';
 import { MenuNav } from './MenuNav';
 import { bindShop, canBuy, shopMarkup } from './Shop';
+import { getHighScore, loadHighScores, progressOf, updateHighScore, type Rank } from '../gameplay/Records';
+import { find as findPark, kept, samples, tryOut, type Park } from '../park/Park';
+import { siteById } from '../park/Sites';
 import { pauseMarkup, resultsMarkup, type RunDetails } from './SessionScreens';
 
 export type GameState = 
@@ -26,7 +29,7 @@ export type GameState =
   | 'paused'
   | 'results'
   | 'story'
-  | 'editor';
+  | 'planner';
 
 // Player skin options
 export type PlayerSkin = 'tony_stonks' | 'stonks_guy';
@@ -71,66 +74,6 @@ function getDefaultSettings(): GameSettings {
   };
 }
 
-// High score storage key
-// '-2': points were rescaled to match THPS on 2026-12-27, so older scores do not compare. They are left where they were.
-const HIGH_SCORES_KEY = 'tony-stonks-highscores-2';
-
-export interface HighScoreEntry {
-  score: number;
-  rank: 'S' | 'A' | 'B' | 'C' | 'D';
-  date: string; // ISO date string
-}
-
-export interface HighScores {
-  [levelId: string]: HighScoreEntry;
-}
-
-// Load high scores from localStorage
-export function loadHighScores(): HighScores {
-  try {
-    const saved = localStorage.getItem(HIGH_SCORES_KEY);
-    if (saved) {
-      return JSON.parse(saved);
-    }
-  } catch (e) {
-    console.warn('Failed to load high scores:', e);
-  }
-  return {};
-}
-
-// Save high scores to localStorage
-export function saveHighScores(scores: HighScores): void {
-  try {
-    localStorage.setItem(HIGH_SCORES_KEY, JSON.stringify(scores));
-  } catch (e) {
-    console.warn('Failed to save high scores:', e);
-  }
-}
-
-// Get high score for a specific level
-export function getHighScore(levelId: string): HighScoreEntry | null {
-  const scores = loadHighScores();
-  return scores[levelId] || null;
-}
-
-// Update high score if the new score is higher
-// Returns true if it's a new high score
-export function updateHighScore(levelId: string, score: number, rank: 'S' | 'A' | 'B' | 'C' | 'D'): boolean {
-  const scores = loadHighScores();
-  const existing = scores[levelId];
-  
-  if (!existing || score > existing.score) {
-    scores[levelId] = {
-      score,
-      rank,
-      date: new Date().toISOString()
-    };
-    saveHighScores(scores);
-    return true;
-  }
-  return false;
-}
-
 export interface GameStateCallbacks {
   onStateChange?: (from: GameState, to: GameState) => void;
   onStartGame?: (levelId: string) => void;
@@ -138,8 +81,10 @@ export interface GameStateCallbacks {
   onResume?: () => void;
   onRetry?: () => void;
   onQuit?: () => void;
-  onOpenEditor?: () => void;
-  onBackToEditor?: () => void;
+  /** The page open over the floor planner, if one is, for the arrows and the controller. */
+  plannerScreen?: () => HTMLElement | null;
+  /** Start, on a controller, in the floor planner. */
+  onPlannerMenu?: () => void;
   onSkinChange?: (skin: PlayerSkin) => void;
   /** Keep going after the clock ran out, with no clock. */
   onFreeSkate?: () => void;
@@ -155,7 +100,7 @@ interface LevelResult {
   time: number;
   goalsCompleted: number;
   totalGoals: number;
-  rank: 'S' | 'A' | 'B' | 'C' | 'D';
+  rank: Rank;
   isNewHighScore: boolean;
   previousHighScore: number | null;
 }
@@ -183,7 +128,8 @@ export class GameStateManager {
   private titleGlitchTimeout: number | null = null;
   /** Where Back on the Options screen goes: the main menu, or the paused game. */
   private optionsFrom: 'menu' | 'paused' = 'menu';
-  private isPlayTesting: boolean = false;  // Track if playing from editor
+  /** The floor being ridden came straight off the planner, and that is where the way out goes. */
+  private fromPlanner = false;
   
   // Persistent background element (stays across menu transitions)
   private backgroundContainer: HTMLElement | null = null;
@@ -197,22 +143,23 @@ export class GameStateManager {
     this.initKeyboardControls();
     this.initContainers();
     new MenuNav({
-      screen: () => this.state === 'playing' || this.state === 'editor' || this.state === 'loading' ? null
+      screen: () => this.state === 'playing' || this.state === 'loading' ? null : this.state === 'planner' ? this.callbacks.plannerScreen?.() ?? null
         : (this.uiContainer.querySelector<HTMLElement>('#controls-overlay') ?? this.contentContainer),
       togglePause: () => {
         if (this.state === 'title') this.setState('menu');
         else if (this.state === 'playing') this.pauseGame();
         else if (this.state === 'paused') this.resumeGame();
+        else if (this.state === 'planner') this.callbacks.onPlannerMenu?.();
       },
       back: () => {
         const back = this.uiContainer.querySelector<HTMLElement>('#close-controls')
-          ?? this.contentContainer?.querySelector<HTMLElement>('#back-btn');
+          ?? (this.state === 'planner' ? this.callbacks.plannerScreen?.() : this.contentContainer)?.querySelector<HTMLElement>('#back-btn');
         if (back) back.click(); else if (this.state === 'paused') this.resumeGame();
       },
     }, this.uiContainer);
     // A pause that actually pauses: leaving the tab or the window stops the run, not just the picture.
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pauseGame(); });
-    window.addEventListener('blur', () => { if (this.state === 'playing' && !this.isPlayTesting) this.pauseGame(); });
+    window.addEventListener('blur', () => { if (this.state === 'playing') this.pauseGame(); });
   }
 
   private pauseGame(): void {
@@ -308,16 +255,17 @@ export class GameStateManager {
   }
   
   /**
-   * Set play testing mode (for editor integration)
-   */
-  setPlayTesting(value: boolean): void {
-    this.isPlayTesting = value;
-  }
-  
-  /**
    * Start playing a level
    */
   startLevel(levelId: string): void {
+    this.fromPlanner = false; tryOut(null);
+    this.play(levelId);
+  }
+
+  /** Ride a floor straight off the planner, as it stands, saved or not. */
+  ridePark(p: Park): void { this.fromPlanner = true; tryOut(p); this.play(`park:${p.uid}`); }
+
+  private play(levelId: string): void {
     this.currentLevelId = levelId;
     this.setState('playing');
     this.callbacks.onStartGame?.(levelId);
@@ -368,7 +316,7 @@ export class GameStateManager {
       this.contentContainer.innerHTML = '';
     }
     
-    // Show persistent background for menu states, hide for gameplay/editor
+    // The picture behind the menus; not behind the game or the planner.
     const menuStates: GameState[] = ['title', 'menu', 'level_select', 'story_select', 'shop', 'options'];
     const showBg = menuStates.includes(this.state) && !(this.state === 'options' && this.optionsFrom === 'paused');
     
@@ -376,9 +324,9 @@ export class GameStateManager {
       this.backgroundContainer.style.display = showBg ? 'block' : 'none';
     }
     
-    // Hide content container for editor (editor manages its own UI)
+    // The planner has its own paper round the edge.
     if (this.contentContainer) {
-      this.contentContainer.style.display = this.state === 'editor' ? 'none' : 'block';
+      this.contentContainer.style.display = this.state === 'planner' ? 'none' : 'block';
     }
     
     switch (this.state) {
@@ -519,7 +467,7 @@ export class GameStateManager {
       { label: 'Story', action: 'story', note: 'Escape the SEC on an office chair, one floor at a time.' },
       { label: 'Free skate', action: 'levels', note: 'Two minutes, a list of goals, and a high score to beat.' },
       { label: 'Upgrades', action: 'shop', note: `${storyProgress.getStonks() ? '$' + storyProgress.getStonks().toLocaleString('en-US') + ' to spend' : 'Spend what you earn'} on better parts for the chair.` },
-      { label: 'Level editor', action: 'editor', note: 'Build somewhere of your own and ride it straight away.' },
+      { label: 'Floor planner', action: 'planner', note: 'Build a floor of your own, piece by piece, and ride it straight away.' },
       { label: 'Options', action: 'options', note: 'Controls, camera, assists, sound and graphics.' },
       { label: 'Credits', action: 'credits', note: 'Who to blame.' },
       ...(desktop ? [{ label: 'Quit', action: 'quit', note: 'Back to the desktop. The work one.' }] : []),   // only the Windows app has somewhere to quit to
@@ -528,7 +476,7 @@ export class GameStateManager {
     bindRows(root, (row) => { note.textContent = row.dataset.note ?? ''; });
     const go: Record<string, () => void> = {
       story: () => this.setState('story_select'), levels: () => this.setState('level_select'), shop: () => { this.shopFrom = 'menu'; this.setState('shop'); },
-      editor: () => { this.setState('editor'); this.callbacks.onOpenEditor?.(); },
+      planner: () => this.setState('planner'),
       options: () => { this.optionsFrom = 'menu'; this.setState('options'); },
       credits: () => { root.innerHTML = creditsMarkup(); this.bindBack(); },
       quit: () => { void desktop?.quit(); },
@@ -540,17 +488,16 @@ export class GameStateManager {
 
   private renderLevelSelect(): void {
     const root = this.contentContainer!, scores = loadHighScores();
+    const floors = (list: { uid: string; pic: string }[], part: string, how: string) => list.flatMap((f, i) => { const p = findPark(f.uid); return p ? [{ id: `park:${f.uid}`, name: p.name, pic: f.pic, about: `${siteById(p.site).name}, ${p.pieces.length} pieces. ${how}`, ...(i === 0 ? { part } : {}) }] : []; });
     const levels: LevelCard[] = [
       { id: 'ch1_office', name: 'Cubicle Chaos', about: 'One ramp the length of the wall, a pool next door, and security on every floor.' },
       { id: 'ch1_garage', name: 'Parking Lot Panic', about: "Level B2. Low ceiling, long lanes, other people's cars." },
       { id: 'ch2_downtown', name: 'Street Smart', about: 'Three levels of steps and banks round a drained fountain, with the whole market watching.' },
+      ...floors(kept().map((k) => ({ uid: k.uid, pic: k.thumb })), 'Your floors', 'Built by you in the floor planner.'),
       // Everywhere the story has taken him. Its first level is Cubicle Chaos, which is already here.
       ...STORY_LEVELS.filter((l) => l.storyOrder > 1).map((l, i) => ({ id: `${l.id}~free`, name: l.name, about: FREE_ABOUT[l.id] ?? l.subtitle ?? '', locked: !storyProgress.getState().levelProgress[l.id]?.unlocked, ...(i === 0 ? { part: 'From the story' } : {}) })),
-    ].map((l) => {
-      let p: Partial<LevelCard> = {};
-      try { p = JSON.parse(localStorage.getItem('tsp_level_' + l.id) ?? '{}'); } catch { /* unreadable: shown as not played */ }
-      return { goals: 0, goalsTotal: 0, gaps: 0, gapsTotal: 0, ...p, ...l, best: scores[l.id]?.score ?? null };
-    });
+      ...floors(samples().map((f) => ({ uid: f.uid, pic: `./ui/levels/${f.uid}.jpg` })), 'From the floor planner', 'Open it in the floor planner to pull it apart.'),
+    ].map((l) => ({ ...progressOf(l.id), ...l, best: scores[l.id]?.score ?? null }));
     root.innerHTML = levelsMarkup(levels);
     const card = root.querySelector('#fe-card')!;
     bindRows(root, (row) => { const l = levels.find((q) => q.id === row.dataset.id); if (l) card.innerHTML = cardMarkup(l); });
@@ -596,7 +543,7 @@ export class GameStateManager {
   }
 
   private renderPauseMenu(): void {
-    this.contentContainer!.innerHTML = pauseMarkup(this.callbacks.getRunDetails?.() ?? null, this.isPlayTesting);
+    this.contentContainer!.innerHTML = pauseMarkup(this.callbacks.getRunDetails?.() ?? null, this.fromPlanner);
 
     this.contentContainer!.querySelectorAll('.ss-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -617,9 +564,9 @@ export class GameStateManager {
             this.optionsFrom = 'paused';
             this.setState('options');
             break;
-          case 'backToEditor':
-            this.isPlayTesting = false;
-            this.callbacks.onBackToEditor?.();
+          case 'planner':
+            this.callbacks.onQuit?.();
+            this.setState('planner');
             break;
           case 'quit':
             this.callbacks.onQuit?.();
@@ -715,14 +662,17 @@ export class GameStateManager {
   private renderResults(): void {
     if (!this.lastResult) return;
     
-    this.contentContainer!.innerHTML = resultsMarkup(this.lastDetails, this.lastResult, { next: this.nextStoryLevel()?.name ?? null, shop: canBuy() });
+    this.contentContainer!.innerHTML = resultsMarkup(this.lastDetails, this.lastResult, { next: this.nextStoryLevel()?.name ?? null, shop: canBuy(), planner: this.fromPlanner });
 
     this.contentContainer!.querySelectorAll('.ss-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const action = btn.getAttribute('data-action');
         switch (action) {
           case 'retry':
-            this.startLevel(this.currentLevelId);
+            this.play(this.currentLevelId);
+            break;
+          case 'planner':
+            this.setState('planner');
             break;
           case 'freeSkate':
             // The run is banked; stay in the level with the clock off, for lines and leftover goals.

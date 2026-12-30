@@ -90,7 +90,8 @@ export function buildLobby(): OfficeInterior {
     k.quarter(white, s * 10, ZU + QD, Math.PI, 10, UP, QD, 0.35, { coping: brass });
     for (const x of [4.5, 15.5]) { k.block(green, s * x, ZU + 0.75, 1, UP, 2.1, { map: true }); k.block(brass, s * x, ZU + 0.75, 1.06, 0.06, 2.16, { y: UP, collide: false }); }
     // Travelator.
-    const x0 = 16.0, x1 = 20.6, zb = 0.4, cx = s * (x0 + x1) / 2; const belt = rubber.clone(); belt.side = THREE.DoubleSide; k.slab(belt, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0, ZU, UP, zb, 0, 0.3);
+    const x0 = 16.0, x1 = 20.6, zb = 0.4, cx = s * (x0 + x1) / 2; const belt = rubber.clone(); belt.side = THREE.DoubleSide; k.slab(belt, (s > 0 ? x0 : -x1) + 0.012, (s > 0 ? x1 : -x0) - 0.012, ZU, UP, zb, 0, 0.3);      // clear of the marble each side
+   
     for (let i = 1; i < 30; i++) { const t = i / 30, m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.3, 0.012, 0.05), i % 10 === 0 ? plain(0xd8b23a, 0.6) : plain(0x4a4d52, 0.5, 0.4)); m.position.set(cx, UP * (1 - t) + 0.012, ZU + (zb - ZU) * t); m.rotation.x = Math.atan2(UP, zb - ZU); k.add(m); }
     for (const x of [s * x0, s * x1]) { k.railing(steel, x, ZU + 0.2, UP, zb - 0.2, 0.05, 0.95, true, true); const len = Math.hypot(zb - ZU, UP); const g = new THREE.Mesh(metreBox(0.02, 0.72, len - 0.6), glass); g.position.set(x, UP / 2 + 0.5, (ZU + zb) / 2); g.rotation.x = Math.atan2(UP, zb - ZU); panes.push(g); }
     k.prism(green, [[ZU, 0], [zb - 1.6, 0], [ZU, UP - 0.28]], x1 - x0 - 0.04, cx, 0, 0, { map: false });
@@ -131,7 +132,7 @@ export function buildLobby(): OfficeInterior {
   }
   k.hump(white, 0, 23.2, 0, 4.6, 2.2, 2.4, 0.85); for (const s of [-1, 1]) k.block(green, s * 2.34, 23.2, 0.12, 0.85, 2.3, { collide: false });
   const g = new Greenery(33); for (const s of [-1, 1]) { g.tree(s * 9.4, 24.8, 6.2, { y: 0.5, spread: 2.1, clear: 0.36 }); for (const z of [22.4, 27.2]) g.hedge(s * 9.4, z, 1.3, 0.75, 1.2, { y: 0.5, round: 1 }); }
-  for (const [x, z] of [[-13.4, Z0 + 1], [13.4, Z0 + 1]]) k.placeProp(makePottedPlant({ seed: 90 + x, variant: 0 }), x, UP, z, 0.4, false, false);
+  for (const [x, z] of [[-13.4, Z0 + 1], [13.4, Z0 + 1]]) k.placeProp(makePottedPlant({ seed: 90 + x, variant: 2 }), x, UP, z, 0.4, false, false);
 
   // ---- the glass front, and the street through it ---------------------------------------------------------------------
   const top2 = 8.6, bay = 2.2; for (let x = -X; x <= X + 0.01; x += bay) { if (Math.abs(x) < 3.5) continue; k.block(dark, x, Z1, 0.12, top2, 0.28, { collide: false }); }

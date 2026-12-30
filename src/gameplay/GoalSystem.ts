@@ -1728,6 +1728,16 @@ export function hasGoalSetFor(levelId: string): boolean {
  *
  * The returned object is a deep copy — mutate it freely.
  */
+/** A floor somebody planned: the scores, a line to land, and whatever they put down to collect, knock over or grind. */
+export function parkGoalSet(levelId: string, levelName: string, p: { letters: Vec3[]; smash: { label: string; position: Vec3 }[]; rails: number }): LevelGoalSet {
+  const goals = [...scoreTierGoals(10000, 50000, 100000, { high: 1500, pro: 4000, sick: 9000 })];
+  if (p.letters.length === 6) goals.push(lettersGoal(letters(p.letters), 2500));
+  if (p.smash.length) goals.push(smashGoal(p.smash.length === 1 ? `Knock over the ${p.smash[0].label.toLowerCase()}` : `Knock over all ${p.smash.length} things that fall over`, p.smash.length, 1500, p.smash.map((s, i) => ({ id: `park_${i + 1}`, ...s }))));
+  if (p.rails > 2) goals.push(trickAtGoal('park_grinds', 'Land 5 grinds', { id: 'the_floor', label: 'the floor', center: [0, 2, 0], radius: 60, height: 30 }, GRIND_TRICK_IDS, 5, 1500));
+  goals.push(comboGoal(7500, 1500), timeGoal('survive', 120, 1500, 'Skate the full 2 minute session'));
+  return { levelId, levelName, highScore: 10000, proScore: 50000, sickScore: 100000, goals };
+}
+
 /** A story place with nobody after you: its scores, letters, gaps and jobs on the free-skate clock, and no way out. */
 export function freeGoalSetFor(levelId: string): LevelGoalSet {
   const s = defaultGoalSetFor(levelId); s.goals = s.goals.filter((g) => g.kind !== 'escape' && !(g.kind === 'time' && (g.timeMode ?? 'under') === 'under'));

@@ -198,11 +198,27 @@ WASD scheme; coasting drag; wall-climb/bounce fix in `raycastGround`; air steer 
 the line; on-screen grind prompt; office QPs face the room and collide on the true curve; transition physics
 (slope gravity 8 up / 22 down, release at 72°, fall-line re-entry).
 
+## The floor planner (2026-12-29)
+
+The old level editor was a separate web page inside the game: its own grey renderer, emoji buttons, and a play test on a field under a
+painted sky, with objects none of the levels use. It is gone (it is in git before this date), and so are the 1,550 lines of `Game.ts`
+that built its objects, the unused level manager, and the 119 MB of models only it loaded (kept in `assets/old-models/`, not shipped).
+
+- `src/park/` is its replacement. It runs in the real level, in the real light, so the plan is the park. 54 pieces on six shelves, three
+  empty sites with baked light, 200 pieces a floor, undo, stacking, sharing as a line of text, mouse and keys or a controller.
+- A floor is a level: goals, letters, guards, minimap, high score. It is listed in Free skate. Changing a saved floor clears its records.
+- A ramp's origin is its coping, so ramps and corners meet on the half-metre grid whatever their depth.
+- A site's own ledges are cut where a ramp is pushed against the wall (`clearEdges` in `Park.ts`): a rail must be free from end to end.
+- Piece ids are in share codes. Add to the list; never renumber (a unit test holds the line).
+- Three ready-made floors (Casual Friday, Sky High, Lunch Break) are both levels and examples to pull apart.
+- Tests: `tests/park.test.ts`, `tools/park.mjs` (works it like a person), `tools/place-test.mjs park:everything` (one of each, ridden).
+- Not done: moving several pieces at once; gaps the player names himself; a way to browse other people's floors (that needs a server).
+
 ## Open work
 
 1. Owner play-test: security, the two-minute clock and the straighter ramps are feel changes. Their feel outranks numbers.
 2. `POLISH_BACKLOG.md`, from the top: wall dressing, then an identity for the upper floor.
-3. The other story levels: chapters 3 to 9 still need the rebuild chapter 1, the garage and the stairwell got.
+3. The other story levels: done (2026-12-29).
 4. THPS 1+2 comparison (owner, 2026-12-27): play it, measure it, score both games, iterate. See `THPS-REFERENCE.md` once it exists.
 5. Steam: overlay, achievements, cloud saves (test the overlay early, it is unreliable under Electron).
 

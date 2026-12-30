@@ -151,6 +151,7 @@ import {
   makePlanterLedge,
   makePoolTable,
   makePottedPlant,
+  makeShrub,
   makePrinter,
   makeScatterPaper,
   makeServerRack,
@@ -1180,7 +1181,6 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     // a quarter pipe running into them are left alone.
     const CH = 4.4, CN = 7;
     const planterSoilMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 1.0 });
-    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x2f6b35, roughness: 0.9, flatShading: true });
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as [number, number][]) {
       const cx = sx * halfW, cz = sz * halfD;
       const clash = sz < 0 || items.some((it) => it.type === 'qp' && Math.abs(it.x - cx) < it.hw + CH + 0.5 && Math.abs(it.z - cz) < CH + 2);
@@ -1230,9 +1230,9 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
           halfExtents: new THREE.Vector3(HB, 1.2, HB / Math.SQRT2 - 0.1), rotationY: Math.atan2(-sx, -sz),
         });
         for (const [f1, f2, r, y] of [[0.5, 0.5, 0.95, 0.55], [1.35, 0.42, 0.62, 0.34], [0.42, 1.35, 0.62, 0.34], [0.55, 0.55, 0.7, 1.35], [2.3, 0.22, 0.36, 0.2], [0.22, 2.3, 0.36, 0.2]]) {
-          const bush = new THREE.Mesh(withUV1(new THREE.IcosahedronGeometry(r, 1)), hedgeMat);
+          const bush = makeShrub(r, Math.round(f1 * 10 + f2 * 7));
           bush.position.set(cx - sx * f1, T + y, cz - sz * f2);
-          bush.scale.set(1, 0.9, 1); bush.rotation.y = f1 * 7 + f2 * 3 + cx; bush.castShadow = bush.receiveShadow = true;
+          bush.scale.set(1, 0.9, 1); bush.rotation.y = f1 * 7 + f2 * 3 + cx;
           acc.staticProps.push(bush);
         }
       }
@@ -1293,7 +1293,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
       place(acc, makeCouch({ length: 2.4, seed: 5000 + Math.round(lx), tint: 0x6f82a8 }), lx - fx * 1.2, 0, lz - fz * 1.2, face,
         { collide: true, grind: true });
       place(acc, makeArmchair({ seed: 5010 + Math.round(lz), tint: 0x93b1ab }), lx + fz * 1.8, 0, lz - fx * 1.8, face - 0.6, { collide: false });
-      place(acc, makePottedPlant({ seed: 5020 + Math.round(lx + lz) }), lx - fz * 2.0, 0, lz + fx * 2.0, 0, { collide: false });
+      place(acc, makePottedPlant({ seed: 5020 + Math.round(lx + lz), variant: 2 }), lx - fz * 2.0, 0, lz + fx * 2.0, 0, { collide: false });
       acc.wear.push({ x: lx, z: lz, width: 4.2, depth: 3.4, rotation: face, strength: 0.25 });
     }
     // A coffee point in front of the lift: an island counter, grindable both sides.
@@ -1480,7 +1480,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
         cx, DECK_Y, 20.6, 0, { collide: true, grind: true });
       place(acc, makeDesk({ variant: 0, seed: 1023 + sx }), cx, DECK_Y, 18.4, sx < 0 ? 0.4 : -0.4, { collide: false });
       place(acc, makeDeskChair({ variant: 0, seed: 1025 + sx }), cx, DECK_Y, 17.4, 3.0, { collide: false });
-      place(acc, makePottedPlant({ seed: 1027 + sx }), sx * 21.4, DECK_Y, 16.6, 0, { collide: false });
+      place(acc, makePottedPlant({ seed: 1027 + sx, variant: 2 }), sx * 21.4, DECK_Y, 16.6, 0, { collide: false });
       place(acc, makeArmchair({ seed: 1029 + sx, tint: 0x93b1ab }), sx * 16.6, DECK_Y, 19.4, sx * 1.3, { collide: false });
     }
 
@@ -1518,7 +1518,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
     runLedge(-1.0, 11.0, -1.0, 15.0, { y: DECK_Y, seed: 4200, wear: false });
     runLedge(9.5, 10.8, 9.5, 15.2, { y: DECK_Y, seed: 4300, wear: false });
     place(acc, makeFilingCabinet({ variant: 1, seed: 1047 }), -12.0, DECK_Y, 14.2, 0, { collide: false });
-    place(acc, makePottedPlant({ seed: 1049 }), -13.4, DECK_Y, 12.4, 0, { collide: false });
+    place(acc, makePottedPlant({ seed: 1049, variant: 2 }), -13.4, DECK_Y, 12.4, 0, { collide: false });
     place(acc, makeExitSign({ seed: 1051 }), 8.0, DECK_Y + 2.5, halfD - 0.2, Math.PI, { collide: false });
   }
 

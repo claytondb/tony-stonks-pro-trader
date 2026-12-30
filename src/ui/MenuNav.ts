@@ -34,7 +34,7 @@ export class MenuNav {
     document.head.appendChild(style);
 
     window.addEventListener('keydown', (e) => {
-      if (!this.host.screen()) return;
+      if (!this.host.screen() || /^(textarea|text)$/.test((document.activeElement as HTMLInputElement | null)?.type ?? '')) return;      // someone is writing
       const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, string>)[e.code];
       if (dir) { this.move(dir); e.preventDefault(); }
       else if (e.code === 'Enter' && this.focus && document.activeElement !== this.focus) { this.press(); e.preventDefault(); }

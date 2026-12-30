@@ -299,6 +299,8 @@ export class PostFX {
   }
 
   /** 0 = stationary, 1 = flat out. Opens the shutter. */
+  /** Nothing is moving that should smear: the camera is being pushed about over a plan. */
+  still = false;
   setSpeed(n: number): void { this.speedTarget = Math.min(1, Math.max(0, n || 0)); }
 
   /** 0..1 impact flash + zoom punch, gone in ~0.3 s. */
@@ -358,7 +360,7 @@ export class PostFX {
     u.uPrevViewProj.value.copy(cut ? this.viewProj : this.prevViewProj);
     u.uToWorld.value.copy(this.viewProj).invert();
     // Same smear for the same movement at any frame rate.
-    u.uShutter.value = (BLUR.slow + (BLUR.fast - BLUR.slow) * this.speed) * (1 / 60 / d);
+    u.uShutter.value = this.still ? 0 : (BLUR.slow + (BLUR.fast - BLUR.slow) * this.speed) * (1 / 60 / d);
     this.prevViewProj.copy(this.viewProj); this.prevEye.copy(camera.position); this.prevQuat.copy(camera.quaternion);
 
     if (this.smaa && this.ldrRT) {

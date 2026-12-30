@@ -39,10 +39,10 @@ export const bark = (color = 0x6a5442, light = 0x9a8266) => once(`bark${color}${
   const S = 512, r1 = ridged(S, 11, 3, 5, 0.55, 101), r2 = ridged(S, 26, 9, 3, 0.5, 102), moss = fbm(S, 3, 5, 4, 0.5, 103), A = rgb(color), B = rgb(light);
   return material('bark', bake(S, 4.5, (_u, _v, i) => { const h = 1 - Math.pow(r1[i], 1.6) * 0.75 - 0.2 * r2[i], c0 = mix(A, B, h * 0.9), c = mix(c0, [86, 98, 52], ss(0.62, 0.8, moss[i]) * 0.5), k = 0.45 + 0.7 * h; return { c: [c[0] * k, c[1] * k, c[2] * k], h, r: 0.92, ao: 0.4 + 0.6 * h }; }), { relief: 1.2 });
 });
-/** Flat roof: mineral felt in one-metre rolls, seams bitumened down, puddled dirt. */
-export const roofFelt = (color = 0x8d8a86) => once(`felt${color}`, () => {
+/** Flat roof: mineral felt in one-metre rolls, seams bitumened down, puddled dirt. Less dirt where there is a lot of roof, or the repeat shows. */
+export const roofFelt = (color = 0x8d8a86, dirty = 1) => once(`felt${color}${dirty}`, () => {
   const S = 1024, grit = fbm(S, 150, 150, 2, 0.6, 111), dirt = fbm(S, 4, 4, 5, 0.55, 112), tar = fbm(S, 3, 40, 3, 0.5, 113), cr = ridged(S, 6, 6, 5, 0.5, 114), A = rgb(color);
-  const m = material('roofFelt', bake(S, 1.8, (u, _v, i) => { const s = Math.abs(((u * 2) % 1) - 0.5) * 2, w = 0.93 + 0.03 * tar[i], seam = ss(w - 0.01, w + 0.012, s), k = (0.72 + 0.34 * grit[i]) * lerp(1.06, 0.76, ss(0.45, 0.8, dirt[i])) * (1 - 0.10 * Math.pow(cr[i], 16)); let c: RGB = [A[0] * k, A[1] * k, A[2] * k]; c = mix(c, [58, 57, 56], seam * 0.55); return { c, h: 0.4 + 0.25 * grit[i] + 0.3 * seam, r: lerp(0.92, 0.55, seam), ao: 1 - 0.25 * seam }; }), { relief: 0.9 }); addWear(m, { albedo: 0.2, rough: 0.16, scale: 0.05 }); return m;
+  const m = material('roofFelt', bake(S, 1.8, (u, _v, i) => { const s = Math.abs(((u * 2) % 1) - 0.5) * 2, w = 0.93 + 0.03 * tar[i], seam = ss(w - 0.01, w + 0.012, s), k = (0.72 + 0.34 * grit[i]) * lerp(1.06, 1.06 - 0.3 * dirty, ss(0.45, 0.8, dirt[i])) * (1 - 0.10 * Math.pow(cr[i], 16)); let c: RGB = [A[0] * k, A[1] * k, A[2] * k]; c = mix(c, [58, 57, 56], seam * 0.55); return { c, h: 0.4 + 0.25 * grit[i] + 0.3 * seam, r: lerp(0.92, 0.55, seam), ao: 1 - 0.25 * seam }; }), { relief: 0.9 }); addWear(m, { albedo: 0.2, rough: 0.16, scale: 0.05 }); return m;
 });
 /** Painted corrugated steel (containers, wagons, sheds): ribs across u, ten to the UV unit. */
 export const corrugated = (color: number, rust = 0.5, ribs = 8) => once(`corr${color}${rust}${ribs}`, () => {

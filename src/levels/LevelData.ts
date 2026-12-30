@@ -3,62 +3,6 @@
  * Defines the structure of level configurations
  */
 
-// Object types that can be placed in a level
-export type ObjectType = 
-  | 'rail'
-  | 'rail_angled'
-  | 'rail_curved'
-  | 'ramp'
-  | 'quarter_pipe'
-  | 'quarter_pipe_small'
-  | 'quarter_pipe_med'
-  | 'quarter_pipe_large'
-  | 'half_pipe'
-  | 'fun_box'
-  | 'stairs'
-  | 'platform'
-  | 'wall'
-  | 'desk'
-  | 'cubicle'
-  | 'water_cooler'
-  | 'elevator'
-  | 'escalator'
-  | 'planter'
-  | 'car'
-  | 'bench'
-  | 'trash_can'
-  | 'cone'
-  | 'barrier'
-  | 'building'
-  | 'building_small'
-  | 'building_medium'
-  | 'building_large'
-  | 'building_wide'
-  | 'shrub_small'
-  | 'shrub_medium'
-  | 'shrub_large'
-  | 'tree_small'
-  | 'kicker'
-  | 'manual_pad'
-  | 'pool'
-  // Indoor office objects
-  | 'wall_indoor'
-  | 'ceiling_slab'
-  | 'ceiling_panel'
-  | 'fluorescent_light'
-  | 'filing_cabinet'
-  | 'printer'
-  | 'exit_sign'
-  | 'building_large';
-
-export interface LevelObject {
-  type: ObjectType;
-  position: [number, number, number];
-  rotation?: [number, number, number]; // Euler angles in degrees
-  scale?: [number, number, number];
-  params?: Record<string, unknown>; // Type-specific parameters
-}
-
 export interface SpawnPoint {
   position: [number, number, number];
   rotation: number; // Y rotation in degrees
@@ -109,7 +53,6 @@ export interface LevelData {
   };
   
   // Level objects
-  objects: LevelObject[];
   
   // Collectibles
   collectibles?: CollectiblePlacement[];
@@ -185,7 +128,6 @@ export const LEVELS: LevelData[] = [
     // has a real 14-tread flight now, and two staircases 4 m apart is one too many.
     // No level-data objects: the ground floor's skate features are CUBICLE_CHAOS_LAYOUT,
     // built by OfficeLevel.buildSkateFloor (see src/world/CubicleChaosLayout.ts).
-    objects: [],
 
     collectibles: [
       { type: 'document', position: [-4.2, 1, -10], value: 100 },
@@ -247,7 +189,6 @@ export const LEVELS: LevelData[] = [
     },
     
     // The garage is built by src/world/GarageLevel.ts (columns, bays, cars, banks, exit ramp).
-    objects: [],
     
     goals: [
       { type: 'score', target: 10000, description: 'Score 10,000 points', reward: 2000 },
@@ -283,7 +224,6 @@ export const LEVELS: LevelData[] = [
     // Built in src/world/PlazaLevel.ts
     spawnPoint: { position: [0, 3.5, -31], rotation: 0 },
     bounds: { minX: -32, maxX: 32, minZ: -39, maxZ: 38 },
-    objects: [],
     
     goals: [
       { type: 'score', target: 25000, description: 'Score 25,000 points', reward: 5000 },
@@ -298,9 +238,11 @@ export const LEVELS: LevelData[] = [
 
 // Import story levels
 import { STORY_LEVELS, StoryLevelData } from '../story/StoryLevels';
+import { parkLevel } from '../park/Park';
 
 // Combined level getter (checks both free skate and story levels)
 export function getLevelById(id: string): LevelData | undefined {
+  const planned = parkLevel(id); if (planned) return planned;
   // Check free skate levels first
   const freeSkateLevel = LEVELS.find(level => level.id === id);
   if (freeSkateLevel) return freeSkateLevel;

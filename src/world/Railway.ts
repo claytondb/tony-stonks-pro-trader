@@ -23,7 +23,7 @@ export function boxcar(k: PlaceKit, x: number, z: number, y: number, color: numb
 }
 /** A flat wagon; `ramps` puts a plate up at its -z and/or +z end. */
 export function flatcar(k: PlaceKit, x: number, z: number, y: number, o: { L?: number; ramps?: [boolean, boolean]; run?: number; stakes?: boolean } = {}): void {
-  const L = o.L ?? 12, W = 2.9, m = decking(0x8f7c62), D = y + DECK_H, steel = k.steel; frame(k, x, z, y, L); k.block(m, x, z, W, 0.1, L, { y: D - 0.02, collide: false }); k.box(x, (D + 0.08) / 2, z, W / 2, (D + 0.08) / 2, L / 2); k.foot.push({ x, z, w: W, d: L, rail: true }); const run = o.run ?? 5, plate = plain(0xb08a4a, 0.62, 0.15);
+  const L = o.L ?? 12, W = 2.9, m = decking(0x8f7c62), D = y + DECK_H, steel = k.steel; frame(k, x, z, y, L); k.block(m, x, z, W, 0.1, L + 0.04, { y: D - 0.02, collide: false }); k.box(x, (D + 0.08) / 2, z, W / 2, (D + 0.08) / 2, L / 2); k.foot.push({ x, z, w: W, d: L, rail: true }); const run = o.run ?? 5, plate = plain(0xb08a4a, 0.62, 0.15);
   (o.ramps ?? [false, false]).forEach((on, i) => { if (!on) return; k.prism(plate, [[-run, 0], [0, DECK_H + 0.08], [0, DECK_H - 0.1], [-run + 0.5, 0]], W - 0.1, x, z + (i ? L / 2 : -L / 2), i ? Math.PI : 0, { y }); });
   if (o.stakes === false) for (const s of [-1, 1]) k.rail([x + s * (W / 2 - 0.02), D + 0.11, z - L / 2], [x + s * (W / 2 - 0.02), D + 0.11, z + L / 2]); else for (const s of [-1, 1]) k.grindRail(steel, [x + s * (W / 2 - 0.08), D + 0.72, z - L / 2 + 0.3], [x + s * (W / 2 - 0.08), D + 0.72, z + L / 2 - 0.3], { ground: D + 0.08, every: 2, r: 0.045 });
 }

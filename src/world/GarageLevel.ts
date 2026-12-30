@@ -380,7 +380,7 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
     const isl = new THREE.Mesh(new THREE.BoxGeometry(ix * 2, kerbH, iz * 2), jerseyMat);
     isl.position.set(0, kerbH / 2, 0); isl.receiveShadow = true; add(isl);
     const kerbPaint = new THREE.Mesh(new THREE.BoxGeometry(ix * 2 + 0.02, 0.08, iz * 2 + 0.02), hazMat);
-    kerbPaint.position.set(0, kerbH - 0.04, 0); add(kerbPaint);
+    kerbPaint.position.set(0, kerbH - 0.046, 0); add(kerbPaint);      // its top just under the island's: level with it, the two flickered through each other
     box(0, kerbH / 2, 0, ix, kerbH / 2, iz);
     for (const s of [-1, 1]) rail([-ix + 0.2, kerbH + 0.02, s * iz], [ix - 0.2, kerbH + 0.02, s * iz]);
     // The booth: glazed hut.

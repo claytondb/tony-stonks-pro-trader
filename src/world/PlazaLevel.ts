@@ -144,16 +144,16 @@ function corner(k: PlaceKit, m: THREE.Material, x: number, z: number, a0: number
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2)); g.setAttribute('uv1', g.getAttribute('uv')); g.computeVertexNormals(); k.mesh(g, m, 0, 0, 0); k.trimesh({ vertices: new Float32Array(pos), indices: new Uint32Array(pos.length / 3).map((_, i) => i) });
 }
 /** Steps down towards +z. The wheels run on their noses. */
-function flight(k: PlaceKit, m: THREE.Material, nose: THREE.Material, x0: number, x1: number, z: number, y: number, run: number, y0: number, n: number): void {
+export function flight(k: PlaceKit, m: THREE.Material, nose: THREE.Material, x0: number, x1: number, z: number, y: number, run: number, y0: number, n: number): void {
   const w = x1 - x0, x = (x0 + x1) / 2, h = (y - y0) / n, d = run / n; for (let i = 0; i < n; i++) { const top = y - (i + 1) * h; if (top > y0 + 0.001) k.block(m, x, z + (i + 0.5) * d + d / 2, w, top - y0 - 0.03, d * 2, { y: y0, collide: false, cast: false }); k.block(nose, x, z + (i + 0.5) * d + 0.02, w, 0.05, d + 0.04, { y: top - 0.05 + h, collide: false, cast: false }); }
   k.box(x, y0 - 0.2, z + run / 2, 0.01, 0.01, 0.01); const t = [x0, y, z, x1, y, z, x1, y0, z + run, x0, y0, z + run]; k.trimesh({ vertices: new Float32Array(t), indices: new Uint32Array([0, 2, 1, 0, 3, 2]) }); k.foot.push({ x, z: z + run / 2, w, d: run, rail: false });
 }
 /** The low wall beside a flight: flat, down with the steps, flat again. */
-function hubba(k: PlaceKit, m: THREE.Material, edge: THREE.Material, x: number, z: number, y: number, run: number, y0: number): void {
+export function hubba(k: PlaceKit, m: THREE.Material, edge: THREE.Material, x: number, z: number, y: number, run: number, y0: number): void {
   const h = 0.52, a = 1.1, b = 0.8; k.prism(m, [[z - a, y0], [z - a, y + h], [z + 0.1, y + h], [z + run + 0.1, y0 + h], [z + run + b, y0 + h], [z + run + b, y0]], 0.5, x, 0, 0, { map: false }); const p: P2[] = [[y + h, z - a], [y + h, z + 0.1], [y0 + h, z + run + 0.1], [y0 + h, z + run + b]];
   for (let i = 0; i < 3; i++) { k.rail([x, p[i][0] + 0.03, p[i][1]], [x, p[i + 1][0] + 0.03, p[i + 1][1]]); for (const s of [-0.24, 0.24]) k.tube(edge, [x + s, p[i][0], p[i][1]], [x + s, p[i + 1][0], p[i + 1][1]], 0.022); } k.foot.push({ x, z: z + run / 2, w: 0.5, d: run + a + b, rail: true });
 }
-function handrail(k: PlaceKit, m: THREE.Material, x: number, z: number, y: number, run: number, y0: number): void {
+export function handrail(k: PlaceKit, m: THREE.Material, x: number, z: number, y: number, run: number, y0: number): void {
   const h = 0.72, a = 0.5, on = (q: number) => (q < z ? y : q > z + run ? y0 : y - ((q - z) / run) * (y - y0)), p: V3[] = [[x, y + h, z - a], [x, y + h, z], [x, y0 + h, z + run], [x, y0 + h, z + run + a]]; k.bend(m, [[x, y + 0.2, z - a - 0.12], [x, y + h - 0.06, z - a - 0.1], p[0]], 0.045); k.bend(m, [p[3], [x, y0 + h - 0.06, z + run + a + 0.1], [x, y0 + 0.2, z + run + a + 0.12]], 0.045);
   for (let i = 0; i < 3; i++) { k.tube(m, p[i], p[i + 1], 0.045, 10); k.rail([p[i][0], p[i][1] + 0.045, p[i][2]], [p[i + 1][0], p[i + 1][1] + 0.045, p[i + 1][2]]); } for (let i = 0; i <= 3; i++) { const q = z + (i / 3) * run; k.tube(m, [x, on(q) - 0.1, q], [x, on(q) + h, q], 0.032); } k.foot.push({ x, z: z + run / 2, w: 0.3, d: run + 1, rail: true });
 }

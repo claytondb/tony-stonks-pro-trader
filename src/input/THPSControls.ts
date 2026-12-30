@@ -897,6 +897,9 @@ export class THPSControls {
     return rows;
   }
 
+  /** Forget every key that is down or was just pressed: they were meant for something else. */
+  letGo(): void { this.clearKeys(); this.resetTransientState(); }
+
   /** Detach every listener. Safe to call twice. */
   dispose(): void {
     if (this.disposed) return;

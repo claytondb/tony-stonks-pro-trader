@@ -178,7 +178,8 @@ const SHADOW_OUTDOOR: ShadowSpec = {
   radius: 36,
   distance: 70,
   castHeight: 70, // buildings should cast their full height outdoors
-  mapSize: 2048,
+  // 72 m over 2048 was 35 mm a texel, coarser than the folds of his shirt: it speckled itself across the shoulders. 4096 is 18.
+  mapSize: 4096,
   bias: -0.0005,
   normalBias: 0.025,
 };

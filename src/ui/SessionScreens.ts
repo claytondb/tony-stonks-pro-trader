@@ -87,13 +87,12 @@ function checklist(d: RunDetails): string {
 const btn = (action: string, label: string, primary = false) =>
   `<button class="ss-btn" data-action="${action}" ${primary ? 'data-primary' : ''}>${label}</button>`;
 
-export function pauseMarkup(d: RunDetails | null, playTest: boolean): string {
+export function pauseMarkup(d: RunDetails | null, /** Ridden straight off the floor planner. */ planner: boolean): string {
   return `${CSS}<div class="ss"><div class="ss-wrap" ${d ? '' : 'style="align-items:center"'}>
-    <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>${playTest ? 'PLAY TEST' : 'PAUSED'}</h1></div>
+    <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>PAUSED</h1></div>
     ${d ? `<div class="ss-cols"><div class="ss-panel"><div class="ss-label">This session</div><div class="ss-score">${money(d.summary.sessionScore)}</div>
       ${d.goals.filter((g) => g.kind === 'scoreTier').map(tier).join('')}</div>${checklist(d)}</div>` : ''}
-    <div class="ss-actions">${btn('resume', 'Resume', true)}${btn('retry', 'Retry')}${btn('controls', 'Controls')}${btn('options', 'Options')}
-      ${playTest ? btn('backToEditor', 'Back to editor') : ''}${btn('quit', 'Quit')}</div>
+    <div class="ss-actions">${planner ? btn('planner', 'Back to the planner', true) : ''}${btn('resume', 'Resume', !planner)}${btn('retry', 'Retry')}${btn('controls', 'Controls')}${btn('options', 'Options')}${btn('quit', 'Quit')}</div>
   </div></div>`;
 }
 
@@ -105,7 +104,7 @@ const payslip = (s: RunSummary, score: number): string => {
 
 export function resultsMarkup(d: RunDetails | null, r: {
   score: number; isNewHighScore: boolean; previousHighScore: number | null; goalsCompleted: number; totalGoals: number;
-}, go: { /** The story level after this one. */ next: string | null; /** There is something in the shop he can pay for. */ shop: boolean }): string {
+}, go: { /** The story level after this one. */ next: string | null; /** There is something in the shop he can pay for. */ shop: boolean; planner?: boolean }): string {
   const best = d?.assisted ? '<div class="ss-best">Assists were on, so this does not count as a high score</div>' : r.isNewHighScore ? `<div class="ss-best new">NEW HIGH SCORE${r.previousHighScore !== null ? ` (was ${money(r.previousHighScore)})` : ''}</div>`
     : r.previousHighScore !== null ? `<div class="ss-best">Best ${money(r.previousHighScore)}</div>` : '';
   const s = d?.summary;
@@ -117,6 +116,6 @@ export function resultsMarkup(d: RunDetails | null, r: {
         <div><span>Lines landed</span><b>${s.landedCombos}</b></div><div><span>Longest grind</span><b>${s.longestGrind.toFixed(1)} s</b></div>
         <div><span>Bails</span><b>${s.bails}</b></div><div><span>Paid out</span><b>${money(s.balance)}</b>${payslip(s, r.score)}</div></div>` : ''}</div>
       ${d ? checklist(d) : `<div class="ss-panel"><div class="ss-label">Goals</div><div class="ss-score">${r.goalsCompleted} / ${r.totalGoals}</div></div>`}</div>
-    <div class="ss-actions">${d?.caught ? btn('retry', 'Try again', true) : d?.timedOut ? btn('retry', 'Skate again', true) + btn('freeSkate', 'Keep skating') : btn('next', go.next ? `Next: ${esc(go.next)}` : 'Story', true) + btn('retry', 'Skate again')}${go.shop ? btn('shop', 'Upgrades') : ''}${btn('menu', 'Menu')}</div>
+    <div class="ss-actions">${go.planner ? btn('planner', 'Back to the planner', true) + btn('retry', 'Ride it again') + btn('freeSkate', 'Keep skating') : d?.caught ? btn('retry', 'Try again', true) : d?.timedOut ? btn('retry', 'Skate again', true) + btn('freeSkate', 'Keep skating') : btn('next', go.next ? `Next: ${esc(go.next)}` : 'Story', true) + btn('retry', 'Skate again')}${go.shop ? btn('shop', 'Upgrades') : ''}${btn('menu', 'Menu')}</div>
   </div></div>`;
 }

@@ -21,7 +21,6 @@
  */
 
 import { keyLabel, THPSControls, type ControlAction } from '../input/THPSControls';
-import * as THREE from 'three';
 import type { ComboState, ScoreEvent } from '../gameplay/ScoreSystem';
 import type { GoalProgress } from '../gameplay/GoalSystem';
 import { LineReadout } from './LineReadout';
@@ -1593,39 +1592,3 @@ export class HUD {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Flatten a level's meshes to XZ footprints for the minimap.
- *
- * Lives here rather than in Game.ts so the wiring is a single call: the HUD owns everything
- * about how the map is built. Ground planes, walls and merged instanced batches produce
- * boxes far larger than any real feature and are dropped by setMinimapLayout's area cap.
- */
-export function minimapFootprints(objects: THREE.Object3D[]): MinimapFootprint[] {
-  const box = new THREE.Box3();
-  const out: MinimapFootprint[] = [];
-  for (const o of objects) {
-    if (!o || !o.visible) continue;
-    box.makeEmpty();
-    try {
-      box.setFromObject(o);
-    } catch {
-      continue;
-    }
-    if (box.isEmpty() || !isFinite(box.min.x) || !isFinite(box.max.z)) continue;
-    const w = box.max.x - box.min.x;
-    const d = box.max.z - box.min.z;
-    const h = box.max.y - box.min.y;
-    if (w < 0.15 || d < 0.15) continue;
-    if (h > 25) continue; // ceilings, walls, light rigs
-    const longSide = Math.max(w, d);
-    const shortSide = Math.min(w, d);
-    out.push({
-      x: (box.min.x + box.max.x) / 2,
-      z: (box.min.z + box.max.z) / 2,
-      w,
-      d,
-      rail: longSide > 3 && shortSide < 1.2,
-    });
-  }
-  return out;
-}

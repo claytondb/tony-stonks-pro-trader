@@ -142,6 +142,13 @@ export class PlaceKit extends LevelKit {
     if (o.grind ?? !p.pitch) { const roof = pr.filter((q) => q[1] > h - 0.12).map((q) => q[0]); for (const s of [-w / 2 + 0.16, w / 2 - 0.16]) { const a = PlaceKit.at(p.x, p.z, yaw, Math.max(...roof), s), b = PlaceKit.at(p.x, p.z, yaw, Math.min(...roof), s); if (h < 2.0) this.rail([a[0], y + h - 0.02, a[1]], [b[0], y + h - 0.02, b[1]]); } }
   }
 
+  graft(from: PlaceKit, x: number, y: number, z: number, yaw: number): void {
+    super.graft(from, x, y, z, yaw); const at = (a: number, b: number): P2 => [x + Math.cos(yaw) * a + Math.sin(yaw) * b, z - Math.sin(yaw) * a + Math.cos(yaw) * b];
+    for (const v of from.vehicles) { const [a, b] = at(v.x, v.z); this.vehicles.push({ ...v, x: a, z: b, y: (v.y ?? 0) + y, yaw: (v.yaw ?? 0) + yaw }); }
+    for (const f of from.foot) { const [a, b] = at(f.x, f.z), c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)); this.foot.push({ x: a, z: b, w: f.w * c + f.d * s, d: f.w * s + f.d * c, rail: f.rail }); }
+    this.ticks.push(...from.ticks);
+  }
+
   done(size: { width: number; depth: number; height: number }, groundHalf: number, ceilingCutY = Infinity): OfficeInterior {
     if (this.vehicles.length) this.addLoose(parkFleet(this.vehicles));
     const out = this.finish(size, groundHalf, ceilingCutY); if (this.ticks.length) { const f = this.ticks; let was = 0; out.tick = (t) => { const dt = Math.min(0.1, Math.max(0, t - was)); was = t; for (const g of f) g(t, dt); }; } return out;

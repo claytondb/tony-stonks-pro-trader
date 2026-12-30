@@ -10,6 +10,7 @@ import { openGame } from './lib-page.mjs';
 const i = process.argv.indexOf('--levels'), LEVELS = (i < 0 ? 'ch1_office,ch1_garage,ch2_downtown' : process.argv[i + 1]).split(',');
 const { page, errors, close } = await openGame({ width: 160, height: 90 }); let bad = 0;
 await page.evaluate(() => {
+  window.__H.g.envRig.setShadowQuality(0.25);      // the size of a shadow picture changes no shader, and four thousand lines of it take this machine ten minutes
   const g = window.__H.g, R = g.renderer, gl = R.getContext(), W = (window.__W = { drew: 0, when: '', known: new Map(), out: [] });
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = gl[n].bind(gl); gl[n] = (...a) => { if ((n.startsWith('drawElements') ? a[1] : a[2]) > 0 && (n === 'drawElementsInstanced' ? a[4] : n === 'drawArraysInstanced' ? a[3] : 1) > 0) W.drew++; return o(...a); }; }
   const rb = R.renderBufferDirect.bind(R);

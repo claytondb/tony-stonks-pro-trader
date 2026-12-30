@@ -207,3 +207,21 @@ None of these is a picture problem; they are here because the pass that found th
 | The counter began a run at everything ever earned, beside score goals at 0 | it showed the savings | a run starts at $0; what is left at the end, after bails, is the pay |
 | Stonks bought nothing | the shop was written and never opened | Upgrades, on the main menu and after a run |
 | Four named gaps in the story levels could not be cleared at all | placed by eye | moved, and `gaps.mjs` rides at every one of them |
+
+## Flicker, found by arithmetic (2026-12-29)
+
+Two surfaces in exactly the same place flicker through each other as the camera moves, and a screenshot does not show it. `tools/zfight.mjs`
+goes through every triangle of a level for pairs on one plane, facing one way, that overlap and can be seen.
+
+| Where | What it was | Now |
+|---|---|---|
+| Stairwell, up to 14 m² at every flight | the sides of any sloping slab that ran one way were built inside out, so its hidden face was drawn on the wall's | sides face outwards whichever way it runs (`LevelKit.slab`); this also closes slabs that could be seen through |
+| Lobby, both travelators | rubber and marble at the same x | 12 mm apart |
+| Tony's street, the wood behind the fence | two lawns, one on the other, 900 m² | one lawn |
+| Rooftops, three ramps | plywood level with the roof felt | the plywood laps over it |
+| Garage kerb, highway low-loader, flat wagons, bridge ends | tops or ends in one plane | a few millimetres apart |
+| Whiteboard ramp | the boxes under it came through the board in dashes | the stack stops below it |
+| Shirt, out of doors | the shadow map's texels were 35 mm, and speckled the cloth | 18 mm (4096, scaled down with the graphics setting) |
+| Lamp halos | all white: the line that gave them the lamp's colour had been swallowed by a comment | the lamp's colour |
+
+What it still lists cannot be seen: the tops of ceilings, the underside of the house, the inside of a terrace.

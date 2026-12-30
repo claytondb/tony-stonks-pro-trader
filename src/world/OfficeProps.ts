@@ -440,10 +440,10 @@ function blob(r: number, detail = 0): THREE.BufferGeometry {
 
 /**
  * A clipped shrub: folded leaves set round a ball, each a little off true, over a dark heart. The bare icosahedron it
- * replaces read as a green football. `n` leaves, two triangles each.
+ * replaces read as a green football. `n` leaves, two triangles each; `fine` below 1 for smaller ones on a bigger bush.
  */
-function leafBall(r: number, n: number, seed: number): THREE.BufferGeometry {
-  return cached(`lf|${r}|${n}|${seed}`, () => {
+function leafBall(r: number, n: number, seed: number, fine = 1): THREE.BufferGeometry {
+  return cached(`lf|${r}|${n}|${seed}|${fine}`, () => {
     const pos: number[] = [], uv: number[] = [];
     const N = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), p = new THREE.Vector3();
     const h = (i: number, k: number) => { const s = Math.sin((i + 1) * 12.9898 + k * 78.233 + seed * 3.71) * 43758.5453; return s - Math.floor(s); };
@@ -452,7 +452,7 @@ function leafBall(r: number, n: number, seed: number): THREE.BufferGeometry {
       const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + h(i, 1) * 0.7, s = Math.sqrt(1 - y * y);
       N.set(Math.cos(a) * s, y * 0.92, Math.sin(a) * s).normalize();
       T.set(h(i, 2) - 0.5, h(i, 3) * 0.9, h(i, 4) - 0.5).addScaledVector(N, -T.dot(N)).normalize(); B.crossVectors(N, T);
-      const L = r * (0.36 + 0.22 * h(i, 5)), W = L * 0.42, lift = r * (0.14 + 0.24 * h(i, 6)), in0 = r * 0.84;
+      const L = r * (0.36 + 0.22 * h(i, 5)) * fine, W = L * 0.42, lift = r * (0.14 + 0.24 * h(i, 6)), in0 = r * 0.84;
       const tip = () => put(L, 0, in0 + lift, 0.5, 1), root = () => put(-L * 0.55, 0, in0 - r * 0.05, 0.5, 0), mid = in0 + lift * 0.45;
       root(); put(0, -W, mid + r * 0.05, 0, 0.5); tip(); root(); tip(); put(0, W, mid + r * 0.05, 1, 0.5);
     }
@@ -1075,70 +1075,6 @@ export function mergePropsByMaterialTracked(
   return { group: merged, ranges };
 }
 
-/**
- * ADDITIVE. BATCHING FOR ALREADY-PLACED LEVEL FURNITURE.
- *
- * `mergePropsByMaterial` is written for props the office builder owns and can hand over
- * wholesale. The level-data path is different: the integrator builds rails, kickers, quarter
- * pipes, fun boxes and street furniture one at a time, adds each straight to the scene, and
- * keeps the individual objects for the minimap and for teardown. Measured on ch1_office that
- * is 28 visible meshes — six grind rails at two materials each, four kickers at two each, and
- * a scatter of small concrete and steel pieces — and every visible mesh is drawn three times
- * a frame (shadow map, GTAO depth/normal prepass, main pass). ~84 draw calls for ten props.
- *
- * So: take the objects out of the scene, merge them per material family, put ONE batch back.
- * The sources are left intact and still `visible`, merely detached — `mergeGroup` clones the
- * geometry before it bakes, so nothing the caller holds is mutated and `Box3.setFromObject`
- * on a source still reports the same world-space footprint. That is what lets the caller go
- * on using its own array for the minimap and for `clearLevelObjects` without knowing anything
- * about the batch beyond "remove this one extra node too".
- *
- * WHAT IT REFUSES TO TOUCH, and why this is not the same as `mergePropsByMaterial`:
- * `mergeGroup` silently drops anything it cannot bucket — multi-material meshes, skinned
- * meshes, lines, sprites, lights. That is acceptable for procedural props that only ever
- * contain plain meshes; it is NOT acceptable for level furniture, where some types come out
- * of a GLB cache and a dropped mesh means a ramp the player can still hit but can no longer
- * see. So every candidate is vetted first and anything questionable — including anything with
- * a hidden descendant, since merging would make it visible — is left in the scene, drawn
- * exactly as before. The batch is an optimisation, never a filter.
- */
-export function batchStaticLevelObjects(
-  objects: readonly THREE.Object3D[],
-  parent: THREE.Object3D,
-): THREE.Group | null {
-  const safe: THREE.Object3D[] = [];
-  for (const o of objects) {
-    if (!o || o.parent !== parent || !o.visible) continue;
-    if (isMergeSafe(o)) safe.push(o);
-  }
-  // One object merges into itself: all cost, no saving.
-  if (safe.length < 2) return null;
-
-  for (const o of safe) parent.remove(o);
-  const batch = mergePropsByMaterial(safe);
-  batch.name = 'levelFurnitureBatch';
-  parent.add(batch);
-  return batch;
-}
-
-/** Can `mergeGroup` consume this subtree without losing anything the player can see? */
-function isMergeSafe(root: THREE.Object3D): boolean {
-  let ok = true;
-  root.traverse((o) => {
-    if (!ok) return;
-    // A hidden descendant would come back visible on the other side of the merge.
-    if (o !== root && !o.visible) { ok = false; return; }
-    const anyO = o as unknown as Record<string, boolean>;
-    if (anyO.isLight || anyO.isCamera || anyO.isSprite || anyO.isLine || anyO.isPoints ||
-        anyO.isSkinnedMesh || anyO.isBone) { ok = false; return; }
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;                                  // plain Group/Object3D: fine
-    if ((m as THREE.InstancedMesh).isInstancedMesh) return; // re-parented untouched: fine
-    if (!m.geometry || Array.isArray(m.material) || !m.material) { ok = false; return; }
-    if (m.morphTargetInfluences?.length) ok = false;
-  });
-  return ok;
-}
 
 /** Free every cached geometry. Call alongside `MaterialLibrary.disposeAll()`. */
 export function disposePropCache(): void {
@@ -1520,41 +1456,42 @@ export function makeMug(o?: PropOptions): THREE.Group {
 // ---------------------------------------------------------------------------
 
 export function makePottedPlant(o?: PropOptions): THREE.Group {
-  const ctx = begin('pottedPlant', o, 61);
-  const r = ctx.rng;
-
-  const big = ctx.variant === 0 && r.chance(0.35);
-  const s = big ? 1.9 : 1.0;
-  const potH = 0.13 * s;
-  const potR = 0.105 * s;
-
-  ctx.root.add(mesh(cyl(potR, potR * 0.74, potH, 8), MAT.pot, { pos: [0, potH / 2, 0] }));
-  if (ctx.variant === 0) {
-    ctx.root.add(mesh(cyl(potR * 1.06, potR * 1.06, 0.022 * s, 8), MAT.pot, { pos: [0, potH - 0.011 * s, 0] }));
+  const ctx = begin('pottedPlant', o, 61), r = ctx.rng;
+  // Variant 0 is a desk plant or, one time in three, one for the floor; 1 is a cheaper desk plant; 2 is always for the floor.
+  const cheap = ctx.variant === 1, big = ctx.variant === 2 || (ctx.variant === 0 && r.chance(0.35)), s = big ? 1.9 : 1, potH = 0.13 * s, potR = 0.105 * s;
+  ctx.root.add(mesh(cyl(potR, potR * 0.74, potH, cheap ? 10 : 18), MAT.pot, { pos: [0, potH / 2, 0] }));
+  if (!cheap) ctx.root.add(mesh(cyl(potR * 1.07, potR * 1.04, 0.026 * s, 18), MAT.pot, { pos: [0, potH - 0.013 * s, 0] }));
+  ctx.root.add(mesh(disc(potR * 0.93, cheap ? 10 : 18), MaterialLibrary.get('darkPlastic', { color: 0x3c2e22 }), { pos: [0, potH + 0.001, 0], cast: false }));
+  const rings: [number, number, number, number][] = cheap ? [[5, 0.17, 0.04, 0.9]] : big ? [[6, 0.52, 0.085, 0.5], [7, 0.44, 0.08, 1.15], [6, 0.3, 0.07, 1.7]] : [[4, 0.2, 0.042, 0.45], [6, 0.17, 0.04, 1.15]];
+  for (const [n, len, wide, bend] of rings) for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + r.range(-0.3, 0.3) + len * 7, m = mesh(frond(len, wide, bend, cheap ? 3 : 6), MAT.plant, { pos: [Math.sin(a) * potR * 0.18, potH - 0.01, Math.cos(a) * potR * 0.18], receive: false });
+    m.scale.setScalar(r.range(0.84, 1.1)); m.rotation.set(0, a, r.range(-0.12, 0.12)); ctx.root.add(m);
   }
-  ctx.root.add(
-    mesh(disc(potR * 0.92, 8), MaterialLibrary.get('darkPlastic', { color: 0x6b5340 }), {
-      pos: [0, potH - 0.03 * s, 0],
-      cast: false,
-    }),
-  );
+  const totalH = potH + 0.18 * s; return finish(ctx, o, { size: [potR * 2.2, totalH, potR * 2.2], offset: [0, totalH / 2, 0] });
+}
+/** One big clipped shrub, `r` from the middle to the leaves, for filling a corner. */
+export function makeShrub(r: number, seed: number): THREE.Group {
+  const g = new THREE.Group(), heart = mesh(blob(0.3, 1), PLANT_HEART, {}), leaves = mesh(leafBall(0.3, 260, seed % 3, 0.62), PLANT_LEAF[seed % PLANT_LEAF.length], { cast: false });
+  heart.scale.setScalar((r / 0.3) * 0.86); leaves.scale.setScalar(r / 0.3); g.add(heart, leaves); return g;
+}
+/** A leaf: up, out and over, creased down the middle, with a face on both sides. */
+function frond(len: number, wide: number, bend: number, n: number): THREE.BufferGeometry {
+  return cached(`fr|${len}|${wide}|${bend}|${n}`, () => {
+    const pos: number[] = [], uv: number[] = [], ix: number[] = []; let y = 0, z = 0;
+    for (const side of [1, -1]) { y = z = 0; const at = pos.length / 3; for (let i = 0; i <= n; i++) { const t = i / n, a = 0.12 + bend * t * t, w = wide * 0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.14 + 0.86 * t)), 0.75); pos.push(-w, y + w * 0.35, z, 0, y, z, w, y + w * 0.35, z); uv.push(0, t, 0.5, t, 1, t); y += (Math.cos(a) * len) / n; z += (Math.sin(a) * len) / n; }
+      for (let i = 0; i < n; i++) for (const c of [0, 1]) { const q = at + i * 3 + c, f = side > 0 ? [q, q + 1, q + 3, q + 1, q + 4, q + 3] : [q, q + 3, q + 1, q + 1, q + 3, q + 4]; ix.push(...f); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return finalize(g);
+  });
+}
 
-  const leaves = ctx.variant === 0 ? (big ? 5 : 4) : 2;
-  for (let i = 0; i < leaves; i++) {
-    const a = (i / leaves) * Math.PI * 2 + r.range(-0.3, 0.3);
-    const rad = r.range(0.035, 0.062) * s;
-    const dist = i === 0 ? 0 : r.range(0.03, 0.062) * s;
-    const m = mesh(blob(rad), MAT.plant, {
-      pos: [Math.cos(a) * dist, potH + r.range(0.02, 0.075) * s, Math.sin(a) * dist],
-      receive: false,
-    });
-    m.scale.set(1, r.range(1.15, 1.7), 1);
-    m.rotation.set(r.range(-0.4, 0.4), a, r.range(-0.4, 0.4));
-    ctx.root.add(m);
-  }
+// ---------------------------------------------------------------------------
+// CONES  —  two or three traffic cones, one on another
+// ---------------------------------------------------------------------------
 
-  const totalH = potH + 0.18 * s;
-  return finish(ctx, o, { size: [potR * 2.2, totalH, potR * 2.2], offset: [0, totalH / 2, 0] });
+export function makeConeStack(o?: PropOptions): THREE.Group {
+  const ctx = begin('coneStack', o, 71), r = ctx.rng, body = MaterialLibrary.get('accentOrange', { color: 0xe2622a, roughness: 0.62 }), white = MaterialLibrary.get('whiteboard', { color: 0xf2f2ee, roughness: 0.45 }), n = 2 + Math.floor(r.range(0, 1.99));
+  for (let i = 0; i < n; i++) { const y = i * 0.09, x = r.range(-0.01, 0.01), z = r.range(-0.01, 0.01), a = r.range(-0.2, 0.2); ctx.root.add(mesh(cyl(0.022, 0.108, 0.335, 18), body, { pos: [x, y + 0.18, z], rot: [0, a, 0] }), mesh(cyl(0.0555, 0.0815, 0.1, 18, true), white, { pos: [x, y + 0.2, z], cast: false }), mesh(cbox(0.24, 0.024, 0.24), body, { pos: [x, y + 0.012, z], rot: [0, a, 0] })); }
+  const h = 0.36 + (n - 1) * 0.09; return finish(ctx, o, { size: [0.24, h, 0.24], offset: [0, h / 2, 0] });
 }
 
 // ---------------------------------------------------------------------------
@@ -4071,8 +4008,10 @@ export function makeWhiteboardKicker(o?: { width?: number; depth?: number; heigh
     const x = -w / 2 + (c + 0.5) * (w / cols);
     for (let k = 0; k < rows; k++) {
       const z = -d / 2 + (k + 0.5) * (d / rows);
-      const slopeY = h * ((z + d / 2) / d);
-      const n = Math.floor(slopeY / bh);
+      // Under the board where the box is LOWEST under it, its front edge: measured at its middle, every row poked through the
+      // whiteboard in a line of cardboard dashes.
+      const slopeY = h * ((z - d / rows / 2 + d / 2) / d) - 0.05;
+      const n = Math.max(0, Math.floor(slopeY / bh));
       for (let s = 0; s < n; s++) {
         ctx.root.add(mesh(cbox(w / cols - 0.03, bh - 0.01, d / rows - 0.02, 0.01), MAT.cardboard,
           { pos: [x + r.range(-0.01, 0.01), bh * s + bh / 2, z], rot: [0, r.range(-0.03, 0.03), 0] }));

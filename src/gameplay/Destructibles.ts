@@ -378,7 +378,7 @@ const PROFILES: Record<DestructibleKind, KindProfile> = {
   // Hollow plastic. Almost no mass, high restitution: they punt across the room.
   coneStack: {
     label: 'Cone Stack',
-    builder: null,
+    builder: 'makeConeStack',
     shape: 'cylinder',
     half: [0.19, 0.18, 0.19],
     mass: 1.6,
@@ -1324,8 +1324,6 @@ export class DestructibleManager {
       obj = buildEmptyChair(seed);
     } else if (kind === 'paperStack') {
       obj = this.buildPaperStack(seed);
-    } else if (kind === 'coneStack') {
-      obj = this.buildConeStack(seed);
     } else if (profile.builder) {
       // OfficeProps asks for roughly one accent-coloured prop in six so the frame always
       // carries a high-chroma note. Deterministic on the seed, so it never flickers.
@@ -1359,38 +1357,6 @@ export class DestructibleManager {
       m.castShadow = true;
       m.receiveShadow = true;
       g.add(m);
-    }
-    return g;
-  }
-
-  /** Traffic cones, stacked. Screams "skate spot" and punts beautifully. */
-  private buildConeStack(seed: number): THREE.Object3D {
-    const g = new THREE.Group();
-    const rand = mulberry(seed);
-    const body = this.mat('coneBody', 'accentOrange', 0xe2622a, 0.65, 0);
-    const stripe = this.mat('coneStripe', 'whiteboard', 0xf2f2ee, 0.5, 0);
-    const coneGeo = this.geo('cone', () => new THREE.ConeGeometry(0.115, 0.33, 8, 1, true));
-    const bandGeo = this.geo('coneBand', () => new THREE.CylinderGeometry(0.078, 0.088, 0.045, 8, 1, true));
-    const baseGeo = this.geo('coneBase', () => new THREE.BoxGeometry(0.2, 0.018, 0.2));
-    const n = 2 + Math.floor(rand() * 2);
-    for (let i = 0; i < n; i++) {
-      const y = i * 0.09;
-      const cone = new THREE.Mesh(coneGeo, body);
-      cone.position.set((rand() - 0.5) * 0.02, y + 0.165, (rand() - 0.5) * 0.02);
-      cone.rotation.y = rand() * Math.PI;
-      cone.castShadow = true;
-      g.add(cone);
-
-      const band = new THREE.Mesh(bandGeo, stripe);
-      band.position.set(cone.position.x, y + 0.2, cone.position.z);
-      g.add(band);
-
-      const base = new THREE.Mesh(baseGeo, body);
-      base.position.set(cone.position.x, y + 0.009, cone.position.z);
-      base.rotation.y = cone.rotation.y;
-      base.castShadow = true;
-      base.receiveShadow = true;
-      g.add(base);
     }
     return g;
   }
