@@ -229,8 +229,10 @@ that built its objects, the unused level manager, and the 119 MB of models only 
   and `LampPool` lends it one.
 - Three ready-made floors (Casual Friday, Sky High, Lunch Break) are both levels and examples to pull apart.
 - Levels made in the old editor are carried over once (`adoptOld`); the old ones stay where they were.
-- On the owner's card at 2379 x 1294, sharing it with another program: planning 7.9 ms a frame (9.1 at the 95th percentile), a full floor
-  of 200 pieces 10.7 (12.5), riding that floor 10.3 (13.1); no piece off the shelf took a frame longer than 13.7.
+- On the owner's card at 2379 x 1294, sharing it with another program, two runs: planning 7.9 and 8.3 ms a frame (9.1 and 12.0 at the
+  95th percentile), a full floor of 200 pieces 10.7 and 13.8 (12.5 and 19.6), riding that floor 10.3 and 12.3 (13.1 and 16.6). Taking
+  every piece off the shelf in turn: one frame of 35 ms in the second run, none over 17 otherwise. It opens in 4.5 s the first time after
+  an update, 3.3 s the first time in a session (1.3 of it building the shelf), and 1.5 to 2.3 s after that.
 - Tests: `tests/park.test.ts`, `tools/park.mjs` (works it like a person), `tools/place-test.mjs park:everything` (one of each, ridden).
 - Not done: moving several pieces at once; gaps the player names himself; a way to browse other people's floors (that needs a server).
 
