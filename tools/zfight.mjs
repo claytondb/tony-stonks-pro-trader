@@ -2,7 +2,7 @@
 /**
  * Z-FIGHT — two surfaces in exactly the same place flicker through one another as the camera moves. Finds them in every level by
  * arithmetic, not by eye: triangles facing the same way, on the same plane to within a millimetre, that overlap by more than a hand's breadth.
- * Decals that are told to sit on top (polygonOffset) or that write no depth are not a fight.   node tools/zfight.mjs [LEVEL...] [--verbose]
+ * What it still lists in these levels cannot be seen: the tops of ceilings, the underside of the house. Decals that are told to sit on top (polygonOffset) or that write no depth are not a fight.   node tools/zfight.mjs [LEVEL...] [--verbose]
  */
 import { openGame } from './lib-page.mjs';
 const V = process.argv.includes('--verbose'), only = process.argv.slice(2).filter((a, i, l) => !a.startsWith('--') && l[i - 1] !== '--shots');

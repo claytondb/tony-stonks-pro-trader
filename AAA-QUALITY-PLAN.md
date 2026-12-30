@@ -198,7 +198,22 @@ WASD scheme; coasting drag; wall-climb/bounce fix in `raycastGround`; air steer 
 the line; on-screen grind prompt; office QPs face the room and collide on the true curve; transition physics
 (slope gravity 8 up / 22 down, release at 72°, fall-line re-entry).
 
-## The floor planner (2026-12-29)
+## Every level designed, and the parts between them (2026-12-29, commits `80d0b18`, `f05fd28`)
+
+Story levels 3 to 9 and Street Smart are real places now, one file each in `src/world/`; table and timings in
+`VISUAL_AUDIT_BACKLOG.md`. What a future session needs to know:
+
+- **Grinds** (`GrindSystem`): the chair is held at the rail's height where he is, not its average, and `join()` hands him on to a
+  rail that starts within 0.45 m of the end and turns less than 53 degrees. Make kinks and curves out of touching pieces.
+- **Free Skate** lists story places once reached: `loadLevel(id, true)`, id plus `~free` in menus and saves, `freeGoalSetFor`.
+- **Money:** a run starts at $0; what is left at the end is added to the savings. `Shop.ts` sells five parts; steps are kept small
+  (15% speed at most) because levels and the measured handling are built for the chair as it comes. `TSP_FITTED=1` tests a full one.
+- **Story lines** (`DialogueBox`): `scene` holds the game, `aside` does not. Intro once per session, ending until the level is completed.
+- **`npm run check`** is fifteen checks, about 25 minutes. New: `career.mjs` (between the levels), `gaps.mjs` (every named gap ridden),
+  `park.mjs` (the floor planner, worked like a person).
+- A level needs its light baked after any change to walls, colours, lamps or sun: `node tools/bake-light.mjs --only ID`.
+
+## The floor planner (2026-12-29, commit `a0eed89`)
 
 The old level editor was a separate web page inside the game: its own grey renderer, emoji buttons, and a play test on a field under a
 painted sky, with objects none of the levels use. It is gone (it is in git before this date), and so are the 1,550 lines of `Game.ts`
@@ -210,17 +225,21 @@ that built its objects, the unused level manager, and the 119 MB of models only 
 - A ramp's origin is its coping, so ramps and corners meet on the half-metre grid whatever their depth.
 - A site's own ledges are cut where a ramp is pushed against the wall (`clearEdges` in `Park.ts`): a rail must be free from end to end.
 - Piece ids are in share codes. Add to the list; never renumber (a unit test holds the line).
+- A lamp in the planner must not add a light to the scene: one light more or less and every shader is built again. `look()` puts it out
+  and `LampPool` lends it one.
 - Three ready-made floors (Casual Friday, Sky High, Lunch Break) are both levels and examples to pull apart.
+- Levels made in the old editor are carried over once (`adoptOld`); the old ones stay where they were.
+- On the owner's card at 2379 x 1294, sharing it with another program: planning 7.9 ms a frame (9.1 at the 95th percentile), a full floor
+  of 200 pieces 10.7 (12.5), riding that floor 10.3 (13.1); no piece off the shelf took a frame longer than 13.7.
 - Tests: `tests/park.test.ts`, `tools/park.mjs` (works it like a person), `tools/place-test.mjs park:everything` (one of each, ridden).
 - Not done: moving several pieces at once; gaps the player names himself; a way to browse other people's floors (that needs a server).
 
 ## Open work
 
-1. Owner play-test: security, the two-minute clock and the straighter ramps are feel changes. Their feel outranks numbers.
+1. Owner play-test: security, the two-minute clock, the chase, the prices in the shop. Their feel outranks numbers.
 2. `POLISH_BACKLOG.md`, from the top: wall dressing, then an identity for the upper floor.
-3. The other story levels: done (2026-12-29).
-4. THPS 1+2 comparison (owner, 2026-12-27): play it, measure it, score both games, iterate. See `THPS-REFERENCE.md` once it exists.
-5. Steam: overlay, achievements, cloud saves (test the overlay early, it is unreliable under Electron).
+3. THPS 1+2 comparison: `THPS-REFERENCE.md` and `THPS-SCORECARD.md`; some targets are not reached and say so.
+4. Steam: overlay, achievements, cloud saves (test the overlay early, it is unreliable under Electron).
 
 ## Practices that worked
 
