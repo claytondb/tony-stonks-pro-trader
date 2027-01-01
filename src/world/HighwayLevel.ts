@@ -17,6 +17,7 @@ import { addWear } from '../materials/MaterialPatch';
 import { CAR_PAINTS, parkFleet, type Parked } from './Fleet';
 import { cityRing } from './Skyline';
 import { hazardTex, mulberry32, type V3 } from './LevelKit';
+import { Traffic } from './Traffic';
 import type { Footprint } from './LevelRegistry';
 import type { OfficeInterior } from './OfficeLevel';
 
@@ -36,6 +37,7 @@ export const HIGHWAY = {
   beats: [[[-17, 0, -40], [-17, 0, -20]], [[16, 0, -20], [16, 0, 4]], [[-17, 0, 26], [-17, 0, 50]], [[0, 0, 60], [10, 0, 60]], [[15, 0, 40], [15, 0, 56]]] as [V3, V3][],
 };
 let foot: Footprint[] = [];
+let traffic: Traffic | null = null;
 export const highwayFootprints = () => foot;
 const JERSEY: P2[] = [[-0.3, 0], [0.3, 0], [0.3, 0.08], [0.17, 0.33], [0.08, 0.81], [-0.08, 0.81], [-0.17, 0.33], [-0.3, 0.08]];
 /** Concrete barrier from a to b, ground along the top. */
@@ -84,11 +86,12 @@ export function buildHighway(): OfficeInterior {
   }, { rough: 0.55 });
 
   // ---- the wall round it all, banked -----------------------------------------------------------------------------------
-  const a = HW - RC, b = HZ - RC, path = [...pathStraight(-11.2, HZ, a, HZ, 0, -1, 12), ...pathArc(a, b, RC, Math.PI / 2, 0, 12), ...pathStraight(HW, b, HW, -b, -1, 0, 48, true), ...pathArc(a, -b, RC, 0, -Math.PI / 2, 12), ...pathStraight(a, -HZ, -a, -HZ, 0, 1, 14, true), ...pathArc(-a, -b, RC, -Math.PI / 2, -Math.PI, 12), ...pathStraight(-HW, -b, -HW, 57, 1, 0, 44, true)];
-  const lip: V3[] = [], y = BH + 0.08; for (let z = -b + 1; z < b - 12; z += 15) { lip.push([HW, y, z], [HW, y, z + 13]); if (z + 13 < 50) lip.push([-HW, y, z], [-HW, y, z + 13]); } lip.push([-a + 1, y, -HZ], [a - 1, y, -HZ], [-8, y, HZ], [a - 1, y, HZ]);
-  k.bank(path, { height: BH, depth: BD, taperStart: 3, taperEnd: 3, deck: () => 0.8, uvScale: 2 }, conc, steel, lip); k.foot.push({ x: HW - 0.6, z: 0, w: 1.6, d: 2 * HZ, rail: false }, { x: -HW + 0.6, z: -8, w: 1.6, d: 130, rail: false }, { x: 0, z: -HZ + 0.6, w: 2 * HW, d: 1.6, rail: false }, { x: 5, z: HZ - 0.6, w: 32, d: 1.6, rail: false });
+  const a = HW - RC, b = HZ - RC, T0 = 0.8, T1 = 10.2;      // T0 to T1: the two tunnel mouths, where the traffic comes from and goes
+  const runs = [pathStraight(-11.2, HZ, T0, HZ, 0, -1, 7), [...pathStraight(T1, HZ, a, HZ, 0, -1, 5), ...pathArc(a, b, RC, Math.PI / 2, 0, 12), ...pathStraight(HW, b, HW, -b, -1, 0, 48, true), ...pathArc(a, -b, RC, 0, -Math.PI / 2, 12), ...pathStraight(a, -HZ, T1, -HZ, 0, 1, 5, true)], [...pathStraight(T0, -HZ, -a, -HZ, 0, 1, 9), ...pathArc(-a, -b, RC, -Math.PI / 2, -Math.PI, 12), ...pathStraight(-HW, -b, -HW, 57, 1, 0, 44, true)]];
+  const lip: V3[] = [], y = BH + 0.08; for (let z = -b + 1; z < b - 12; z += 15) { lip.push([HW, y, z], [HW, y, z + 13]); if (z + 13 < 50) lip.push([-HW, y, z], [-HW, y, z + 13]); } for (const [x0, x1, z] of [[-a + 1, T0 - 3, -HZ], [T1 + 1.5, a - 1, -HZ], [-8, T0 - 3, HZ], [T1 + 1.5, a - 1, HZ]]) lip.push([x0, y, z], [x1, y, z]);
+  runs.forEach((path, i) => k.bank(path, { height: BH, depth: BD, taperStart: 3, taperEnd: 3, deck: () => 0.8, uvScale: 2 }, conc, steel, i ? [] : lip)); k.foot.push({ x: HW - 0.6, z: 0, w: 1.6, d: 2 * HZ, rail: false }, { x: -HW + 0.6, z: -8, w: 1.6, d: 130, rail: false }, { x: 0, z: -HZ + 0.6, w: 2 * HW, d: 1.6, rail: false }, { x: 5, z: HZ - 0.6, w: 32, d: 1.6, rail: false });
   const panel = plain(0x59676b, 0.4, 0.1); for (const s of [-1, 1]) { k.block(wall, s * (HW + 1.0), 0, 0.4, 3.0, 2 * HZ + 3, { map: false }); for (let z = -72; z < 76; z += 4) { k.block(dark, s * (HW + 1.0), z, 0.22, 1.7, 0.22, { y: 3.0, collide: false }); k.block(panel, s * (HW + 1.0), z + 2, 0.08, 1.5, 3.8, { y: 3.05, collide: false, cast: false }); } }
-  k.block(wall, 0, -HZ - 1.0, 2 * HW + 2.4, 3.0, 0.4, { map: false }); k.block(wall, 5.2, HZ + 1.0, 2 * HW - 10.0, 3.0, 0.4, { map: false }); k.block(wall, -11.6, HZ + 8.6, 0.5, 2.2, 15.6); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.board(2.2, 1.7, (s < 0 ? -14 + i * 5.4 : -6 + i * 4.6), 3.9, s * (HZ + 0.78), s < 0 ? 0 : Math.PI, 40, (g, w, h) => { g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.fillStyle = '#15161a'; g.beginPath(); const d = s; const X = (v: number) => (d < 0 ? w - v : v); g.moveTo(X(0.3), 0.15); g.lineTo(X(1.0), 0.15); g.lineTo(X(1.9), h / 2); g.lineTo(X(1.0), h - 0.15); g.lineTo(X(0.3), h - 0.15); g.lineTo(X(1.2), h / 2); g.fill(); }, { glow: 0.5 });
+  k.block(wall, (T0 - HW - 1.2) / 2 + 0.3, -HZ - 1.0, HW + 1.8 + T0, 3.0, 0.4, { map: false }); k.block(wall, (T0 - 11) / 2 + 0.3, HZ + 1.0, 11.6 + T0, 3.0, 0.4, { map: false }); for (const s of [-1, 1]) k.block(wall, (T1 + HW + 1.2) / 2 - 0.3, s * (HZ + 1.0), HW + 1.8 - T1, 3.0, 0.4, { map: false }); tunnel(k, T0 + 0.5, T1 - 0.5, -1, conc, haz); tunnel(k, T0 + 0.5, T1 - 0.5, 1, conc, haz); k.block(wall, -11.6, HZ + 8.6, 0.5, 2.2, 15.6); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.board(2.2, 1.7, (s < 0 ? -14 + i * 5.4 : -6 + i * 4.6), 3.9, s * (HZ + 0.78), s < 0 ? 0 : Math.PI, 40, (g, w, h) => { g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.fillStyle = '#15161a'; g.beginPath(); const d = s; const X = (v: number) => (d < 0 ? w - v : v); g.moveTo(X(0.3), 0.15); g.lineTo(X(1.0), 0.15); g.lineTo(X(1.9), h / 2); g.lineTo(X(1.0), h - 0.15); g.lineTo(X(0.3), h - 0.15); g.lineTo(X(1.2), h / 2); g.fill(); }, { glow: 0.5 });
   k.fence(-HW - 1.4, HW + 1.4, -HZ - 1.4, 84, 16);
 
   // ---- the middle barrier, open at the roadworks -----------------------------------------------------------------------
@@ -119,12 +122,12 @@ export function buildHighway(): OfficeInterior {
     for (const z of [33, 34.3, 35.6]) axle(k, X, z, 0, w, 0.4); k.vehicles.push({ kind: 'cab', x: X, z: 42.2, yaw: 0, color: 0xb7351f, lit: true, scale: 1.0 }); k.box(X, 0.75, 44.2, 1.1, 0.75, 1.35); k.block(plate, X, 42.7, 2.3, 0.1, 0.7, { y: h - 0.105, collide: false }); axle(k, X, 40.8, 0, 2.3); k.prism(plate, [[42.3, h], [43.1, 1.66], [44.1, 2.55], [44.1, 1.0], [42.3, 0.9]], 0.02, X, 0, 0, { collide: false }); }
 
   // ---- traffic ----------------------------------------------------------------------------------------------------------------
-  const Q: [number, number[], string?][] = [[-3.6, [-68.5, -61.8, -55, -40.6, -34, 30.5, 37, 60.4]], [-7.4, [-66, -54.4, -38, 61.6]], [-11.2, [-69.6, -58.6, -51.4, -42, 34, 43]], [3.6, [66.6, 52.4, 45, 18.6, 11.8, -7, -40, -47]], [7.4, [47.4, 37.4, 14.4, 2.6, -14.6, -41.6, -57]], [11.2, [52.6, 23, 9.4, -4.4, -17.4, -45, -51.8, -66]]]; let n = 0;
+  const Q: [number, number[], string?][] = [[-3.6, [-68.5, -61.8, -55, -40.6, -34, 30.5, 37, 60.4]], [-7.4, [-66, -54.4, -38, 61.6]], [-11.2, [-69.6, -58.6, -51.4, -42, 34, 43]], [11.2, [52.6, 23, 9.4, -4.4, -17.4, -45, -51.8, -66]]]; let n = 0;
   for (const [x, zs] of Q) for (const z of zs) { const q = r(), kind = q < 0.62 ? 'sedan' : q < 0.88 ? 'suv' : 'van', j = (r() - 0.5) * 0.5; k.park({ kind, x: x + j, z, yaw: (x < 0 ? 0 : Math.PI) + (r() - 0.5) * 0.09, color: CAR_PAINTS[(n * 7 + 3) % CAR_PAINTS.length], lit: true }); n++; }
-  boxTruck(k, 7.4, 24.6, Math.PI, 0x2c5a7c, 0xe7e4da, 'PAPER HANDS MOVING'); boxTruck(k, -11.2, -28.2, 0, 0xc9a12b, 0xd9d4c6, 'BAGHOLDERS BAGELS'); bus(k, 11.2, 34, Math.PI);
+  traffic = new Traffic(k, [{ x: 3.6, v: 16, count: 6 }, { x: 7.4, v: 13, count: 5 }], 82, -82); boxTruck(k, -11.2, -28.2, 0, 0xc9a12b, 0xd9d4c6, 'BAGHOLDERS BAGELS'); bus(k, 11.2, 34, Math.PI);
 
   // ---- roadblock, and the way out ----------------------------------------------------------------------------------------------
-  const block: Parked[] = [{ kind: 'suv', x: -5.2, z: 67.4, yaw: 1.35, color: 0x0f1113 }, { kind: 'suv', x: 1.6, z: 67.8, yaw: 1.75, color: 0x0f1113 }, { kind: 'suv', x: 11.6, z: 66.4, yaw: 1.4, color: 0x0f1113 }]; for (const c of block) k.park({ ...c, lit: true }); lightBars(k, block.map((c) => ({ x: c.x - Math.sin(c.yaw!) * 0.2, y: 1.88, z: c.z - Math.cos(c.yaw!) * 0.2, yaw: c.yaw! })), 20, 16);
+  const block: Parked[] = [{ kind: 'suv', x: -5.2, z: 67.4, yaw: 1.35, color: 0x0f1113 }, { kind: 'suv', x: -0.3, z: 67.8, yaw: 1.75, color: 0x0f1113 }, { kind: 'suv', x: 12.4, z: 66.4, yaw: 1.4, color: 0x0f1113 }]; for (const c of block) k.park({ ...c, lit: true }); lightBars(k, block.map((c) => ({ x: c.x - Math.sin(c.yaw!) * 0.2, y: 1.88, z: c.z - Math.cos(c.yaw!) * 0.2, yaw: c.yaw! })), 20, 16);
   jersey(k, pale, [-10.6, 63.6], [-10.6, 73.6]);
   gantry(k, -8, [[-7.4, 7.4, 'DOWNTOWN', '↑', 'I-420  NORTH'], [-15.6, 5.6, 'SUBURBIA', '↗', 'EXIT 42   ½ MILE'], [7.4, 9.0, 'FINANCIAL DISTRICT', '↑', 'YOU JUST LEFT']]); gantry(k, 50, [[-15.6, 6.4, 'SUBURBIA', '↗', 'EXIT 42   ONLY'], [-5.2, 7.4, 'ELSEWHERE', '↑', 'I-420  NORTH']]);
   for (const s of [-1, 1]) k.block(conc, -16.1 + s * 5.2, 81, 0.5, 1.1, 14, { collide: false });
@@ -138,7 +141,14 @@ export function buildHighway(): OfficeInterior {
   cityRing(k, -HW - 6, HW + 6, -HZ - 6, 96, { y: -14, seed: 17, lit: 0.42, glow: 1.5, min: 20, max: 52, gap: 6 });
   for (const [x, z, yw, t1, t2, c1, c2] of [[HW + 5, 6, -Math.PI / 2, 'BUY THE DIP', 'JUST THIS ONCE', '#7a1fa0', '#ffd23e'], [-HW - 5, -44, Math.PI / 2, 'CHAIRS! CHAIRS! CHAIRS!', 'EXIT 42', '#0d5a7a', '#ff7a3e'], [HW + 5, 56, -Math.PI / 2, 'BAIL BONDS', '24 HRS  555-0142', '#8c1c1c', '#ffe9b0']] as [number, number, number, string, string, string, string][]) { for (const q of [-3.5, 3.5]) k.block(dark, ...(PlaceKit.at(x, z, yw, -0.4, q) as P2), 0.4, 22, 0.4, { y: -14, collide: false }); k.block(dark, ...(PlaceKit.at(x, z, yw, -0.2) as P2), 11.4, 5.4, 0.3, { y: 5.8, yaw: yw, collide: false }); k.board(11, 5, x, 8.5, z, yw, 50, (g, w, h) => { const G = g.createLinearGradient(0, 0, w, h); G.addColorStop(0, c1); G.addColorStop(1, '#0a0a14'); g.fillStyle = G; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.fillStyle = c2; g.font = "italic 800 1.7px 'Kanit','Arial Black',sans-serif"; g.fillText(t1, w / 2, 2.5, w - 0.8); g.fillStyle = '#fff'; g.font = 'bold 0.8px Arial'; g.fillText(t2, w / 2, 4.0); }, { glow: 1.3 }); const lp = PlaceKit.at(x, z, yw, 6); k.light(lp[0], 6, lp[1], new THREE.Color(c2).getHex(), 5, 18); }
 
-  const out = k.done({ width: 2 * HW + 2, depth: 2 * HZ + 2, height: 16 }, 100); foot = k.foot; out.floors = [{ y: 0.004, x0: -HW - 1, x1: HW + 1, z0: -HZ - 1, z1: 92 }]; return out;
+  const out = k.done({ width: 2 * HW + 2, depth: 2 * HZ + 2, height: 16 }, 100); foot = k.foot; out.traffic = traffic ?? undefined; out.floors = [{ y: 0.004, x0: -HW - 1, x1: HW + 1, z0: -HZ - 1, z1: 92 }]; return out;
+}
+/** A tunnel mouth in the end wall, x0 to x1. Cars go through; the dark a stride inside is as far as he can. */
+function tunnel(k: PlaceKit, x0: number, x1: number, s: number, conc: THREE.Material, haz: THREE.Material): void {
+  const c = (x0 + x1) / 2, w = x1 - x0, z = s * (HZ + 1), black = new THREE.MeshBasicMaterial({ color: 0x050506 }), lamp = glowMat(0xffa64a, 2.6);
+  k.block(conc, c, z, w + 1.6, 1.5, 1.0, { y: 3.1, collide: false }); for (const x of [x0 - 0.4, x1 + 0.4]) k.block(conc, x, z, 0.9, 3.4, 1.2, { map: false }); k.block(haz, c, z - s * 0.52, w, 0.28, 0.04, { y: 3.12, collide: false, cast: false });
+  for (const x of [x0 - 0.1, x1 + 0.1]) k.block(black, x, z + s * 5, 0.1, 3.2, 9, { collide: false, cast: false }); k.block(black, c, z + s * 5, w + 0.3, 0.1, 9, { y: 3.12, collide: false, cast: false }); k.block(black, c, z + s * 9.4, w + 0.3, 3.2, 0.1, { collide: false, cast: false });
+  for (const d of [1.6, 3.6, 5.6]) for (const x of [x0 + 0.05, x1 - 0.05]) k.block(lamp, x, z + s * d, 0.06, 0.1, 0.8, { y: 2.5, collide: false, cast: false }); k.box(c, 2, z + s * 1.4, w / 2, 2, 0.3);
 }
 /** A steel truss across the road with signs on it: x, width, big word, arrow, small print. */
 function gantry(k: PlaceKit, z: number, signs: [number, number, string, string, string][]): void {

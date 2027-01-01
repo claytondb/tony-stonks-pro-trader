@@ -64,6 +64,7 @@ export class GrindSystem {
   private readonly MIN_SPEED_TO_GRIND = 2.5;   // Min speed to start grinding
   // Per-frame, so 0.995 is a 26%/s bleed — enough to make a long rail end slower than it
   // started and to break the line that follows it. A grind should hand your speed back.
+  private readonly PICK_UP = 1.35; private readonly PICK_UP_RATE = 3.4; private readonly PICK_UP_LIMIT = 19;
   private readonly GRIND_FRICTION = 0.9992;
   private readonly MIN_GRIND_SPEED = 3.0;      // Don't go slower than this while grinding
   
@@ -203,7 +204,9 @@ export class GrindSystem {
     const rail = this.grindState.rail;
     
     // Apply friction but maintain minimum speed
-    this.grindState.speed *= this.GRIND_FRICTION;
+    // A rail is quicker the longer he is on it: it picks up as it goes, up to a third over the speed he came with.
+    const g0 = this.grindState, top = Math.min(this.PICK_UP_LIMIT, g0.entrySpeed * this.PICK_UP);
+    if (g0.speed < top) g0.speed = Math.min(top, g0.speed + this.PICK_UP_RATE * dt); else g0.speed *= this.GRIND_FRICTION;
     if (this.grindState.speed < this.MIN_GRIND_SPEED) {
       this.grindState.speed = this.MIN_GRIND_SPEED;
     }

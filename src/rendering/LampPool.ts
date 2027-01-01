@@ -35,7 +35,7 @@ export class LampPool {
     this.sources = [];
     this.scene.traverse((o) => {
       const l = o as THREE.PointLight;
-      if (!l.isPointLight || this.slots.includes(l) || (!l.visible && !old.has(l) && !l.userData.planned)) return;      // `planned`: on the floor planner's shelf, put out from the start
+      if (!l.isPointLight || l.userData.own || this.slots.includes(l) || (!l.visible && !old.has(l) && !l.userData.planned)) return;      // `planned`: on the floor planner's shelf, put out from the start
       l.visible = false; this.sources.push(l);
     });
     this.order.length = 0;

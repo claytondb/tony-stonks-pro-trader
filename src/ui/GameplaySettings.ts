@@ -10,7 +10,7 @@ export interface GameplaySettings {
   camera: 'near' | 'medium' | 'far';
   /** Right stick up looks down. */
   invertLook: boolean;
-  /** Keep pushing without holding forward, as THPS does. Off by default: letting go of W coasts to a stop. */
+  /** Keep pushing without holding forward, as THPS does. On by default: off, letting go of W coasts to a stop. */
   autoPush: boolean;
   /** Assists. Any one of these being on keeps the score off the record board. */
   perfectBalance: boolean;
@@ -38,7 +38,7 @@ export function applyKeys(c: THPSControls, s: GameplaySettings): void {
 }
 
 export const DEFAULT_GAMEPLAY: GameplaySettings = {
-  keys: 'letters', camera: 'medium', invertLook: false, autoPush: false, perfectBalance: false, noBails: false, alwaysSpecial: false,
+  keys: 'letters', camera: 'medium', invertLook: false, autoPush: true, perfectBalance: false, noBails: false, alwaysSpecial: false,
 };
 
 export const CAMERA_ZOOM: Record<GameplaySettings['camera'], number> = { near: 0.82, medium: 1, far: 1.28 };

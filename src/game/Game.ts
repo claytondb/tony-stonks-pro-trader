@@ -30,6 +30,14 @@ import { soundManager } from '../audio/SoundManager';
 import { GrindParticles } from '../effects/GrindParticles';
 import { LandingParticles } from '../effects/LandingParticles';
 import { SpeedLines } from '../effects/SpeedLines';
+import { WheelTrails } from '../effects/WheelTrails';
+import { HitFlash } from '../effects/HitFlash';
+import { GameTime } from './GameTime';
+import { Dodge } from '../world/Traffic';
+import { Finale } from './Finale';
+import { Getaway } from '../gameplay/Getaway';
+import { WayOut, GuideArrow } from '../gameplay/WayOut';
+import { ExitGate } from '../world/ExitGate';
 import { LevelData, getLevelById } from '../levels/LevelData';
 import { EnvironmentRig, type EnvPreset } from '../rendering/Environment';
 import { PostFX } from '../rendering/PostFX';
@@ -45,7 +53,7 @@ import { NO_REFLECT_LAYER, PlanarReflections } from '../rendering/PlanarReflecti
 import { installSoftShadows } from '../rendering/SoftShadows';
 import { Sunbeam } from '../rendering/Sunbeam';
 import { DustMotes } from '../vfx/DustMotes';
-import { HERO_AT } from '../materials/MaterialPatch';
+import { HERO_AT, NEAR_FADE } from '../materials/MaterialPatch';
 import { configureFromRenderer, warmup } from '../materials/ProceduralTextures';
 import { BUILT_LEVELS } from '../world/LevelRegistry';
 import { find as findPark, parkDef, parkGoals, usePark, type Park } from '../park/Park';
@@ -262,6 +270,9 @@ export class Game {
   private grindParticles!: GrindParticles;
   private landingParticles!: LandingParticles;
   private speedLines!: SpeedLines;
+  /** The jobs before the way out opens, the gate on it, and the way there. All null where there is no exit. */
+  private getaway: Getaway | null = null; private gate: ExitGate | null = null; private wayOut: WayOut | null = null; private arrow!: GuideArrow; private readonly arrowAt = new THREE.Vector3(); private bounced = -9; private readonly levelStart = new THREE.Vector3();
+  private trails!: WheelTrails; private flash!: HitFlash;
   private cameraController!: CameraController;
   private hud!: HUD;
   private playerModel!: PlayerModel;
@@ -328,7 +339,7 @@ export class Game {
   /** When he last got up; security gives him a moment. */
   private upSince = -Infinity;
   /** THPS keeps you down for about two and a half seconds. Press ollie to get up sooner. */
-  private readonly BAIL_SECONDS = 2.0;
+  private readonly BAIL_SECONDS = 1.5;
   /** Guards against a second bail landing in the same instant from a different source. */
   private lastBailTime = -Infinity;
   /** Seconds since the goal HUD was last rebuilt. */
@@ -455,7 +466,10 @@ export class Game {
   /** Speed away from the wall when you break out of a vert air, m/s. */
   private readonly BREAK_OUT_SPEED = 8;
   /** sin(slope along travel) while grounded: + climbing, - descending. Visual pitch source. */
-  private surfaceClimb = 0;
+  /** How far over a bank has him, and how much of the chair's stand-off from a slope is in force. */
+  private rideRoll = 0; private liftOn = 1; private readonly surfaceUp = new THREE.Vector3(); private readonly surfaceTurn = new THREE.Quaternion();
+  /** On a wall he is very nearly lying on his side, wheels to the plaster. */
+  private readonly WALL_LEAN = 1.32;
   /** Smoothed visual pitch of the chair on a transition and in the air, radians. */
   private ridePitch = 0;
 
@@ -466,15 +480,15 @@ export class Game {
    * What the push alone carries you to. THPS 1+2, measured: 11.2 m/s for a middling skater, reached from
    * a standstill in about a second and then held; pushing harder buys nothing. Ours settles at 12.
    */
-  private readonly CRUISE_SPEED = 12.2;
+  private readonly CRUISE_SPEED = 13.8;
   /** A full special meter also makes you quicker, as there. */
   private readonly SPECIAL_SPEED = 1.1;
   /** How much of the cruise a full-lock carve costs (THPS: 11.2 down to 9). */
   private readonly CARVE_COST = 0.22;
   /** Hard ceiling; only ramps, grind pops and downhills get you here. */
-  private readonly MAX_SPEED = 20;
+  private readonly MAX_SPEED = 22;
   /** Push acceleration, m/s^2: full until two thirds of the cruise, then fading to nothing at it. */
-  private readonly PUSH_ACCEL = 17;
+  private readonly PUSH_ACCEL = 20;
   private readonly BRAKE_DECEL = 25;
   /** Air rotation, rad/s: the shoulder buttons, and plain left / right (THPS: about 415 and 300 degrees a second). */
   private readonly SPIN_FAST = 7.2;
@@ -486,7 +500,7 @@ export class Game {
   /** Seconds for which a turn key still held from a spin does not steer. */
   private steerHold = 0;
   /** A landing further than this off your line, either way round, is a bail. Radians. */
-  private readonly LAND_TOLERANCE = 1.05;
+  private readonly LAND_TOLERANCE = 1.36;
   /**
    * Rolling resistance while coasting, m/s^2. Deliberately tiny — coasting is the game.
    * The constant term is what eventually brings a stationary-ish chair to rest; the
@@ -632,7 +646,7 @@ export class Game {
       this.grindParticles = new GrindParticles(this.scene);
       this.landingParticles = new LandingParticles(this.scene);
       this.speedLines = new SpeedLines(this.camera);
-      this.scene.add(this.speedLines.getMesh());
+      this.scene.add(this.speedLines.getMesh()); this.trails = new WheelTrails(this.scene); this.arrow = new GuideArrow(); this.scene.add(this.arrow.mesh); this.flash = new HitFlash(this.scene, this.camera);
       
       report(50, 'Loading trick system...');
       this.initTricks();
@@ -902,7 +916,7 @@ export class Game {
           proceduralSounds.playChaChing(event.gained);
           proceduralSounds.playComboLanded(event.multiplier);
           this.cameraController.impactZoomPulse(event.gained);
-          this.goals?.notifyCombo(event.gained);
+          this.goals?.notifyCombo(event.gained); this.getaway?.landed(event.gained);
           if (this.chaseMechanic?.isChaseActive()) {
             this.chaseMechanic.addSpeedBoost(Math.min(5, event.gained / 2000));
           }
@@ -1132,7 +1146,7 @@ export class Game {
       basePoints: Math.max(50, e.scoreValue),
       kind: 'flip',
     });
-    this.goals?.notifySmash(e.id);
+    this.goals?.notifySmash(e.id); this.getaway?.smashed(e.id);
 
     // Paper is the signature debris; the other materials still throw a smaller puff.
     if (this.paperStorm) {
@@ -1165,11 +1179,18 @@ export class Game {
         if (this.lastCheckpointIndex >= 0 && this.checkpointPosition) this.restoreCheckpoint();
         break;
       case 'stunned':
-        // Bowled over by a chair at speed. Paid like any other smash: it is one.
+        // Bowled over by a chair at speed. Paid like any other smash: it is one. Everything stops for it, and he lights up.
+        this.gameTime.stopFor(0.13); this.flash.at(e.position); this.postFX?.pulse(0.7);
         this.score.addTrick({ id: 'bowl_officer', name: 'Hostile Takeover', basePoints: 150, kind: 'flip' });
         proceduralSounds.playSmash('cardboard', 60);
         this.cameraController.shake(0.22, 0.16);
         this.paperStorm?.burst(e.position.clone().setY(e.position.y + 0.8), 12, 5);
+        break;
+      case 'dive':
+        proceduralSounds.playPoliceWhistle();
+        break;
+      case 'pratfall':
+        if (this.chair && e.position.distanceTo(this.chair.position) < 16) { proceduralSounds.playSmash('cardboard', 30); this.landingParticles?.spawn(e.position.clone().setY(e.position.y + 0.2), 0.5); }
         break;
       default:
         break;
@@ -1179,10 +1200,52 @@ export class Game {
   /** Fire notifyZoneEntered() once per entry, so 'reach the exit' escape goals can settle. */
   private updateZones(): void {
     if (!this.goals) return;
+    this.updateGetaway(); if (Math.round(this.simTime * 60) % 12 === 0 && this.playerState.isGrounded) { this.trail.unshift(this.chair.position.clone()); if (this.trail.length > 8) this.trail.pop(); }
     const id = this.zoneIdAtPlayer();
     if (id === this.currentZoneId) return;
     this.currentZoneId = id;
-    if (id) this.goals.notifyZoneEntered(id);
+    if (id && (id !== this.getaway?.exit.id || this.getaway.open)) this.goals.notifyZoneEntered(id);
+  }
+
+  /** Cars: he gets out of the way by himself, spinning, a little slower for it. Security has no such instinct. */
+  private readonly dodge = new Dodge();
+  private mindTheTraffic(dt: number): void {
+    const cars = this.officeInterior?.traffic; if (!cars) { if (this.dodge.spin) this.dodge.clear(); return; }
+    cars.set(this.simTime); const p = this.physics.getPosition(this.chairBody), v = this.physics.getVelocity(this.chairBody);
+    const side = this.dodge.step(dt, p, v, cars.cars, () => {
+      proceduralSounds.playHorn(); this.cameraController.shake(0.2, 0.25); this.score.addTrick({ id: 'near_miss', name: 'Near Miss', basePoints: 100, kind: 'flip' }); if (this.playerState.isGrounded) this.pendingBankAt = this.simTime + 0.9;
+      const k = 0.78; this.carriedSpeed *= k; this.physics.setVelocity(this.chairBody, new THREE.Vector3(v.x * k, v.y, v.z * k)); this.landingParticles.spawn(this.chair.position.clone(), 0.5);
+    });
+    if (side !== null) { const w = this.physics.getVelocity(this.chairBody); this.physics.setVelocity(this.chairBody, new THREE.Vector3(side, w.y, w.z)); }
+    for (const c of cars.cars) this.police?.bump(c.x, c.z, c.hw, c.hl, c.v);
+  }
+
+  /** Stand the gate in the way out, and start working out how to get there from everywhere. */
+  private raiseGate(): void {
+    this.gate?.dispose(); this.gate = null; this.wayOut = null; const e = this.getaway?.exit; if (!e) return;
+    const [x, y, z] = e.center, under = this.physics.castRayNormal({ x, y: y + 0.6, z }, { x: 0, y: -1, z: 0 }, 6, undefined, true), floor = under ? y + 0.6 - under.toi : y - 1;
+    this.gate = new ExitGate(x, floor, z, e.radius); this.gate.say(this.getaway!.left); this.scene.add(this.gate.root); this.wayOut = new WayOut(this.physics, new THREE.Vector3(x, floor, z));
+    this.getaway!.onJob = (job, left) => {
+      this.gate?.say(left); this.hud?.setJobs(this.getaway!.jobs); proceduralSounds.playSpecialReady();
+      this.hud?.showCallout(left ? 'JOB DONE' : 'THE EXIT IS OPEN', left ? `${job.text}  ·  ${left} to go` : 'Follow the arrow!', '#3BE38B'); if (!left) this.currentZoneId = '';
+    };
+  }
+
+  /** The way out while it is shut throws him back; once it is open the arrow shows the way to it. */
+  private updateGetaway(): void {
+    const w = this.getaway, p = this.chair.position; if (!w || !this.gate) { this.arrow.update(1 / 60, false, p, p, this.camera); return; }
+    if (this.wayOut && this.session === 'running') this.wayOut.grow();
+    const go = w.open && this.session === 'running'; if (go) this.wayOut?.from(p, 7, this.arrowAt); this.arrow.update(1 / 60, go, p, this.arrowAt, this.camera);
+    if (w.open) return;
+    const c = w.exit.center, dx = p.x - c[0], dz = p.z - c[2], d = Math.hypot(dx, dz); if (d > w.exit.radius + 0.45 || Math.abs(p.y - c[1]) > (w.exit.height ?? 8) / 2) return;
+    if (this.simTime - this.bounced < 0.5) return; const v = this.physics.getVelocity(this.chairBody);
+    this.gate.thump(); if (this.simTime - this.bounced > 1.5) { proceduralSounds.playSmash('metal', 50); this.cameraController.shake(0.25, 0.2); this.hud?.showCallout('LOCKED', w.oneWay ? `${w.left} to do: back to the top` : `${w.left === 1 ? 'One job' : `${w.left} jobs`} left to do first`, '#FF5A3C'); }
+    this.bounced = this.simTime; if (this.grindSystem.isGrinding()) this.endGrind();
+    if (w.oneWay) { const s = this.currentStoryLevel!.spawnPoint; this.checkpointPosition = this.resolveSpawnHeight(new THREE.Vector3(...s.position)); this.checkpointRotation = (s.rotation * Math.PI) / 180; this.restoreCheckpoint(); this.checkpointPosition = null; return; }
+    const sp = Math.max(6, Math.hypot(v.x, v.z) * 0.6), yaw = yawOf(this.chair.quaternion); let ux = d > 0.01 ? dx / d : -Math.sin(yaw), uz = d > 0.01 ? dz / d : -Math.cos(yaw);
+    // Back up the way he would have come: most ways out are doorways, and straight out from the middle of one is its frame.
+    const back = this.wayOut?.before(this.levelStart, w.exit.radius + 4); if (back) { const bx = back.x - p.x, bz = back.z - p.z, l = Math.hypot(bx, bz); if (l > 0.5) { ux = bx / l; uz = bz / l; } }
+    this.physics.setVelocity(this.chairBody, new THREE.Vector3(ux * sp, Math.min(3, Math.max(v.y, 2)), uz * sp)); this.landSwivel = wrapPi(yawOf(this.chair.quaternion) - Math.atan2(ux, uz)); this.physics.setRotationY(this.chairBody, Math.atan2(ux, uz)); this.carriedSpeed = sp; this.prevSpeed = 0; this.turnRate = 0; this.turnCommand = 0;
   }
 
   /** Id of the goal zone the player is standing in, or '' — fed to trickAt goals. */
@@ -1439,7 +1502,7 @@ export class Game {
 
   /** "Keep skating" on the results screen: same level, same goals, no clock. */
   continueFreeSkate(): void {
-    this.session = 'free';
+    this.session = 'free'; this.endFinale(); this.getaway = null; this.gate?.dispose(); this.gate = null; this.hud?.setJobs(null);
     this.loadUpgradeEffects();      // he may have been to the shop from the results
     this.hud?.setClock(null);
     this.resume();
@@ -1457,6 +1520,7 @@ export class Game {
     if (!this.goals) return;
     if (this.session === 'ending') {
       if (this.simTime >= this.sessionEndsAt) {
+        if (this.finaleDue) { this.finaleDue = false; if (this.startFinale()) return; }
         this.session = 'over'; const st = this.currentStoryLevel, last = this.checkpoints[this.checkpoints.length - 1];
         this.tell(st && !storyProgress.isLevelCompleted(st.id) ? [...(last?.dialogue ?? []), ...(st.outroDialogue ?? [])] : [], () => this.endLevel(true));
       }
@@ -1467,7 +1531,7 @@ export class Game {
     const limit = this.goals.sessionSeconds;
     if (limit <= 0) {
       // A level with an exit instead of a clock ends when you reach it.
-      if (this.goals.finished) { this.session = 'ending'; this.sessionEndsAt = this.simTime + 1.6; }
+      if (this.goals.finished) { this.session = 'ending'; this.sessionEndsAt = this.simTime + 0.35; this.finaleDue = true; }
       return;
     }
     const left = limit - this.goals.elapsed;
@@ -1485,6 +1549,26 @@ export class Game {
     this.hud?.showCallout('TIME', '', '#FFC01E');
     proceduralSounds.playTimeUp();
   }
+
+  /** The last shot of the film. While it is on, nothing else moves. */
+  private finale: Finale | null = null; private finaleDue = false; private readonly trail: THREE.Vector3[] = [];
+  private startFinale(): boolean {
+    if (!this.trickAnimator || !this.playerModel || !this.police?.count) return false;
+    if (this.score.isOpen) this.land(); if (this.grindSystem.isGrinding()) this.endGrind(); this.bailRecovery = 0; this.stunts?.reset(); this.balance.reset(); this.hud?.setBalanceVisible(false); this.hud?.setGrindPrompt('none'); proceduralSounds.updateWheelRoll(0, false);
+    if (this.gate) this.gate.root.visible = false; NEAR_FADE.value = 0; this.arrow.mesh.visible = false; this.speedLines.getMesh().visible = false;
+    const ray = (o: THREE.Vector3, d: { x: number; y: number; z: number }, max: number) => this.physics.castRayNormal(o, d, max, undefined, true), headAt = new THREE.Vector3(), down = { x: 0, y: -1, z: 0 }; let playing = '';
+    this.finale = new Finale({
+      camera: this.camera, canvas: this.renderer.domElement, overlay: document.getElementById('ui-overlay')!, clear: (o, d, max) => ray(o, d, max)?.toi ?? max, floor: (p) => { const h = ray(new THREE.Vector3(p.x, p.y + 0.5, p.z), down, 5); return h ? p.y + 0.5 - h.toi : null; }, squad: (at) => this.police!.stage(at),
+      rider: (at, yaw, pose, face, dt) => {
+        this.chair.position.copy(at); this.chair.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); this.chairTilt.rotation.set(pose.pitch, 0, pose.roll); this.chairTilt.position.set(0, 0, 0);
+        if (playing !== pose.trick) { playing = pose.trick; this.trickAnimator!.playTrick(pose.trick, pose.kind, 0); } const air = pose.kind !== 'manual', grab = pose.kind === 'grab';
+        this.stunts?.before(); this.trickAnimator!.update(dt, { grounded: !air, airTime: 0.5, speed: 8, turn: 0, trickId: pose.trick, trickKind: pose.kind, grabHeld: grab, balance: 0.5, pitchDeg: 0, rollDeg: 0, bailing: false, pushing: false, crouch: 0, balancing: air ? null : 'manual' }); this.stunts?.after(dt, this.playerModel!.getModel(), this.trickAnimator!.riderHipHeight, this.trickAnimator!.weight, !air);
+        this.chair.updateMatrixWorld(true); this.playerModel!.pull(face); this.playerModel!.feel(dt, { ...this.trickAnimator!.hands, speed: 8, turn: 0, airTime: 0, airborne: false, grinding: false, bailing: false, crouch: 0 }); return this.playerModel!.headAt(headAt);
+      },
+    }, [this.chair.position.clone(), ...this.trail.filter((p) => p.distanceTo(this.chair.position) < 14)], yawOf(this.chair.quaternion));
+    return true;
+  }
+  private endFinale(): void { this.finale?.dispose(); if (this.finale) this.flash.fill(null); this.finale = null; this.finaleDue = false; this.playerModel?.pull(null); this.trickAnimator?.releaseTrick(); if (this.gate) this.gate.root.visible = true; NEAR_FADE.value = 1; this.arrow.mesh.visible = true; this.speedLines.getMesh().visible = true; }
 
   private saveGoals(): void { if (this.goals && this.currentLevelId) saveGoals(this.saveKey, this.goals); }
 
@@ -2111,6 +2195,7 @@ export class Game {
     this.session = 'running';
     this.lastClockSecond = -1;
     this.goals.on((goal) => this.onGoalComplete(goal));
+    this.endFinale(); this.trail.length = 0; this.getaway = this.freeSkate ? null : Getaway.for(level.id, this.goals); this.gameTime.clear();
     this.currentZoneId = '';
     this.score.setScoreTargets({
       high: goalSet.highScore,
@@ -2147,17 +2232,18 @@ export class Game {
       this.carriedSpeed = 0;
       this.pinnedFor = 0;
     }
-    this.chair.position.copy(spawnPos);
+    this.chair.position.copy(spawnPos); this.levelStart.copy(spawnPos);
     this.lastYaw = spawn.rotation * Math.PI / 180;
 
     // Knockable props, litter and the police squad all key off the REAL spawn point.
     this.spawnDestructibles(level, spawnPos);
     this.spawnLitter(level, spawnPos);
     this.spawnPolice(spawnPos);
+    this.raiseGate();
     this.spawnCollectibles();
 
     // Reset HUD
-    this.hud?.reset();
+    this.hud?.reset(); this.hud?.setJobs(this.getaway?.jobs ?? null);
     this.hud?.setMinimapLayout(this.isOfficeLevel()
       ? officeMinimapFootprints()
       : this.built?.minimap() ?? []);
@@ -2314,6 +2400,7 @@ export class Game {
     for (const l of this.goals.letterPlacements) {
       make(l.id, 'letter', l.position, this.pickupKit.letter(l.letter), 250, `Letter ${l.letter}`);
     }
+    for (const pk of this.getaway?.puts ?? []) make(pk.id, 'cash', pk.position, this.pickupKit.document(false), pk.value ?? 250, pk.label);
     for (const pk of this.goals.pickupPlacements) {
       make(pk.id, 'hiddenItem', pk.position, this.pickupKit.document(pk.id === HIDDEN_PICKUP), pk.value ?? 1000, pk.label ?? 'Pickup');
     }
@@ -2349,7 +2436,7 @@ export class Game {
 
       c.taken = true;
       c.group.visible = false;
-      this.goals?.notifyCollect(c.kind, c.id);
+      this.goals?.notifyCollect(c.kind, c.id); this.getaway?.collected(c.id);
       // Pickups pay out through the one score path, exactly like every other award.
       this.score.addStonks(c.value, c.label);
       proceduralSounds.playChaChing(c.value);
@@ -2367,7 +2454,8 @@ export class Game {
       if (c.kind === 'letter') out.push({ x: c.position.x, z: c.position.z, kind: 'letter', text: letters.find((l) => l.id === c.id)?.letter });
       else if (c.id !== HIDDEN_PICKUP) out.push({ x: c.position.x, z: c.position.z, kind: 'document' });
     }
-    for (const s of this.goals.smashPlacements) out.push({ x: s.position[0], z: s.position[2], kind: 'cooler' });
+    const have = new Set(out.map((o) => `${o.x},${o.z}`)); for (const p of this.getaway?.places ?? []) if (!have.has(`${p[0]},${p[2]}`)) out.push({ x: p[0], z: p[2], kind: 'document' });
+    for (const s of this.goals.smashPlacements) if (!this.getaway?.places.some((p) => p[0] === s.position[0] && p[2] === s.position[2])) out.push({ x: s.position[0], z: s.position[2], kind: 'cooler' });
     return out;
   }
 
@@ -2532,6 +2620,7 @@ export class Game {
   /** Exactly one frame is ever waiting: starting twice must not run the game at double speed. */
   private nextFrame(): void { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame((t) => this.loop(t)); }
   private frame = 0;
+  readonly gameTime = new GameTime();
   /** Freeze while a level is got ready; the music plays on. start() lets go. */
   hold(): void { this.isRunning = false; proceduralSounds.updateWheelRoll(0, false); }
 
@@ -2554,9 +2643,12 @@ export class Game {
     this.lastDelta = deltaTime;
 
     // Don't update game logic when paused
-    if (!this.isPaused) {
-      this.accumulator += deltaTime;
-      this.levelTime += deltaTime;
+    if (this.finale) {
+      if (!this.isPaused && this.session !== 'over') { const go = this.controls.update(deltaTime); this.finale.update(deltaTime, go.olliePressed || go.grindEdge); this.flash.fill(this.camera.position); if (this.finale.done) { this.finale.dispose(); const st = this.currentStoryLevel, last = this.checkpoints[this.checkpoints.length - 1]; this.session = 'over'; this.tell(st && !storyProgress.isLevelCompleted(st.id) ? [...(last?.dialogue ?? []), ...(st.outroDialogue ?? [])] : [], () => { this.endLevel(true); }); } }
+    } else if (!this.isPaused) {
+      const slowed = deltaTime * this.gameTime.scale(deltaTime);
+      this.accumulator += slowed;
+      this.levelTime += slowed;
       
       // Fixed timestep physics
       let steps = 0;
@@ -2578,10 +2670,10 @@ export class Game {
     // From here to the end of the draw the chair, the camera and the officers sit where they are
     // BETWEEN the last two steps, so motion is as smooth as the display, not as the simulation.
     const plan = this.planner, at = plan ? plan.focus : this.chair.position;
-    if (plan) plan.update(deltaTime); else this.interpolator.apply(this.accumulator / this.PHYSICS_TIMESTEP);
+    if (plan) plan.update(deltaTime); else if (!this.finale) this.interpolator.apply(this.accumulator / this.PHYSICS_TIMESTEP);
 
     // Roof cutaway: drop the suspended ceiling when the camera is above it.
-    this.officeInterior?.setCameraHeight(this.camera.position.y); this.officeInterior?.tick?.(this.simTime);
+    this.officeInterior?.setCameraHeight(this.camera.position.y); this.officeInterior?.tick?.(this.simTime + this.accumulator);
 
     // Environment rig: recentre + texel-snap the shadow frustum on the player,
     // and keep the sky dome / clouds riding along with them. Must run every frame.
@@ -2602,14 +2694,14 @@ export class Game {
       this.postFX.shaftSource.sun = this.sunbeam.shaft; this.postFX.shaftSource.lamps = this.lamps.glow;
       SKY_TIME.value += deltaTime;
       this.motes.update(deltaTime, this.camera, this.renderer.domElement.height, this.graphics.active === 'low' ? null : this.postFX.shaftSource.sun);
-      this.graphics.watch(deltaTime);
+      this.graphics.watch(deltaTime); this.flash.update(deltaTime); this.gate?.update(deltaTime, this.camera);
       this.postFX.still = !!plan;
-      this.postFX.setSpeed(plan ? 0 : this.speedLines ? this.speedLines.getBlurDrive() : Math.max(0, Math.min(1, speed / 22)));
+      this.postFX.setSpeed(plan || this.finale ? 0 : this.speedLines ? this.speedLines.getBlurDrive() : Math.max(0, Math.min(1, speed / 22)));
     }
 
     // Always render (even when paused)
     this.render();
-    if (!plan) this.interpolator.restore();
+    if (!plan && !this.finale) this.interpolator.restore();
 
     this.nextFrame();
   }
@@ -2694,8 +2786,9 @@ export class Game {
     // ---- 7. PHYSICS -------------------------------------------------------------------
     // A wallride, like a grind, moves the body itself (updateWallride) and skips the solver.
     if (!this.grindSystem.isGrinding() && !this.wallriding && !this.lipping) {
-      this.physics.step(dt);
+      this.mindTheTraffic(dt); this.physics.step(dt);
     }
+    if (this.officeInterior?.traffic) { const p = this.physics.getPosition(this.chairBody), out = Dodge.push(p, this.officeInterior.traffic.cars); if (out !== null) this.physics.setPosition(this.chairBody, new THREE.Vector3(out, p.y, p.z)); }
 
     // ---- 8. TRANSFORM SYNC + VISUAL LEAN ----------------------------------------------
     const pos = this.physics.getPosition(this.chairBody);
@@ -2724,18 +2817,22 @@ export class Game {
       // Rotating +X pitches the nose (+Z) DOWN, hence the negation. Smoothed with an
       // exponential approach so the seams between collider triangles never show, and
       // capped so the chair never reads as somersaulting.
-      let target = 0;
-      if (this.playerState.isGrounded) {
-        target = -Math.asin(Math.max(-1, Math.min(1, this.surfaceClimb)));
+      let target = 0, lean = 0;
+      if (this.playerState.isGrounded && !this.grindSystem.isGrinding() && !this.lipping) {
+        // The chair lies to whatever it is on: nose and shoulders both, a bank ridden across as much as a ramp ridden up.
+        const n = this.surfaceUp.copy(this.surfaceNormal).applyQuaternion(this.surfaceTurn.copy(this.chair.quaternion).invert());
+        target = Math.atan2(n.z, Math.max(0.02, n.y)); lean = -Math.asin(Math.max(-1, Math.min(1, n.x)));
+      } else if (this.grindSystem.isGrinding()) {
+        const av = this.physics.getVelocity(this.chairBody); target = -Math.atan2(av.y, Math.max(2.5, Math.hypot(av.x, av.z)));
       } else {
         const av = this.physics.getVelocity(this.chairBody);
         const planarV = Math.hypot(av.x, av.z);
         target = -Math.atan2(av.y, Math.max(2.5, planarV)) * 0.7;
       }
       if (this.lipping) target = -0.95;   // nose up over the coping: an axle stall reads as one
-      const CAP = 1.15;   // ~66 degrees
+      const CAP = 1.5;
       target = Math.max(-CAP, Math.min(CAP, target));
-      this.ridePitch += (target - this.ridePitch) * (1 - Math.exp(-11 * dt));
+      this.ridePitch += (target - this.ridePitch) * (1 - Math.exp(-13 * dt)); this.rideRoll += (lean - this.rideRoll) * (1 - Math.exp(-13 * dt));
 
       this.wallRoll += (this.wallRollTarget - this.wallRoll) * (1 - Math.exp(-14 * dt));
       const tilt = this.stunts?.tilt;
@@ -2743,12 +2840,16 @@ export class Game {
       this.landSwivel *= Math.exp(-9 * dt); if (Math.abs(this.landSwivel) < 0.004) this.landSwivel = 0;
       // A manual is turned a little side-on: from straight behind, a chair tipped back looks like a chair.
       this.manualTurn += ((this.playerState.isManualing ? 0.42 : 0) - this.manualTurn) * (1 - Math.exp(-9 * dt));
-      this.chairTilt.rotation.y = (tilt?.y ?? 0) + this.landSwivel + this.manualTurn;
-      this.chairTilt.rotation.z = rollRad + this.wallRoll + (tilt?.z ?? 0);
+      this.chairTilt.rotation.y = (tilt?.y ?? 0) + this.landSwivel + this.manualTurn + this.dodge.yaw;
+      this.chairTilt.rotation.z = rollRad + this.wallRoll + this.rideRoll + (tilt?.z ?? 0);
       // Tipping on a rail happens about the rail, not about his middle, or the casters swing off it.
       // The same end to end: a manual rolls on its back casters, a nose manual on its front ones.
       const axle = pitchRad > 0 ? -0.28 : 0.28, sp = Math.sin(-pitchRad), cp = Math.cos(pitchRad), flat = this.lipping ? 0 : 1;
       this.chairTilt.position.set(0.5 * Math.sin(rollRad), 0.5 * (Math.cos(rollRad) - 1) + flat * (-0.5 - (-0.5 * cp - axle * sp)), flat * (axle - (-0.5 * sp + axle * cp)));
+      // The capsule touches a slope with its round end, the chair with its wheels: along the slope's own up, that is 0.3 m out.
+      const upx = -Math.sin(this.rideRoll), upy = Math.cos(this.rideRoll) * Math.cos(this.ridePitch), upz = Math.cos(this.rideRoll) * Math.sin(this.ridePitch), on = this.playerState.isGrounded ? 1 : 0;
+      this.liftOn += (on - this.liftOn) * (1 - Math.exp(-12 * dt)); const w = this.wallRoll / this.WALL_LEAN;
+      this.chairTilt.position.x += 0.3 * upx * this.liftOn - 0.23 * w; this.chairTilt.position.y += 0.3 * (upy - 1) * this.liftOn; this.chairTilt.position.z += 0.3 * upz * this.liftOn;
     }
 
     // ---- 9. SCORE TICK ----------------------------------------------------------------
@@ -2766,6 +2867,7 @@ export class Game {
     this.hud?.setScore(this.score.balance);
 
     // ---- 10. CAMERA + FEEDBACK --------------------------------------------------------
+    this.cameraController.holdLine = this.dodge.on || this.dodge.spin > 5;
     this.cameraController.setLook(this.intent.look.x, this.intent.look.y);
     this.cameraController.update(dt);
 
@@ -2789,7 +2891,7 @@ export class Game {
           this.bail('collision');
         }
       }
-    } else if (!grindingNow && this.prevSpeed > 9 && currentSpeed < this.prevSpeed * 0.45
+    } else if (!grindingNow && this.prevSpeed > 17.5 && currentSpeed < this.prevSpeed * 0.18
                && this.playerState.isGrounded && this.score.isOpen && this.bailRecovery <= 0) {
       this.collisionSuspectSpeed = this.prevSpeed;
       this.collisionSuspectFrames = 6;
@@ -2821,6 +2923,7 @@ export class Game {
     }
 
     this.speedLines.update(dt, currentSpeed, this.playerState.isGrounded);
+    this.trails.update(dt, this.chair, this.playerState.isGrounded || this.playerState.isGrinding ? currentSpeed : 0, this.surfaceNormal);
     // The reference panels come back when he is standing about, not when a jump or a fall happens to be slow.
     const committed = this.playerState.isAirborne || this.lipping || this.wallriding || this.bailRecovery > 0 || this.simTime - this.upSince < 2;
     this.hud?.setSpeed(committed ? 20 : currentSpeed);
@@ -2892,7 +2995,7 @@ export class Game {
       this.goalHudTimer += dt;
       if (this.goalHudTimer > 0.25) {
         this.goalHudTimer = 0;
-        this.hud?.setGoals(this.goals.progress);
+        this.hud?.setGoals(this.goals.progress); this.hud?.setJobs(this.getaway?.jobs ?? null, this.getaway?.open ? this.wayOut?.metres(this.chair.position) : -1);
         this.hud?.setMinimapMarkers(this.minimapMarkers());
         this.hud?.setMinimapCops(this.police?.pursuers ?? []);
       }
@@ -2994,7 +3097,7 @@ export class Game {
       const def = (special?.id === 'insider_trade' ? special : TrickRegistry.get(picked)) ?? null;
       if (special && def === special) { this.specialMeter = 0; this.lastWasSpecial = true; this.hud?.setSpecial(0); this.controls.setSpecialReady(false); this.playerState.hasSpecial = false; proceduralSounds.playSpecialReady(); }
 
-      this.grindTrick = def;
+      this.gameTime.intoGrind(); this.getaway?.ground(); this.grindTrick = def;
       const base = def?.basePoints ?? 300;
       this.score.startGrind(def?.displayName ?? 'Grind', base);
       this.balance.startGrind();
@@ -3117,7 +3220,7 @@ export class Game {
       this.turnRate = 0; this.turnCommand = 0;
       // Lean the chair's top away from the wall so the wheels are on it.
       const right = new THREE.Vector3(-Math.cos(yaw1), 0, Math.sin(yaw1));
-      this.wallRollTarget = (right.dot(n) < 0 ? -1 : 1) * 0.5;
+      this.wallRollTarget = (right.dot(n) < 0 ? -1 : 1) * this.WALL_LEAN;
       this.score.addTrick({ id: 'wallride', name: 'Wallride', basePoints: 250, kind: 'grind' });
       this.goals?.notifyTrickAt('wallride', this.zoneIdAtPlayer());
       proceduralSounds.playGrindStart();
@@ -4050,7 +4153,7 @@ export class Game {
         this.bail('landing');
       } else if (this.score.isOpen) {
         // Landing badly out of level (steep surface, huge sideways velocity) also bails.
-        const sideways = Math.abs(vel.y) > 22;
+        const sideways = Math.abs(vel.y) > 30;
         if (sideways) {
           this.bail('landing');
         } else {
@@ -4799,7 +4902,6 @@ export class Game {
       // sin of the slope ALONG TRAVEL: what the chair is actually climbing or dropping,
       // as opposed to how steep the surface is in the abstract. Traversing a transition
       // sideways is flat; going straight up it is not. The visual pitch reads this.
-      this.surfaceClimb = this.surfaceAngle > 2 ? alongSurface.y : 0;
       const newVel = new THREE.Vector3(
         alongSurface.x * speed,
         this.surfaceAngle > 3 ? alongSurface.y * speed : velocity.y,

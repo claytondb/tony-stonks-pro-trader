@@ -371,6 +371,15 @@ export class HUD {
         transition: opacity 0.4s ease-out;
       }
       .hud-goals.compact { width: calc(var(--u) * 18.5); }
+      .hud-jobs { display: none; margin-bottom: calc(var(--u) * 0.6); padding: calc(var(--u) * 0.55) calc(var(--u) * 0.7); border-radius: calc(var(--u) * 0.4); background: rgba(255,74,46,.2); border-left: calc(var(--u) * 0.25) solid #ff5a3c; }
+      .hud-jobs.on { display: block; }
+      .hud-jobs.open { background: rgba(46,230,124,.2); border-color: var(--green); }
+      .hud-jobs b { display: block; font-weight: 800; letter-spacing: .06em; font-size: calc(var(--u) * 1.15); color: #ffb4a4; }
+      .hud-jobs.open b { color: var(--green); }
+      .hud-jobs div { display: flex; gap: calc(var(--u) * 0.8); justify-content: space-between; font-size: calc(var(--u) * 1.2); line-height: 1.35; margin-top: calc(var(--u) * 0.2); }
+      .hud-jobs div.done { color: var(--green); }
+      .hud-jobs span:last-child { white-space: nowrap; font-weight: 700; }
+      .hud-goals.jobs .hud-goals-tiers, .hud-goals.compact.jobs .hud-goals-list { display: none !important; }
       .hud-goals.compact .hud-goals-tiers::before { display: none; }
       .hud-goals.compact .hud-goals-tiers { margin-bottom: calc(var(--u) * 0.25); }
       .hud-goals-head {
@@ -702,6 +711,7 @@ export class HUD {
         <div class="hud-goals-title">GOALS</div>
         <div class="hud-goals-count">0/0</div>
       </div>
+      <div class="hud-jobs"></div>
       <div class="hud-goals-tiers"></div>
       <div class="hud-goals-list"></div>
     `;
@@ -1153,6 +1163,15 @@ export class HUD {
     }
   }
 
+  /** What has to be done before the exit opens, over everything else on the panel; then how far it is. Null where there is no exit. */
+  setJobs(jobs: { text: string; have: number; need: number; done: boolean }[] | null, metres = -1): void {
+    const el = this.goalsElement.querySelector('.hud-jobs') as HTMLElement, open = !!jobs && jobs.every((j) => j.done);
+    const html = !jobs ? '' : open ? `<b>THE EXIT IS OPEN</b><div><span>Follow the arrow</span><span>${metres > 0 ? `${Math.round(metres)} m` : ''}</span></div>`
+      : `<b>BEFORE YOU CAN LEAVE</b>${jobs.map((j) => `<div class="${j.done ? 'done' : ''}"><span>${j.done ? '✔' : '□'} ${j.text}</span><span>${j.done ? '' : j.need >= 1000 ? `$${j.have.toLocaleString()}` : `${j.have}/${j.need}`}</span></div>`).join('')}`;
+    if (html === this.jobsHtml) return; this.jobsHtml = html; el.innerHTML = html; el.classList.toggle('on', !!jobs); el.classList.toggle('open', open); this.goalsElement.classList.toggle('jobs', !!jobs);
+  }
+  private jobsHtml = '';
+
   /** Big centred banner when a goal completes. */
   showGoalComplete(goal: GoalProgress): void {
     this.showGoalBanner('GOAL COMPLETE', `${goal.description}  +$${goal.reward.toLocaleString()}`, '#3BE38B');
@@ -1534,7 +1553,7 @@ export class HUD {
     this.arcs?.setKeys(key('turnLeft'), key('turnRight'), key('brake'), key('push'));
     const w = key('push'), s = key('brake'), a = key('turnLeft'), d = key('turnRight'), jump = key('ollie').toUpperCase();
     this.controlsHint.innerHTML = `
-      ${w} - Push &nbsp; ${s} - Brake &nbsp; ${a}/${d} - Turn &nbsp; (let go of ${w} to coast to a stop)<br>
+      ${w} - Push &nbsp; ${s} - Brake &nbsp; ${a}/${d} - Turn<br>
       ${jump} - Ollie (hold, then let go) &nbsp; ${k.grind} - Grind a rail, or Wallride (in the air beside a wall)<br>
       ${k.flip} - Flip &nbsp; ${k.grab} - Grab (hold) &nbsp; + ${w}/${a}/${s}/${d} for different tricks<br>
       ${k.spin} - Spin &nbsp; ${k.revert} - Revert &nbsp; ${w} then ${s} - Manual &nbsp; (two trick buttons in a manual: balance tricks)<br>

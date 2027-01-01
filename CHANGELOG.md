@@ -2,6 +2,14 @@
 
 All notable changes to Tony Stonks Pro Trader.
 
+## 2026-12-31: the getaway
+
+- He pushes by himself unless told not to, goes faster, falls far less, and the lens, streaks and wheel trails show the speed.
+- Chair and rider lie to whatever they are on: ramps, banks, walls.
+- Security sprints at your pace, vaults, dives, and falls over. Hitting one stops time and lights him up.
+- Every way out is shut until three jobs are done; then an arrow shows the way, and the run ends on a freeze-frame that is never the same twice.
+- Grinds start in slow motion and pick up speed. Cars run on the highway and he spins out of their way.
+
 ## [0.3.0] - 2026-02-23
 
 ### Added

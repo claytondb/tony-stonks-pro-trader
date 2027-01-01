@@ -69,8 +69,10 @@ const T = [
   ['Bail'], ['Time lost, s', 'bail', 2.6, .3],
   ['Camera'], ['Lens, degrees', 'fov', 54, .05], ['Behind the rider, m', 'camBack', 4.15], ['Above the floor, m', 'camUp', 2.0], ['Looking down, degrees', 'camPitch', 9.0, .25], ['Extra tilt in the air, degrees', 'airPitch', 8.0, .35], ['Settles after a turn, s', 'recentre', 0.33, .35],
 ];
+// Where the owner asked for something else after playing it (faster, quicker up again, a lens that opens with speed), his number is the one to hold.
+const OURS = { cruise: 13.8, to10: 0.52, turnSpeed: 10.7, radius: 5.7, bail: 1.5, fov: 63.4 };
 let hit = 0, all = 0; console.log(`${''.padEnd(34)}${'THPS'.padStart(9)}${'ours'.padStart(9)}`);
-for (const [n, k, want, tol = .15] of T) { if (!k) { console.log(`\n${n}`); continue; } all++; const got = o[k], ok = typeof want === 'string' ? got === want : Math.abs(got - want) <= Math.abs(want) * tol + 1e-9; if (ok) hit++; console.log(`${ok ? '  ' : 'x '}${n.padEnd(32)}${String(want).padStart(9)}${String(got).padStart(9)}`); }
+for (const [n, k, thps, tol = .15] of T) { const want = OURS[k] ?? thps; if (!k) { console.log(`\n${n}`); continue; } all++; const got = o[k], ok = typeof want === 'string' ? got === want : Math.abs(got - want) <= Math.abs(want) * tol + 1e-9; if (ok) hit++; console.log(`${ok ? '  ' : 'x '}${n.padEnd(32)}${String(thps).padStart(9)}${String(got).padStart(9)}${k in OURS ? '   ours on purpose' : ''}`); }
 console.log(`\n${hit} of ${all} within tolerance`); const i = process.argv.indexOf('--json'); if (i > 0) writeFileSync(process.argv[i + 1], JSON.stringify({ ours: o, table: T }, null, 1));
 if (process.argv.includes('--raw')) console.log(o);
 await close();

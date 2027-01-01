@@ -2184,6 +2184,13 @@ export class ProceduralSounds {
     o.start(t); o.stop(t + 0.09);
   }
 
+  /** A car horn, in passing: two notes that drop as it goes by. */
+  playHorn(): void {
+    if (!this.ctx || !this.sfxBus || !this.claim(2, 0.5)) return;
+    const t = this.ctx.currentTime;
+    for (const hz of [392, 494]) { const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 1.05, t); o.frequency.linearRampToValueAtTime(hz * 0.88, t + 0.5); const g = this.ctx.createGain(); this.perc(g, t, 0.07, 0.01, 0.5); o.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + 0.6); }
+  }
+
   /** Time up: the closing bell, two strikes with a bell's inharmonic partials. */
   playTimeUp(): void {
     if (!this.ctx || !this.sfxBus || !this.claim(2, 0.6)) return;

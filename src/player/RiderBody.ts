@@ -20,6 +20,8 @@ export interface RiderMood {
   rail: [number, number]; held: [number, number];
   speed: number; turn: number; airTime: number; airborne: boolean; grinding: boolean; bailing: boolean; crouch: number;
 }
+/** A face pulled on purpose, over whatever he would be feeling. Mouth, wide and brows as the mood has them; the rest in degrees. */
+export interface Face { mouth: number; wide: number; browL: number; browR: number; lidL: number; lidR: number; cross: number; eyeX: number; eyeY: number; jaw: number; tilt: number; nod: number; turn: number; tongue: number; /** Look at this place, whatever his body is doing. */ aim?: THREE.Vector3 }
 export const CALM: RiderMood = { rail: [1, 1], held: [0, 0], speed: 0, turn: 0, airTime: 0, airborne: false, grinding: false, bailing: false, crouch: 0 };
 
 const JOINTS: Record<string, string[]> = {
@@ -29,13 +31,14 @@ const JOINTS: Record<string, string[]> = {
 };
 const SIDES = ['L', 'R'] as const, lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 interface Hanging { parts: Part[]; frame: Part; at: THREE.Vector3[]; was: THREE.Vector3[]; long: number[]; drag: number; keep: (local: THREE.Vector3, i: number) => void; rest: THREE.Vector3[]; stiff: number }
-const _q = Q(), _q2 = Q(), _q3 = Q(), _v = V(), _w = V(), _s = V();
+const _look = new THREE.Matrix4(), _q = Q(), _q2 = Q(), _q3 = Q(), _v = V(), _w = V(), _s = V();
 
 export class RiderBody extends SculptedBody {
   readonly materials: Record<string, THREE.MeshStandardMaterial> = {};
   private hanging: Hanging[] = [];
   /** Everything about him that eases rather than jumps. */
   private now = { rail: [1, 1], held: [0, 0], mouth: 0, wide: 0, brow: 0, turn: 0, down: 0, lid: 0, loose: 0 };
+  face: Face | null = null; private readonly tongue: THREE.Mesh;
   private blink = 1.4; private clock = 0; private daze = 0;
 
   constructor(data: Sculpture, private rig: THREE.Object3D, palette: Record<string, number>, rim: number) {
@@ -46,13 +49,18 @@ export class RiderBody extends SculptedBody {
     }
     addSubsurface(this.materials.skin, { color: 0xff7a4a, wrap: 0.28, through: 0.25 });
     this.wear(this.materials, palette, { skin: 0.70, cloth: 0.66, hair: 0.34, gloss: 0.5 }); this.hang();
+    const t = new THREE.SphereGeometry(1, 18, 12); t.scale(0.0155, 0.0055, 0.031); t.translate(0, 0, -0.020); this.tongue = new THREE.Mesh(t, new THREE.MeshStandardMaterial({ color: 0xc8424e, roughness: 0.42 })); this.tongue.name = 'rider_tongue'; this.tongue.matrixAutoUpdate = this.tongue.matrixWorldAutoUpdate = false; this.tongue.frustumCulled = false; this.tongue.matrixWorld.makeScale(0, 0, 0); this.root.add(this.tongue);
   }
 
   protected solve(): void {
     const P = (n: string) => this.part(n), n = this.now;
-    const hips = P('Hips'), chest = P('Chest'), head = P('Head');
+    const hips = P('Hips'), chest = P('Chest'), head = P('Head'), fc = this.face;
     // The animator keeps his face to the horizon by the neck alone, which has him looking at the ceiling. Eyes on the line instead.
     head.q.multiply(about(X, -13 - 7 * n.down, _q)).multiply(about(Y, n.turn * 9, _q));
+    if (fc?.aim) {
+      _look.lookAt(head.p, fc.aim, _v.set(0, 1, 0)); const chest0 = _q3.copy(chest.bq).invert().premultiply(chest.q), turn = _q.setFromRotationMatrix(_look); turn.premultiply(chest0.clone().invert()); limited(turn, 80); head.q.copy(chest0).multiply(turn).multiply(head.bq);
+    }
+    if (fc) head.q.multiply(about(Y, fc.turn, _q)).multiply(about(X, fc.nod, _q)).multiply(about(Z, fc.tilt, _q));
     this.half(P('NeckHalf'), chest, head);
     SIDES.forEach((s, i) => {
       const sg = i ? 1 : -1, arm = P(s + 'Arm'), fore = P(s + 'ForeArm'), wrist = P(s + 'Hand'), up = P(s + 'UpLeg'), leg = P(s + 'Leg'), foot = P(s + 'Foot'), palm = P(s + 'Palm');
@@ -65,11 +73,13 @@ export class RiderBody extends SculptedBody {
         const a = P(`${s}F${f}a`), b = P(`${s}F${f}b`); about(Z, -sg * (f - 1.5) * lerp(-7, -1, c), _q2).multiply(about(X, -lerp(12 + f * 3, 62, c), _q3)); this.follow(a, palm, _q2); this.follow(b, a, about(X, -lerp(16 + f * 3, 58, c), _q2));
       }
       const a = P(s + 'T0'), b = P(s + 'T1'); about(Y, sg * lerp(8, 34, c), _q2).multiply(about(X, -lerp(4, 26, c), _q3)).multiply(about(Z, sg * lerp(0, 10, c), _q3)); this.follow(a, palm, _q2); this.follow(b, a, about(X, -lerp(4, 22, c), _q2));
-      this.follow(P(s + 'Eye'), head, about(Y, n.turn * 16, _q2).multiply(about(X, -6 * n.down, _q3)));
-      const brow = P(s + 'Brow'); this.follow(brow, head, about(Z, sg * (n.brow < 0 ? 9 * -n.brow : -5 * n.brow), _q2)); brow.p.add(_v.set(0, (n.brow > 0 ? 0.0085 : 0.0045) * n.brow * this.scale, 0).applyQuaternion(head.q));
-      this.follow(P(s + 'Lid'), head, about(X, 27 * n.wide - 52 * n.lid, _q2));
+      this.follow(P(s + 'Eye'), head, about(Y, fc ? fc.eyeX + sg * fc.cross : n.turn * 16, _q2).multiply(about(X, fc ? fc.eyeY : -6 * n.down, _q3)));
+      const up1 = fc ? (i ? fc.browR : fc.browL) : n.brow; const brow = P(s + 'Brow'); this.follow(brow, head, about(Z, sg * (up1 < 0 ? 9 * -up1 : -5 * up1), _q2)); brow.p.add(_v.set(0, (up1 > 0 ? 0.0085 : 0.0045) * up1 * this.scale, 0).applyQuaternion(head.q));
+      this.follow(P(s + 'Lid'), head, about(X, fc ? 27 * fc.wide * Math.max(0, 1 - (i ? fc.lidR : fc.lidL)) - 52 * (i ? fc.lidR : fc.lidL) : 27 * n.wide - 52 * n.lid, _q2));
     });
-    this.follow(P('Jaw'), head, about(X, -17 * n.mouth, _q2));
+    const jaw = P('Jaw'); this.follow(jaw, head, about(X, -17 * (fc ? fc.mouth : n.mouth), _q2)); if (fc?.jaw) jaw.p.add(_v.set(fc.jaw * 0.0011 * this.scale, 0, 0).applyQuaternion(head.q));
+    // His tongue: along the floor of the mouth and out over the lip.
+    if (fc && fc.tongue > 0) { _v.set(0.002, 0.7875 - jaw.bp.y, -0.0905 - jaw.bp.z).multiplyScalar(this.scale).applyQuaternion(jaw.q).add(jaw.p); _q2.copy(jaw.q).multiply(about(X, -34 * fc.tongue, _q3)); this.tongue.matrixWorld.compose(_v, _q2, _s.setScalar(this.scale * (0.72 + 0.32 * fc.tongue))); } else this.tongue.matrixWorld.makeScale(0, 0, 0);
     for (const h of this.hanging) this.drape(h);
   }
 
@@ -124,6 +134,8 @@ export class RiderBody extends SculptedBody {
     this.blink -= dt; if (this.blink < -0.13) this.blink = 1.6 + ((this.clock * 7.31) % 1) * 3.4; const shut = this.blink < 0 ? Math.sin((-this.blink / 0.13) * Math.PI) : 0; n.lid = Math.max(shut, out * (0.55 + 0.2 * Math.sin(this.clock * 3)));
     this.rig.updateWorldMatrix(true, true); this.settle(); for (const h of this.hanging) this.swing(h, dt); this.stale = true;
   }
+
+  eyes(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.part('LEye').p).add(this.part('REye').p).multiplyScalar(0.5); }
 
   override dispose(): void { super.dispose(); for (const m of this.root.children) (m as THREE.SkinnedMesh).geometry.dispose(); for (const m of Object.values(this.materials)) m.dispose(); }
 }

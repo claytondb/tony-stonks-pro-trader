@@ -8,7 +8,7 @@ A Tony Hawk-style skating game featuring a burned-out office worker escaping fin
 
 | Key | Action |
 |-----|--------|
-| **W** | Push (let go to coast to a stop) |
+| **W** | Push. He keeps pushing by himself (Options > Controls > Keep pushing, to turn that off) |
 | **S** | Brake |
 | **A/D** | Steer; balance on a grind; drift along the wall in a vert air (transfer) |
 | **Space** | Ollie (hold to charge); Wallie off a wall |
@@ -49,6 +49,14 @@ Chain tricks together without landing to build multipliers. Land clean to bank y
 - **Pause menu** - Resume, Retry, Quit
 - **Results screen** - Score, time, rank (S/A/B/C/D)
 - **HUD** - Score, combo display, trick popups, special meter, balance indicator
+
+### The shape of a story level
+- **Jobs first** - three jobs a run before the way out opens: `src/gameplay/Getaway.ts` (what they are), `src/world/ExitGate.ts` (the barrier and its padlock)
+- **Then the arrow** - it points along the shortest rideable way, not through walls: `src/gameplay/WayOut.ts`
+- **Security** - sprints at your pace, vaults the furniture, dives at where you just were: `src/gameplay/PoliceAI.ts`
+- **The last shot** - a freeze-frame of Tony's face with security behind him, dealt from shuffled packs of faces, poses, films and lines: `src/game/Finale.ts`
+- **Slow motion** into a grind and a dead stop on hitting an officer: `src/game/GameTime.ts`
+- **Traffic** on the highway that he dodges by himself, in a spin: `src/world/Traffic.ts`
 
 ### Technical
 - **Procedural audio** - Web Audio API sound effects (no external files needed)
@@ -129,5 +137,5 @@ MIT
 - **The floor planner** is `src/park/`: `Pieces.ts` is the shelf (add a piece there, with an id nobody has used: share codes depend on them), `Sites.ts` the three empty places, `Park.ts` what a floor is and how it is kept, sent and turned into a level, `Planner.ts` the camera and the mouse, `PlannerUI.ts` the shelf and the pages. New piece: `node tools/piece-cards.mjs --only KEY` takes its picture. After a change: `node tools/park.mjs` works the planner like a person, and `node tools/place-test.mjs park:everything` rides a floor with one of each on it.
 - Vehicles and the helicopter: `tools/sculpt/fleet.py` writes `public/rig/fleet.bin`; `Fleet.ts` paints and parks them.
 - Menu and loading pictures: `node tools/level-cards.mjs`, `node tools/rider-cards.mjs`.
-- `npm run check` plays the game fifteen ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves. `tools/zfight.mjs` finds surfaces that share a plane and would flicker.
+- `npm run check` plays the game sixteen ways and fails loudly. The tenth, `tools/first-draws.mjs`, breaks one of everything and fails if any shader is built after the loading screen. `node tools/level-memory.mjs` checks that levels clean up after themselves. `tools/zfight.mjs` finds surfaces that share a plane and would flicker.
 - How it should look, and what is left to do: `VISUAL_REALISM_RUBRIC.md`, `VISUAL_AUDIT_BACKLOG.md`. Same views every time: `node tools/golden.mjs --out DIR`. Timings on a real card: `tools/visual-audit.mjs`, or `tools/quiet-audit.mjs` on a machine that is busy with other things.

@@ -116,7 +116,7 @@ const waitForServer = async (url, ms = 30000) => {
 // and returns one complete set of readings.
 // ===========================================================================
 async function runPass({ level }) {
-  const g = window.game;
+  const g = window.game; g.setGameplay({ ...g.gameplay, autoPush: false });      // it pushes with a key and coasts by letting go
   const DT = 1 / 60;
   const FRAME_MS = DT * 1000;
 

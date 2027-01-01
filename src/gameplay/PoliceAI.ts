@@ -64,7 +64,8 @@ export type OfficerState =
   | 'alert'       // positive ID; the shout + point beat before the sprint
   | 'chasing'     // full pursuit, burning stamina
   | 'searching'   // lost him; sweep the last known position
-  | 'stunned'     // knocked flat
+  | 'stunned'     // knocked flat, or flat by his own doing
+  | 'diving'      // full length through the air at where you were
   | 'winded';     // out of breath, hands on knees, giving up
 
 export interface OfficerConfig {
@@ -87,7 +88,7 @@ export interface OfficerConfig {
 }
 
 export interface SquadEvent {
-  type: 'spotted' | 'lost' | 'caught' | 'stunned' | 'alerted';
+  type: 'spotted' | 'lost' | 'caught' | 'stunned' | 'alerted' | 'dive' | 'pratfall';
   officerId: string;
   position: THREE.Vector3;
 }
@@ -96,12 +97,12 @@ export interface SquadEvent {
 export const DEFAULT_OFFICER_CONFIG: OfficerConfig = {
   patrolPoints: [],
   walkSpeed: 2.4,
-  runSpeed: 6.0,      // half the rider's 12 m/s cruise, the ratio it was tuned at when he did 14
-  fovDegrees: 105,
-  viewDistance: 24,
-  hearingRadius: 14,
+  runSpeed: 7.0,      // when you are standing still. Moving, he matches you: see pace()
+  fovDegrees: 140,
+  viewDistance: 34,
+  hearingRadius: 20,
   catchRadius: 1.75,
-  stamina: 9,
+  stamina: 26,
 };
 
 /** Read-only snapshot for HUD / debug overlays. */
@@ -137,21 +138,21 @@ const LOS_SLACK = 0.8;
 const LOS_INTERVAL = 0.11;      // s between line-of-sight rays per officer (staggered)
 const SUSPICION_MAX = 1.0;
 const SUSPICION_SUSPICIOUS = 0.28;
-const SIGHT_GAIN = 2.7;         // suspicion/s at point blank, dead centre, player moving
+const SIGHT_GAIN = 5.5;         // suspicion/s at point blank, dead centre, player moving
 const HEAR_GAIN = 1.05;
 const DECAY_PATROL = 0.55;
 const DECAY_SEARCH = 0.22;
 
-const ALERT_DWELL = 0.45;       // s of "HEY!" before the sprint starts
-const MEMORY_TIME = 3.0;        // s he keeps running at your last known position after losing sight
+const ALERT_DWELL = 0.3;       // s of "HEY!" before the sprint starts
+const MEMORY_TIME = 6.0;        // s he keeps running at your last known position after losing sight
 const SEARCH_TIME = 8.0;
-const SQUAD_ALERT_RADIUS = 22;  // m — backup answers the call from this close
+const SQUAD_ALERT_RADIUS = 60;  // m — backup answers the call from this close
 /**
  * Backup arrives one officer at a time: this long after the chase starts, then again and again.
  * The whole squad used to join on the frame ONE officer spotted you, which took the wanted meter
  * from nothing to four stars in a single step and put four men on the ramp you were riding.
  */
-const BACKUP_EVERY = 3.5;       // s
+const BACKUP_EVERY = 1.6;       // s
 
 /**
  * THE RULE: SPEED BEATS SECURITY. Roll into an officer at speed and he goes down; let one get hold
@@ -171,9 +172,20 @@ const KNOCK_RADIUS = 1.15;
 const HEAT_RISE = 0.7;          // wanted meter per second: a star every ~0.35 s at most
 const HEAT_FALL = 0.12;         // and a star back every ~2 s once they lose interest
 
-const ACCEL = 8.0;              // velocity smoothing rate
+const ACCEL = 5.0;              // velocity smoothing rate
 const TURN_RATE = 7.0;          // yaw smoothing rate
 const AVOID_WEIGHT = 1.35;
+
+/**
+ * KEEN AND HOPELESS. They sprint, vault the furniture and throw themselves at you, and it comes to nothing by design: a dive is
+ * aimed at where you ARE, so it lands where you were; one vault in five catches a toe; flat out they trip; two going for the same
+ * chair go for each other. The pressure is real, the arrest still takes you being slow (CATCH_SPEED).
+ */
+const GRAVITY = 20;
+const VAULT_MAX = 1.35;         // m — the tallest thing he will jump at
+const DIVE_NEAR = 1.6, DIVE_FAR = 5.2, DIVE_EVERY = 3.2;
+const TRIP_EVERY = 13;          // s of flat-out running, about
+const TOP_PACE = 13.2;          // m/s — a shade under the chair's own cruise
 const SEPARATION_RADIUS = 1.3;
 
 // ---------------------------------------------------------------------------
@@ -537,6 +549,13 @@ interface Officer {
   headPitch: number;
   slot: number;
   blocked: number;
+  /** Off the ground, and how fast he is going up. */
+  air: boolean; vy: number;
+  /** Seconds he has been out of it. */
+  behind: number;
+  /** Going round something: this way, for this long. */
+  way: THREE.Vector3; detour: number;
+  diveWait: number; tripIn: number; clumsy: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -753,7 +772,7 @@ export class PoliceSquad {
    * furniture he would have to climb, which he cannot do and must never appear to have done.
    */
   private walkable(y: number, fromY: number): boolean {
-    return y >= fromY - 0.85 && y <= fromY + STEP_UP;
+    return y >= fromY - 0.5 && y <= fromY + STEP_UP;
   }
 
   /**
@@ -869,6 +888,7 @@ export class PoliceSquad {
       headPitch: 0,
       slot: 0,
       blocked: 0,
+      air: false, vy: 0, behind: 0, way: new THREE.Vector3(), detour: 0, diveWait: 1, tripIn: 4 + Math.random() * TRIP_EVERY, clumsy: false,
     };
 
     group.position.copy(pos);
@@ -942,10 +962,13 @@ export class PoliceSquad {
       if (o.dist < this._nearest) this._nearest = o.dist;
     }
 
+    if (this.officers.some((o) => o.sees)) for (const o of this.officers) if (o.state === 'chasing' && !o.sees) { o.lastKnown.copy(this.playerPos); o.lastKnownVel.copy(this.playerVel); o.memory = Math.max(o.memory, 2); }      // over the radio
+
     // 2. State machine (this is where 'spotted' fires).
     for (const o of this.officers) this.tickState(o, step);
     this.updateGrab(step);
     this.updateBackup(step);
+    this.keepUp(step);
 
     // 3. Squad roles: who tail-chases and who cuts him off.
     this.assignSlots();
@@ -1094,7 +1117,7 @@ export class PoliceSquad {
       o.searchTarget.copy(o.lastKnown);
     }
     if (s === 'winded') {
-      o.windedTimer = 4.2;
+      o.windedTimer = 2.4;
       o.suspicion = Math.min(o.suspicion, 0.6);
     }
   }
@@ -1115,7 +1138,7 @@ export class PoliceSquad {
         if (o.stunTimer <= 0) {
           // He gets up angrier: half the suspicion bar is already full.
           o.suspicion = Math.max(o.suspicion, 0.55);
-          this.setState(o, o.memory > 0 || o.suspicion >= 0.5 ? 'searching' : 'patrol');
+          this.setState(o, o.memory > 0 ? 'chasing' : o.suspicion >= 0.5 ? 'searching' : 'patrol');
         }
         break;
 
@@ -1131,6 +1154,10 @@ export class PoliceSquad {
 
       case 'alert':
         if (o.stateTime >= ALERT_DWELL) this.setState(o, 'chasing');
+        break;
+
+      case 'diving':      // he lands in integrate(); this is for one who never does
+        if (o.stateTime > 2.5) { o.air = false; this.flop(o, 1); }
         break;
 
       case 'chasing':
@@ -1158,7 +1185,7 @@ export class PoliceSquad {
 
   /** Positive ID. Shout and point; backup follows from updateBackup() if the chase lasts. */
   private enterAlert(o: Officer): void {
-    this.setState(o, 'alert');
+    this.setState(o, 'alert'); this.known = true;
     o.lastKnown.copy(this.playerPos);
     o.lastKnownVel.copy(this.playerVel);
     o.memory = MEMORY_TIME;
@@ -1196,11 +1223,31 @@ export class PoliceSquad {
     }
   }
 
+  /** Has anybody seen him yet; where he has been lately, on the ground. */
+  private known = false; private readonly trail: THREE.Vector3[] = []; private trailWait = 0;
+  /**
+   * One who has fallen hopelessly behind, or has been running at a wall, takes a short cut: he comes back into it on the rider's own
+   * tracks, well behind him, where the lens is not looking. Without this, thirty seconds of good skating emptied the level of police.
+   */
+  private keepUp(dt: number): void {
+    this.trailWait -= dt; if (this.trailWait <= 0 && this.catchable) { this.trailWait = 0.2; this.trail.unshift(this.playerPos.clone()); if (this.trail.length > 45) this.trail.pop(); }
+    for (const o of this.officers) {
+      if (o.state === 'chasing' && !o.air && (o.dist > 24 || o.blocked > 1.6)) o.behind += dt; else o.behind = Math.max(0, o.behind - dt); if (o.behind < 2.2 || this.playerSpeed < 5) continue;
+      const vx = this.playerVel.x / this.playerSpeed, vz = this.playerVel.z / this.playerSpeed, at = this.trail.find((p) => { const x = p.x - this.playerPos.x, z = p.z - this.playerPos.z, d = Math.hypot(x, z); return d > 10 && d < 20 && (x * vx + z * vz) / d < -0.6 && !this.officers.some((q) => q !== o && q.pos.distanceToSquared(p) < 4); });
+      if (!at) continue; const y = this.groundAt(at, at.y - 0.7); if (y === null) continue; o.pos.set(at.x, y, at.z); o.vel.set(vx * 9, 0, vz * 9); o.yaw = o.targetYaw = Math.atan2(vx, vz); o.behind = 0; o.blocked = 0; o.memory = MEMORY_TIME; o.stamina = o.cfg.stamina;
+    }
+  }
+
   /** The longer the chase runs, the more of the squad is in it. One more star at a time. */
   private updateBackup(dt: number): void {
     let lead: Officer | null = null;
     for (const o of this.officers) if (o.state === 'chasing' && (!lead || o.dist < lead.dist)) lead = o;
-    if (!lead) { this.backupTimer = 0; return; }
+    if (!lead) {
+      // Lost him. Not for long: somebody always has a radio.
+      this.backupTimer += dt; if (!this.known || this.backupTimer < 3.5 || this.caughtCooldown > 4) return; this.backupTimer = 0;
+      let near: Officer | null = null; for (const o of this.officers) if ((o.state === 'patrol' || o.state === 'suspicious' || o.state === 'searching') && (!near || o.dist < near.dist)) near = o;
+      if (near) this.enterAlert(near); return;
+    }
     this.backupTimer += dt;
     if (this.backupTimer < BACKUP_EVERY) return;
     this.backupTimer = 0;
@@ -1243,6 +1290,7 @@ export class PoliceSquad {
   private pickGoal(o: Officer, dt: number): void {
     switch (o.state) {
       case 'stunned':
+      case 'diving':
         o.goal.copy(o.pos);
         break;
 
@@ -1285,7 +1333,7 @@ export class PoliceSquad {
       case 'chasing': {
         const anchor = o.sees ? this.playerPos : o.lastKnown;
         const vel = o.sees ? this.playerVel : o.lastKnownVel;
-        const lead = clamp(o.dist / Math.max(1, o.cfg.runSpeed), 0, 1.5);
+        const lead = clamp(o.dist / Math.max(1, this.pace(o)) * 0.8, 0, 1.2);
         o.goal.set(anchor.x + vel.x * lead, anchor.y, anchor.z + vel.z * lead);
 
         // Nobody can hold a chair at speed, so the nearest one runs at its shoulder, on whichever side he already is,
@@ -1293,7 +1341,7 @@ export class PoliceSquad {
         if (o.slot === 0 && o.sees && this.playerSpeed >= CATCH_SPEED) {
           _a.set(vel.x, 0, vel.z).normalize(); _b.crossVectors(UP, _a);
           const side = (o.pos.x - anchor.x) * _b.x + (o.pos.z - anchor.z) * _b.z >= 0 ? 1 : -1;
-          o.goal.addScaledVector(_b, side * 1.9).addScaledVector(_a, 0.5);
+          o.goal.addScaledVector(_b, side * 1.5).addScaledVector(_a, 0.8);
         }
 
         if (o.slot > 0) {
@@ -1345,11 +1393,12 @@ export class PoliceSquad {
       case 'chasing': {
         // The last second of stamina visibly sags — the tell that you are about to be free.
         const fade = clamp(o.stamina / 1.5, 0.55, 1);
-        return o.cfg.runSpeed * fade;
+        return this.pace(o) * fade;
       }
-      case 'searching': return o.cfg.walkSpeed * 1.15;
+      case 'searching': return o.cfg.walkSpeed * 2;
       case 'winded': return 0;
       case 'stunned': return 0;
+      case 'diving': return 0;
     }
   }
 
@@ -1364,10 +1413,14 @@ export class PoliceSquad {
       this.integrate(o, dt);
       return;
     }
+    // In the air he goes where he jumped.
+    if (o.air) { this.integrate(o, dt); o.speedNow = Math.hypot(o.vel.x, o.vel.z); return; }
+    if (o.state === 'chasing' && this.antics(o, dt)) { this.integrate(o, dt); return; }
 
     const speed = this.speedFor(o);
 
     _a.set(o.goal.x - o.pos.x, 0, o.goal.z - o.pos.z);
+    if (o.detour > 0) { o.detour -= dt; if (o.state === 'chasing') _a.copy(o.way).multiplyScalar(5); }
     const distGoal = _a.length();
     if (distGoal > 1e-4) _a.multiplyScalar(1 / distGoal);
     else _a.set(0, 0, 0);
@@ -1437,6 +1490,82 @@ export class PoliceSquad {
     while (delta > Math.PI) delta -= Math.PI * 2;
     while (delta < -Math.PI) delta += Math.PI * 2;
     o.yaw += delta * approach(dt, TURN_RATE);
+  }
+
+  /**
+   * How fast he runs: as fast as he needs to be to stay a nuisance. Far behind he gains on you, at your shoulder he holds your
+   * speed, and when you slow down so does he, a little later.
+   */
+  private pace(o: Officer): number {
+    const want = this.playerSpeed * (o.dist > 14 ? 1.18 : o.dist > 6 ? 1.06 : 0.97) + (o.dist > 14 ? 1.5 : 0);
+    return clamp(want, o.cfg.runSpeed, TOP_PACE);
+  }
+
+  /** The things a man this keen does on the run. True when he has just left his feet. */
+  private antics(o: Officer, dt: number): boolean {
+    o.diveWait -= dt; const sp = Math.hypot(o.vel.x, o.vel.z);
+
+    // A dive: near enough, and you are quick enough that it is a dive or nothing.
+    if (o.diveWait <= 0 && o.sees && this.playerSpeed >= CATCH_SPEED && o.dist > DIVE_NEAR && o.dist < DIVE_FAR && Math.abs(this.playerPos.y - 0.7 - o.pos.y) < 1.6) {
+      _c.set(this.playerPos.x - o.pos.x, 0, this.playerPos.z - o.pos.z); const d = _c.length(); _c.multiplyScalar(1 / Math.max(d, 1e-3));
+      const v = clamp(this.playerSpeed * 0.75 + 3, 7, 13); o.vel.set(_c.x * v, 0, _c.z * v); o.vy = 4.6; o.air = true; o.yaw = o.targetYaw = Math.atan2(_c.x, _c.z);
+      o.diveWait = DIVE_EVERY * (0.7 + Math.random() * 0.9); this.setState(o, 'diving'); this.fire('dive', o); return true;
+    }
+    // Brought up against something: over it if it is low, round the clearer end of it if not.
+    if (sp < 4) {
+      if (o.blocked < 0.12 || o.detour > 0) return false;
+      _a.set(o.goal.x - o.pos.x, 0, o.goal.z - o.pos.z); if (_a.lengthSq() < 1) return false; _a.normalize();
+      if (this.vault(o, _a, 1.5, 6.5)) return true;
+      if (o.blocked > 0.5) {
+        let best = -1; for (const s of [-1, 1]) for (const t of [0.7, 1.25, 1.9]) { const c = Math.cos(t * s), q = Math.sin(t * s); _dir.set(_a.x * c + _a.z * q, 0, -_a.x * q + _a.z * c); _origin.set(o.pos.x, o.pos.y + 0.32, o.pos.z); const hit = this.ray(_origin, _dir, 6), room = (hit ? hit.toi : 6) * (1.25 - 0.3 * t) + Math.random(); if (room > best) { best = room; o.way.copy(_dir); } }
+        o.detour = 0.5 + Math.random() * 0.6; o.blocked = 0;
+      }
+      return false;
+    }
+
+    // His own feet.
+    o.tripIn -= dt * (sp / 10);
+    if (o.tripIn <= 0) { o.tripIn = TRIP_EVERY * (0.6 + Math.random()); this.flop(o, 1.1 + Math.random() * 0.5); return true; }
+
+    // Each other.
+    for (const q of this.officers) {
+      if (q === o || q.air || q.state !== 'chasing') continue; _c.set(q.pos.x - o.pos.x, 0, q.pos.z - o.pos.z); if (_c.lengthSq() > 0.8 * 0.8 || Math.abs(q.pos.y - o.pos.y) > 1) continue;
+      _d.subVectors(o.vel, q.vel); if (_d.length() < 6) continue;
+      const s = _c.lengthSq() > 1e-6 ? _c.normalize() : _c.set(1, 0, 0); q.vel.copy(s).multiplyScalar(3); o.vel.copy(s).multiplyScalar(-3); this.flop(q, 1.5, -1); this.flop(o, 1.3, -1); return true;
+    }
+
+    // Something in the way that he can get over: a desk, a barrier, a car's bonnet.
+    return this.vault(o, _a.set(o.vel.x / sp, 0, o.vel.z / sp), 0.7 + sp * 0.16, Math.max(sp, 6.5));
+  }
+
+  /** Over what is ahead of him, if anything is and he can. */
+  private vault(o: Officer, dir: THREE.Vector3, reach: number, go: number): boolean {
+    _dir.copy(dir);
+    _origin.set(o.pos.x, o.pos.y + 0.32, o.pos.z); const low = this.ray(_origin, _dir, reach); if (!low || low.n.y > 0.6) return false;      // nothing there, or a ramp he can run up
+    _origin.set(o.pos.x, o.pos.y + VAULT_MAX + 0.15, o.pos.z); if (this.ray(_origin, _dir, reach + 0.9)) return false;                       // a wall
+    o.air = true; o.vy = 7.4 + Math.random() * 0.8; o.clumsy = Math.random() < 0.2; o.blocked = 0; o.vel.set(dir.x * go, 0, dir.z * go); return true;
+  }
+
+  /** Down, by nobody's doing but his own: no smash, no pay, and up again quickly. */
+  private flop(o: Officer, seconds: number, dir = 1): void {
+    o.stunTimer = seconds; o.fallDir = dir; o.fallRoll = (Math.random() - 0.5) * 0.7; o.memory = MEMORY_TIME; o.suspicion = SUSPICION_MAX; o.clumsy = false; this.setState(o, 'stunned'); o.waitTimer = 0; this.fire('pratfall', o);
+  }
+
+  /** Run into by something with an engine. Not the rider's work, so not paid. `half` is half its width and length. */
+  bump(x: number, z: number, halfW: number, halfL: number, vz: number): void {
+    for (const o of this.officers) {
+      if (o.state === 'stunned' && !(o.stunTimer < 0.5) || o.pos.y > 1.2 || Math.abs(o.pos.x - x) > halfW + 0.35 || Math.abs(o.pos.z - z) > halfL + 0.4) continue;
+      o.vel.set((o.pos.x >= x ? 1 : -1) * 7, 0, vz * 0.35); o.vy = 6; o.air = true; this.flop(o, 2.6);
+    }
+  }
+
+  /** For the closing picture: stand these many of them there, doing that. Everybody else is out of shot. Nothing moves them after. */
+  stage(at: { p: THREE.Vector3; yaw: number; pose: 'run' | 'dive' | 'leap'; phase: number }[]): void {
+    this.officers.forEach((o, i) => {
+      const s = at[i]; o.group.visible = !!s; if (!s) return;
+      o.pos.copy(s.p); o.yaw = o.targetYaw = s.yaw; o.vel.set(0, 0, 0); o.speedNow = 10; o.fall = 0; o.gait = s.phase; o.dist = 5; o.sees = true; o.air = s.pose !== 'run'; o.vy = 0; o.state = s.pose === 'dive' ? 'diving' : 'chasing'; o.stateTime = 0.3;
+      for (let k = 0; k < 24; k++) { o.gait = s.phase; this.pose(o, 1 / 30); } this.writeTransform(o);
+    });
   }
 
   /** Three forward probes at chest height plus one at knee height (desks, drawers, boxes). */
@@ -1515,6 +1644,7 @@ export class PoliceSquad {
 
   /** Step, then snap to the floor. A step that would leave the floor is refused. */
   private integrate(o: Officer, dt: number): void {
+    if (o.air) { this.fly(o, dt); return; }
     if (Math.abs(o.vel.x) < 1e-5 && Math.abs(o.vel.z) < 1e-5) {
       const gy0 = this.groundAt(o.pos, o.pos.y);
       if (gy0 !== null) o.pos.y += (gy0 - o.pos.y) * approach(dt, 14);
@@ -1523,6 +1653,10 @@ export class PoliceSquad {
 
     _g.set(o.pos.x + o.vel.x * dt, o.pos.y, o.pos.z + o.vel.z * dt);
     const gy = this.groundAt(_g, o.pos.y);
+    if (gy === null && (o.state === 'chasing' || o.state === 'searching' || o.state === 'stunned') && this.dropAhead(_g, o.pos.y)) {
+      // Off the edge after him. On his beat he turns back at one.
+      o.pos.x = _g.x; o.pos.z = _g.z; o.air = true; o.vy = 0; return;
+    }
     if (gy === null) {
       // Cliff or missing floor: refuse the step and let the blocked timer reroute him.
       o.vel.multiplyScalar(0.2);
@@ -1532,6 +1666,30 @@ export class PoliceSquad {
     o.pos.x = _g.x;
     o.pos.z = _g.z;
     o.pos.y += (gy - o.pos.y) * approach(dt, 14);
+  }
+
+  /** Is there a floor under that edge he could land on, no more than a storey down? */
+  private dropAhead(p: THREE.Vector3, fromY: number): boolean {
+    _origin.set(p.x, fromY + 0.4, p.z); _dir.set(0, -1, 0); const hit = this.ray(_origin, _dir, 4.6); return !!hit && hit.toi > 0.8;
+  }
+
+  /** Off the ground: forward as he jumped, down under gravity, stopped by walls, and onto whatever is under him. */
+  private fly(o: Officer, dt: number): void {
+    o.vy -= GRAVITY * dt; const sp = Math.hypot(o.vel.x, o.vel.z);
+    if (sp > 0.1) {
+      _dir.set(o.vel.x / sp, 0, o.vel.z / sp);
+      for (const h of [0.15, 0.95]) { _origin.set(o.pos.x, o.pos.y + h, o.pos.z); const hit = this.ray(_origin, _dir, 0.4 + sp * dt); if (hit && hit.n.y < 0.6) { if (h > 0.5 || o.vy < 0) { o.vel.multiplyScalar(-0.15); break; } } }
+    }
+    o.pos.x += o.vel.x * dt; o.pos.z += o.vel.z * dt; const drop = o.vy * dt;
+    if (o.vy < 0) {
+      _origin.set(o.pos.x, o.pos.y + 0.6, o.pos.z); _dir.set(0, -1, 0); const hit = this.ray(_origin, _dir, 0.62 - drop);
+      if (hit) {
+        o.pos.y = _origin.y - hit.toi; o.air = false; o.vy = 0;
+        if (o.state === 'diving') { this.flop(o, 1.0 + Math.random() * 0.5); } else if (o.clumsy) this.flop(o, 1.2);
+        return;
+      }
+    }
+    o.pos.y += drop; if (o.pos.y < o.spawnPos.y - 25) { o.pos.copy(o.spawnPos); o.vel.set(0, 0, 0); o.air = false; o.vy = 0; this.setState(o, 'patrol'); }      // off the building: he walks back up
   }
 
   // -------------------------------------------------------------------------
@@ -1601,10 +1759,10 @@ export class PoliceSquad {
   private pose(o: Officer, dt: number): void {
     const R = o.rig; o.body?.posed();
     const chasing = o.state === 'chasing' || o.state === 'alert';
-    const run = clamp(o.speedNow / Math.max(1, o.cfg.runSpeed), 0, 1);
+    const run = clamp(o.speedNow / Math.max(1, o.cfg.runSpeed), 0, 1.15);
 
     // Gait phase advances with actual ground speed, so the feet do not skate.
-    o.gait += dt * (o.speedNow > 0.05 ? 2.2 + o.speedNow * 1.45 : 0);
+    o.gait += dt * (o.speedNow > 0.05 ? 2.2 + Math.min(11, o.speedNow) * 1.45 : 0);
     const amp = 0.26 + 0.72 * run;
     const swing = clamp(o.speedNow / 1.2, 0, 1);
 
@@ -1662,6 +1820,12 @@ export class PoliceSquad {
     R.head.rotation.y = o.headYaw;
     R.head.rotation.x = o.headPitch - R.torso.rotation.x * 0.55;
 
+    // Over a desk: knees up, arms out. A dive: flat out, arms ahead, legs trailing.
+    const dive = o.state === 'diving' ? clamp(o.stateTime / 0.14, 0, 1) : 0;
+    if (o.air && o.state !== 'stunned') for (let i = 0; i < 2; i++) {
+      const lead = i === 0 ? 1 : 0.45; R.hip[i].rotation.x = dive ? 0.25 + i * 0.15 : -1.25 * lead; R.knee[i].rotation.x = dive ? 0.3 : 1.2; R.shoulder[i].rotation.x = dive ? -2.75 : -1.1; R.shoulder[i].rotation.z = (i === 0 ? -1 : 1) * (dive ? 0.18 : 0.8); R.elbow[i].rotation.x = dive ? -0.1 : -0.6;
+    }
+
     // Knockdown blend.
     const wantFall = o.state === 'stunned' ? 1 : 0;
     o.fall += (wantFall - o.fall) * approach(dt, wantFall > o.fall ? 11 : 3.2);
@@ -1678,6 +1842,8 @@ export class PoliceSquad {
         R.shoulder[i].rotation.z = (i === 0 ? -1 : 1) * (0.55 * f) + R.shoulder[i].rotation.z * (1 - f);
       }
       R.torso.rotation.x *= (1 - f);
+    } else if (dive) {
+      R.body.rotation.x = 1.25 * dive; R.body.rotation.z = 0; R.body.position.y = 0.25 * dive; R.torso.rotation.x = -0.1; R.head.rotation.x = -0.9;
     } else {
       R.body.rotation.x = 0;
       R.body.rotation.z = 0;
@@ -1712,7 +1878,7 @@ export class PoliceSquad {
     let after = 0;
     let curious = false;
     for (const o of this.officers) {
-      if (o.state === 'chasing' || o.state === 'alert') after++;
+      if (o.state === 'chasing' || o.state === 'alert' || o.state === 'diving') after++;
       else if (o.state === 'suspicious' || o.state === 'searching' || o.state === 'winded') curious = true;
     }
     const target = after >= 3 ? 0.97 : after === 2 ? 0.72 : after === 1 ? 0.47 : curious ? 0.2 : 0;
@@ -1751,7 +1917,7 @@ export class PoliceSquad {
 
   /** True while anyone is actively hunting; handy for music stingers. */
   get inPursuit(): boolean {
-    return this.officers.some((o) => o.state === 'chasing' || o.state === 'alert');
+    return this.officers.some((o) => o.state === 'chasing' || o.state === 'alert' || o.state === 'diving' || (o.state === 'stunned' && o.memory > 0));
   }
 
   snapshot(): OfficerSnapshot[] {
@@ -1806,7 +1972,7 @@ export class PoliceSquad {
       o.patrolDir = 1;
       o.searchTimer = 0;
       o.blocked = 0;
-      o.fall = 0;
+      o.fall = 0; o.air = false; o.vy = 0; o.diveWait = 1;
       o.speedNow = 0;
       o.dist = Infinity;
       o.sees = false;
@@ -1838,7 +2004,7 @@ export class PoliceSquad {
     this.officers.length = 0;
     this.heat = 0;
     this._nearest = Infinity;
-    this.caughtCooldown = this.grabTimer = this.backupTimer = 0;
+    this.caughtCooldown = this.grabTimer = this.backupTimer = 0; this.known = false; this.trail.length = 0;
   }
 
   /**

@@ -44,14 +44,14 @@ const VERTS_PER_LINE = 6;   // two triangles
  * soft guarantee — a frame hitch or a boost can still stack streaks. This is the hard one,
  * and it is the number that decides how busy the frame is allowed to get.
  */
-const MAX_VISIBLE = 12;
+const MAX_VISIBLE = 30;
 
 /**
  * Ceiling on the streak intensity. Every derived quantity — spawn rate, length, width,
  * brightness — is a function of intensity, so capping the one value caps all four at once
  * and they can never again all peak together at top speed.
  */
-const MAX_INTENSITY = 0.45;
+const MAX_INTENSITY = 0.8;
 
 /**
  * WHY QUADS AND NOT `LineSegments`: a GL line is ONE PIXEL wide on every desktop driver
@@ -364,7 +364,7 @@ export class SpeedLines {
    * leaves the whole upper speed range for the WORLD to communicate speed.
    */
   getBlurDrive(): number {
-    return Math.max(0, Math.min(1, (this.rawSpeed - 5) / 7));
+    return Math.max(0, Math.min(1, (this.rawSpeed - 6) / 13));
   }
 
   /** Force the streaks on — used by speed boosts, decays back on its own. */

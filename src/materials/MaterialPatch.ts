@@ -94,12 +94,15 @@ export function addReveal(mat: THREE.Material, radius = 0.85): void {
 }
 
 /** NEAR FADE: whatever gets between the lens and the player melts away in a fine screen-door pattern, solid at `far` metres, gone at `near`. */
+/** 0 while the lens is meant to be this close: the closing picture. */
+export const NEAR_FADE = { value: 1 };
 export function addNearFade(mat: THREE.Material, near = 1.7, far = 3.0): void {
   patchMaterial(mat, `near:${near},${far}`, (shader) => {
+    shader.uniforms.uNearFade = NEAR_FADE; shader.fragmentShader = 'uniform float uNearFade;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
 	{
 		float nf = ( length( vViewPosition ) - ${near.toFixed(2)} ) / ${(far - near).toFixed(2)};
-		if ( nf < 1.0 && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) > nf ) discard;
+		if ( uNearFade > 0.5 && nf < 1.0 && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) > nf ) discard;
 	}`);
   });
 }

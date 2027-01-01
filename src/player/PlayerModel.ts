@@ -20,7 +20,7 @@
  */
 
 import * as THREE from 'three';
-import { RiderBody, type RiderMood } from './RiderBody';
+import { RiderBody, type RiderMood, type Face } from './RiderBody';
 import { loadSculpture, type Sculpture } from './Sculpture';
 import { loadSettings, PlayerSkin } from '../ui/GameStateManager';
 import {
@@ -134,6 +134,9 @@ export class PlayerModel {
   private dress(): void { const look = RIDER_LOOKS[this.currentSkin as CharacterSkin] ?? RIDER_LOOKS.tony_stonks; this.body = new RiderBody(this.shape!, this.character!.root, look.paint, look.rim); }
   getBody(): RiderBody | null { return this.body; }
   /** What he is up to, for his hands, face and clothes. Call once a step, after the joints are posed. */
+  /** Between his eyes. */
+  headAt(out: import('three').Vector3): import('three').Vector3 { return this.body ? this.body.eyes(out) : out; }
+  pull(face: Face | null): void { if (this.body) this.body.face = face; }
   feel(dt: number, mood: RiderMood): void { this.body?.update(dt, mood); }
 
   // -------------------------------------------------------------------------

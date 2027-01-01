@@ -47,7 +47,10 @@ export function loadSettings(): GameSettings {
   try {
     const saved = localStorage.getItem('tony-stonks-settings');
     if (saved) {
-      return { ...getDefaultSettings(), ...JSON.parse(saved) };
+      const s = { ...getDefaultSettings(), ...JSON.parse(saved) } as GameSettings;
+      // Pushing by himself became the way it is played: once, for settings saved before that.
+      if (!localStorage.getItem('tony-stonks-autopush')) { s.gameplay = { ...DEFAULT_GAMEPLAY, ...s.gameplay, autoPush: true }; localStorage.setItem('tony-stonks-autopush', '1'); saveSettings(s); }
+      return s;
     }
   } catch (e) {
     console.warn('Failed to load settings:', e);
@@ -58,6 +61,7 @@ export function loadSettings(): GameSettings {
 // Save settings to localStorage
 export function saveSettings(settings: GameSettings): void {
   try {
+    localStorage.setItem('tony-stonks-autopush', '1');
     localStorage.setItem('tony-stonks-settings', JSON.stringify(settings));
   } catch (e) {
     console.warn('Failed to save settings:', e);

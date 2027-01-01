@@ -47,6 +47,8 @@ export async function openGame({ level = 'ch1_office', width = 320, height = 180
     const fire = (t, c) => window.dispatchEvent(new KeyboardEvent(t, { code: c, key: c, bubbles: true }));
     const H = window.__H = {};
     H.g = g; H.DT = DT;
+    // The checks push with a key and coast by letting go of it, so that they can measure both.
+    g.setGameplay({ ...g.gameplay, autoPush: false });
     H.down = (c) => { if (!held.has(c)) { fire('keydown', c); held.add(c); } };
     H.up = (c) => { if (held.delete(c)) fire('keyup', c); };
     H.releaseAll = () => { for (const c of [...held]) H.up(c); };

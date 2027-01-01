@@ -924,6 +924,12 @@ export class GoalTracker {
     return out;
   }
 
+  /** The papers and cash alone, without the hidden file. */
+  get cashPlacements(): PickupPlacement[] { return this.states.filter((s) => s.def.kind === 'collectLetters' && s.def.collectKind === 'cash').flatMap((s) => s.def.pickups ?? []); }
+
+  /** The way out, where there is one. */
+  get exitZone(): TrickZone | null { return this.states.find((s) => s.def.kind === 'escape' && s.def.exitZone)?.def.exitZone ?? null; }
+
   /** Breakable props to spawn as dynamic bodies. */
   get smashTargets(): SmashTarget[] {
     const out: SmashTarget[] = [];
@@ -1380,7 +1386,7 @@ register({
       height: 4,
     }, 2000),
 
-    timeGoal('under', 120, 2500, 'Escape the floor in under 2 minutes'),
+    timeGoal('under', 180, 2500, 'Escape the floor in under 3 minutes'),
   ],
 });
 
@@ -1426,7 +1432,7 @@ register({
       height: STAIR_EXIT_ZONE.height,
     }, 2500),
 
-    timeGoal('under', 60, 3000, 'Hit the lobby in under 60 seconds'),
+    timeGoal('under', 120, 3000, 'Hit the lobby in under 2 minutes'),
   ],
 });
 
@@ -1472,7 +1478,7 @@ register({
     comboGoal(27500, 4500),
     gapListGoal(HIGHWAY.gaps, 4000),
     escapeReachGoal('Take exit 42 to the suburbs', { id: 'suburbs_exit', label: 'exit 42', center: HIGHWAY.exit.center, radius: HIGHWAY.exit.radius, height: HIGHWAY.exit.height }, 3500),
-    timeGoal('under', 90, 3000, 'Reach exit 42 in under 90 seconds'),
+    timeGoal('under', 180, 3000, 'Reach exit 42 in under 3 minutes'),
   ],
 });
 
@@ -1496,7 +1502,7 @@ register({
     gapListGoal(HOME.gaps, 3000),
     escapeSurviveGoal(30, 3000, 'Keep the FBI off you for 30 seconds'),
     escapeReachGoal('Escape through the hole in the back fence', { id: 'forest_edge', label: 'the hole in the fence', center: HOME.exit.center, radius: HOME.exit.radius, height: HOME.exit.height }, 2500),
-    timeGoal('under', 45, 3500, 'Get out in under 45 seconds'),
+    timeGoal('under', 120, 3500, 'Get out in under 2 minutes'),
   ],
 });
 
@@ -1565,7 +1571,7 @@ register({
     comboGoal(42500, 7000),
     gapListGoal(ROOFS.gaps, 5000),
     escapeReachGoal('Reach the helipad', { id: 'helipad', label: 'the helipad', center: ROOFS.exit.center, radius: ROOFS.exit.radius, height: ROOFS.exit.height }, 6000),
-    timeGoal('under', 150, 4000, 'Cross the skyline in under 150 seconds'),
+    timeGoal('under', 240, 4000, 'Cross the skyline in under 4 minutes'),
   ],
 });
 
@@ -1589,7 +1595,7 @@ register({
     gapListGoal(PIER.gaps, 6000),
     escapeSurviveGoal(45, 6000, 'Outrun the SEC for 45 seconds'),
     escapeReachGoal('REACH THE HELICOPTER', { id: 'helicopter', label: 'the helicopter', center: PIER.exit.center, radius: PIER.exit.radius, height: PIER.exit.height }, 10000),
-    timeGoal('under', 60, 8000, 'Escape in under 60 seconds'),
+    timeGoal('under', 180, 8000, 'Escape in under 3 minutes'),
   ],
 });
 
@@ -1684,7 +1690,7 @@ register({
       height: GARAGE_EXIT_ZONE.height,
     }, 3000),
 
-    timeGoal('under', 120, 2000, 'Clear the garage in under 2 minutes'),
+    timeGoal('under', 180, 2000, 'Clear the garage in under 3 minutes'),
   ],
 });
 

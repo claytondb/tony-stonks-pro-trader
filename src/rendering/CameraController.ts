@@ -221,8 +221,8 @@ export class CameraController {
   // it is now small (5 deg total) and it SATURATES at 12 m/s, below the game's realistic
   // 14 m/s push ceiling, so the last third of the speed range adds no lens motion at all.
   private baseFOV = 54;      // vertical; ~85 deg horizontal at 16:9
-  private maxFOV = 55.5;       // FOV once the (early-saturating) speed ramp is full
-  private readonly fovFullSpeed = 12;   // m/s at which the ramp is done
+  private maxFOV = 68;       // FOV once the (early-saturating) speed ramp is full
+  private readonly fovFullSpeed = 20;   // m/s at which the ramp is done
   private currentFOV = 54;
   private targetFOV = 54;
   // Slower than the old 6: with a shallower ramp the risk is no longer lag, it is the FOV
@@ -498,6 +498,8 @@ export class CameraController {
     this.targetFOV = this.baseFOV + (this.maxFOV - this.baseFOV) * fovRatio;
   }
 
+  /** He is being thrown about and has not turned: keep looking the way he was going. */
+  holdLine = false;
   /** 0..1 speed, shared by the FOV ramp, the framing shaping and the speed rumble. */
   private speedRatio = 0;
 
@@ -581,7 +583,7 @@ export class CameraController {
     const sr = this.speedRatio;
     const shape = this.frame.speedShape;
     const dist = (this.frame.dist + airPull - 0.25 * sr * shape) * this.zoomScale;
-    const height = (this.frame.height - 0.15 * sr * shape) * this.zoomScale;
+    const height = (this.frame.height - 0.24 * sr * shape) * this.zoomScale;
     const lookHeight = this.frame.lookHeight - 0.12 * sr * shape;
     const lookAhead = this.frame.lookAhead + 0.55 * Math.min(sr, 0.72) * shape;
 
@@ -597,7 +599,7 @@ export class CameraController {
     const p = this.target.position, riderYaw = this._euler.setFromQuaternion(this.target.quaternion, 'YXZ').y;
     if (this.hasPrevPos) {
       const vx = (p.x - this.prevPos.x) / dt, vz = (p.z - this.prevPos.z) / dt, v = Math.hypot(vx, vz);
-      if (v > 2 && v < 40) this.lineYaw += angleDelta(Math.atan2(vx, vz), this.lineYaw) * damp(20, dt); else if (v <= 2) this.lineYaw = riderYaw;
+      if (this.holdLine) { /* thrown sideways: the shot keeps its nerve */ } else if (v > 2 && v < 40) this.lineYaw += angleDelta(Math.atan2(vx, vz), this.lineYaw) * damp(20, dt); else if (v <= 2) this.lineYaw = riderYaw;
     } else this.lineYaw = riderYaw;
     this.prevPos.copy(p); this.hasPrevPos = true;
     const offLine = Math.abs(angleDelta(riderYaw, this.lineYaw));

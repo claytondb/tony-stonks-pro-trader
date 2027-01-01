@@ -283,6 +283,8 @@ export interface OfficeInterior {
   triangles: number;
   /** Things that move on their own (rotors, warning lamps), by the level's clock in seconds. */
   tick?(t: number): void;
+  /** Cars that go by. */
+  traffic?: import('./Traffic').Traffic;
 }
 
 export interface OfficeInteriorOptions {
