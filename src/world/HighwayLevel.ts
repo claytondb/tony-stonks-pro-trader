@@ -148,7 +148,7 @@ function tunnel(k: PlaceKit, x0: number, x1: number, s: number, conc: THREE.Mate
   const c = (x0 + x1) / 2, w = x1 - x0, z = s * (HZ + 1), black = new THREE.MeshBasicMaterial({ color: 0x050506 }), lamp = glowMat(0xffa64a, 2.6);
   k.block(conc, c, z, w + 1.6, 1.5, 1.0, { y: 3.1, collide: false }); for (const x of [x0 - 0.4, x1 + 0.4]) k.block(conc, x, z, 0.9, 3.4, 1.2, { map: false }); k.block(haz, c, z - s * 0.52, w, 0.28, 0.04, { y: 3.12, collide: false, cast: false });
   for (const x of [x0 - 0.1, x1 + 0.1]) k.block(black, x, z + s * 5, 0.1, 3.2, 9, { collide: false, cast: false }); k.block(black, c, z + s * 5, w + 0.3, 0.1, 9, { y: 3.12, collide: false, cast: false }); k.block(black, c, z + s * 9.4, w + 0.3, 3.2, 0.1, { collide: false, cast: false });
-  for (const d of [1.6, 3.6, 5.6]) for (const x of [x0 + 0.05, x1 - 0.05]) k.block(lamp, x, z + s * d, 0.06, 0.1, 0.8, { y: 2.5, collide: false, cast: false }); k.box(c, 2, z + s * 1.4, w / 2, 2, 0.3);
+  for (const d of [1.6, 3.6, 5.6]) for (const x of [x0 + 0.05, x1 - 0.05]) k.block(lamp, x, z + s * d, 0.06, 0.1, 0.8, { y: 2.5, collide: false, cast: false }); for (const q of [-1, 1]) k.box(c + q * w / 4, 2, z - s * 1.1, 0.15, 2, w / 4 / Math.cos(0.5) + 0.1, Math.PI / 2 - q * s * 0.5);      // what turns him back is set like a ship's bow: he glances off it, one side or the other
 }
 /** A steel truss across the road with signs on it: x, width, big word, arrow, small print. */
 function gantry(k: PlaceKit, z: number, signs: [number, number, string, string, string][]): void {

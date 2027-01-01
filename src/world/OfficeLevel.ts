@@ -178,6 +178,7 @@ import { addCarpetTiles, addWear } from '../materials/MaterialPatch';
 import { addCarpetPattern } from './CarpetPattern';
 import { makeReflective, type ReflectiveFloor } from '../rendering/PlanarReflections';
 import type { SunSpec } from '../rendering/Sunbeam';
+import { lineClear } from './flow/Line';
 import { CUBICLE_CHAOS_LAYOUT, LONG_TABLE, MEZZANINE_KICKERS, NORTH_RAMP, type SkateItem } from './CubicleChaosLayout';
 
 
@@ -283,6 +284,10 @@ export interface OfficeInterior {
   triangles: number;
   /** Things that move on their own (rotors, warning lamps), by the level's clock in seconds. */
   tick?(t: number): void;
+  /** Ramps, for the tools that ride the level. */
+  ramps?: import('./PlaceKit').Ramp[];
+  /** Edges that throw him: where, the way over, how wide, and how hard. */
+  lips?: { x: number; y: number; z: number; yaw: number; w: number; up: number }[];
   /** Cars that go by. */
   traffic?: import('./Traffic').Traffic;
 }
@@ -1399,7 +1404,7 @@ export function buildOfficeInterior(opts: OfficeInteriorOptions = {}): OfficeInt
   //
   // The rooms that used to fill this floor are gone from it — they were the chaos (17 collisions
   // a minute in the model) and the upper floor still has the offices and the boardroom.
-  buildSkateFloor(CUBICLE_CHAOS_LAYOUT);
+  buildSkateFloor(CUBICLE_CHAOS_LAYOUT.filter((i) => lineClear('office', i.x, i.z, i.yaw, i.hw * 2, i.hd * 2)));
 
   // ============================================================ THE STAIRS ===
   // 14 treads, 4.20 m over 10 m: 0.30 m risers, under Game.STEP_HEIGHT, so the flight is

@@ -3,6 +3,7 @@
  * cars) as one solid, ledges and rails that know how they are ground, decks, painted floors, lamps, signs, parked vehicles.
  * Everything is in metres, UVs included (one unit = 2 m), and leaves its outline on the minimap by itself.
  */
+import { lineClear } from './flow/Line';
 import * as THREE from 'three';
 import { LevelKit, canvasTex, type V3 } from './LevelKit';
 import { MaterialLibrary } from '../materials/MaterialLibrary';
@@ -40,12 +41,19 @@ export function flat(s: THREE.Shape, y: number): THREE.BufferGeometry { const g 
 /** A quarter pipe's side view: floor edge at 0, coping at `d`, a deck behind it. */
 export const quarterProfile = (h: number, d: number, deck: number, n = 12): P2[] => [...Array.from({ length: n + 1 }, (_, i): P2 => { const t = (i / n) * Math.PI / 2; return [d * Math.sin(t), h * (1 - Math.cos(t))]; }), [d + deck, h], [d + deck, 0]];
 
+export interface Ramp { x: number; y: number; z: number; yaw: number; w: number; h: number; kind: 'kicker' | 'hump' | 'quarter' }
 export class PlaceKit extends LevelKit {
   readonly foot: Footprint[] = [];
   readonly vehicles: Parked[] = [];
+  /** Every ramp put down, for tools/flow.mjs: where its foot is, the way it is ridden, and whether it is ridden both ways. */
+  readonly ramps: Ramp[] = [];
+  /** Edges that throw him (Game.throwOffLip). */
+  readonly lips: NonNullable<OfficeInterior['lips']> = [];
   readonly steel = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, metalness: 0.78, roughness: 0.34 });
   private ticks: ((t: number, dt: number) => void)[] = [];
 
+  /** Is this thing to be built? Nothing free-standing stands across the level's line (src/world/flow), and the tools can ask for the bare building. */
+  wanted(x: number, z: number, yaw: number, w: number, l: number, y = 0): boolean { return lineClear(this.root.name, x, z, yaw, w, l, y); }
   onTick(f: (t: number, dt: number) => void): void { this.ticks.push(f); }
   private mark(x: number, z: number, w: number, d: number, yaw: number, rail = false): void { const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)); this.foot.push({ x, z, w: w * c + d * s, d: w * s + d * c, rail }); }
 
@@ -79,6 +87,7 @@ export class PlaceKit extends LevelKit {
 
   /** A round rail on posts, ground on top. Heights are the rail's own; posts go down to `ground`. */
   grindRail(mat: Mat, a: V3, b: V3, o: { ground?: number | ((x: number, z: number) => number); every?: number; r?: number; mid?: boolean } = {}): void {
+    if (!this.wanted((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, Math.atan2(b[0] - a[0], b[2] - a[2]), 0.2, Math.hypot(b[0] - a[0], b[2] - a[2]), (a[1] + b[1]) / 2 - 0.7)) return;
     const r = o.r ?? 0.05, A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), l = A.distanceTo(B), n = Math.max(1, Math.round(l / (o.every ?? 2.6))), gy = typeof o.ground === 'function' ? o.ground : () => (o.ground as number) ?? 0;
     this.tube(mat, a, b, r, 10);
     for (let i = 0; i <= n; i++) { const t = l > 1.2 ? 0.25 / l + (1 - 0.5 / l) * (i / n) : i / n, p = A.clone().lerp(B, t), g = gy(p.x, p.z); this.tube(mat, [p.x, g, p.z], [p.x, p.y, p.z], r * 0.72); this.mesh(new THREE.CylinderGeometry(r * 2.1, r * 2.3, 0.03, 10), mat, p.x, g + 0.015, p.z); }
@@ -94,19 +103,19 @@ export class PlaceKit extends LevelKit {
     for (const s of lines) { const p = PlaceKit.at(cx, cz, yaw, -l / 2 + 0.03, s), q = PlaceKit.at(cx, cz, yaw, l / 2 - 0.03, s); this.rail([p[0], y + h + 0.03, p[1]], [q[0], y + h + 0.03, q[1]]); if (e && w >= 0.7) this.block(e, ...(PlaceKit.at(cx, cz, yaw, 0, s * 0.997) as P2), 0.05, 0.05, l - 0.02, { y: y + h - 0.042, yaw, collide: false }); }
     if (e && w < 0.7) for (const s of [-w / 2, w / 2]) this.block(e, ...(PlaceKit.at(cx, cz, yaw, 0, s) as P2), 0.03, 0.05, l - 0.02, { y: y + h - 0.044, yaw, collide: false });
   }
-  /** Kicker rising along `yaw`. */
+  /** Kicker rising along `yaw`, with a back to roll down: a wall there stopped everybody who came the other way. */
   kicker(mat: Mat, x: number, z: number, yaw: number, w: number, run: number, h: number, o: SolidOpts & { lip?: Mat } = {}): void {
-    const y = o.y ?? 0; this.prism(mat, [[-run / 2, 0], [run / 2, h], [run / 2, 0]], w, x, z, yaw, o); const p = PlaceKit.at(x, z, yaw, run / 2 - 0.03, -w / 2), q = PlaceKit.at(x, z, yaw, run / 2 - 0.03, w / 2);
+    if (!this.wanted(x, z, yaw, w, run, o.y)) return; const y = o.y ?? 0; this.ramps.push({ x: x - Math.sin(yaw) * run / 2, y, z: z - Math.cos(yaw) * run / 2, yaw, w, h, kind: 'kicker' }); this.prism(mat, [[-run / 2, 0], [run / 2, h], [run / 2 + h * 1.5, 0]], w, x, z, yaw, o); { const e = PlaceKit.at(x, z, yaw, run / 2); this.lips.push({ x: e[0], y: y + h, z: e[1], yaw, w, up: 7.6 + 1.8 * h }); } const p = PlaceKit.at(x, z, yaw, run / 2 - 0.03, -w / 2), q = PlaceKit.at(x, z, yaw, run / 2 - 0.03, w / 2);
     this.tube(o.lip ?? this.steel, [p[0], y + h, p[1]], [q[0], y + h, q[1]], 0.03); if (o.rail ?? h > 0.5) this.rail([p[0], y + h + 0.05, p[1]], [q[0], y + h + 0.05, q[1]]);
   }
   /** Up, over and down: banks either side of a table. */
   hump(mat: Mat, x: number, z: number, yaw: number, w: number, top: number, run: number, h: number, o: SolidOpts & { edges?: boolean } = {}): void {
-    const t = top / 2; this.prism(mat, [[-t - run, 0], [-t, h], [t, h], [t + run, 0]], w, x, z, yaw, o); const y = o.y ?? 0;
+    if (!this.wanted(x, z, yaw, w, top + 2 * run, o.y)) return; const t = top / 2; for (const s of [0, Math.PI]) this.lips.push({ x: x + Math.sin(yaw + s) * t, y: (o.y ?? 0) + h, z: z + Math.cos(yaw + s) * t, yaw: yaw + s, w, up: 7.2 + h }); for (const s of [0, Math.PI]) this.ramps.push({ x: x - Math.sin(yaw + s) * (t + run), y: o.y ?? 0, z: z - Math.cos(yaw + s) * (t + run), yaw: yaw + s, w, h, kind: 'hump' }); this.prism(mat, [[-t - run, 0], [-t, h], [t, h], [t + run, 0]], w, x, z, yaw, o); const y = o.y ?? 0;
     if (o.edges ?? true) for (const s of [-t, t]) { const p = PlaceKit.at(x, z, yaw, s, -w / 2), q = PlaceKit.at(x, z, yaw, s, w / 2); this.tube(this.steel, [p[0], y + h, p[1]], [q[0], y + h, q[1]], 0.03); }
   }
   /** Free-standing quarter pipe: ride along `yaw` and up. (x, z) is the foot of the curve. */
   quarter(mat: Mat, x: number, z: number, yaw: number, w: number, h: number, d: number, deck = 1.2, o: SolidOpts & { coping?: Mat } = {}): void {
-    const y = o.y ?? 0, g = prismGeo(quarterProfile(h, d, deck), w); g.dispose(); const m = this.prism(mat, quarterProfile(h, d, deck), w, x, z, yaw, o); smoothCurve(m.geometry, h);
+    const y = o.y ?? 0; this.ramps.push({ x, y, z, yaw, w, h, kind: 'quarter' }); const g = prismGeo(quarterProfile(h, d, deck), w); g.dispose(); const m = this.prism(mat, quarterProfile(h, d, deck), w, x, z, yaw, o); smoothCurve(m.geometry, h);
     const p = PlaceKit.at(x, z, yaw, d, -w / 2), q = PlaceKit.at(x, z, yaw, d, w / 2); this.tube(o.coping ?? this.steel, [p[0], y + h + 0.02, p[1]], [q[0], y + h + 0.02, q[1]], 0.05, 10); this.rail([p[0], y + h + 0.07, p[1]], [q[0], y + h + 0.07, q[1]]);
   }
   /** Walls nobody sees. */
@@ -136,7 +145,7 @@ export class PlaceKit extends LevelKit {
 
   /** Park something, and give it a shape to be ridden over. */
   park(p: Parked, o: { collide?: boolean; grind?: boolean } = {}): void {
-    this.vehicles.push(p); const pr = VEHICLE_PROFILE[p.kind as 'sedan']; if (!pr || o.collide === false) return;
+    if (!this.wanted(p.x, p.z, p.yaw ?? 0, 2, 4.8, p.y)) return; this.vehicles.push(p); const pr = VEHICLE_PROFILE[p.kind as 'sedan']; if (!pr || o.collide === false) return;
     const [, w, h] = VEHICLE_SIZE[p.kind as 'sedan'], yaw = p.yaw ?? 0, y = p.y ?? 0, g = prismGeo(pr, w - 0.08).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(p.x, y, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch ?? 0, yaw, 0, 'YXZ')), new THREE.Vector3(1, 1, 1))), v = g.getAttribute('position').array as Float32Array;
     this.trimesh({ vertices: v, indices: new Uint32Array(v.length / 3).map((_, i) => i) }); g.dispose(); this.mark(p.x, p.z, w, pr[0][0] * 2, yaw);
     if (o.grind ?? !p.pitch) { const roof = pr.filter((q) => q[1] > h - 0.12).map((q) => q[0]); for (const s of [-w / 2 + 0.16, w / 2 - 0.16]) { const a = PlaceKit.at(p.x, p.z, yaw, Math.max(...roof), s), b = PlaceKit.at(p.x, p.z, yaw, Math.min(...roof), s); if (h < 2.0) this.rail([a[0], y + h - 0.02, a[1]], [b[0], y + h - 0.02, b[1]]); } }
@@ -151,7 +160,7 @@ export class PlaceKit extends LevelKit {
 
   done(size: { width: number; depth: number; height: number }, groundHalf: number, ceilingCutY = Infinity): OfficeInterior {
     if (this.vehicles.length) this.addLoose(parkFleet(this.vehicles));
-    const out = this.finish(size, groundHalf, ceilingCutY); if (this.ticks.length) { const f = this.ticks; let was = 0; out.tick = (t) => { const dt = Math.min(0.1, Math.max(0, t - was)); was = t; for (const g of f) g(t, dt); }; } return out;
+    const out = this.finish(size, groundHalf, ceilingCutY); if (this.ticks.length) { const f = this.ticks; let was = 0; out.tick = (t) => { const dt = Math.min(0.1, Math.max(0, t - was)); was = t; for (const g of f) g(t, dt); }; } out.ramps = this.ramps; out.lips = this.lips; return out;
   }
 }
 /** Normals of a quarter pipe's curve, worked out from the curve and not from its facets. */

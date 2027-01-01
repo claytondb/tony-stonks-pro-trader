@@ -10,10 +10,10 @@ let bad = 0; const row = (name, ok, note = '') => { if (!ok) bad++; console.log(
 const r = await page.evaluate(() => {
   const H = window.__H, g = H.g, out = {}; g.police?.clear?.();
   const base = { ...g.gameplay }, set = (p) => g.setGameplay({ ...base, ...p });
-  const reset = () => { H.clear(); g.controls.resetTransientState(); g.score.resetCombo?.(); g.bailRecovery = 0; g.lastBailTime = -9; H.step(60); g.bailRecovery = 0; };
+  const reset = () => { H.clear(); g.controls.resetTransientState(); g.score.resetCombo?.(); g.bailRecovery = 0; g.lastBailTime = -9; H.place(2, 0.75, 2, 0, 0); H.step(60); g.bailRecovery = 0; };
   // Lean one way on the longest low rail and do nothing about it.
   const rail = [...g.grindSystem.getRails()].filter((q) => q.height < 1.6).sort((a, b) => b.length - a.length)[0], v = rail.direction.clone(); v.y = 0; v.normalize();
-  const lean = () => { reset(); const b0 = g.score.getRunSummary().bails; H.place(rail.start.x + v.x, rail.start.y + 0.5, rail.start.z + v.z, Math.atan2(v.x, v.z), 9); g.playerState.isGrounded = false; g.playerState.isAirborne = true; H.step(1); H.down('KeyE'); H.step(2); H.up('KeyE'); H.down('KeyA'); let n = 0; while (g.playerState.isGrinding && n < 600) { H.step(1); n++; } H.releaseAll(); H.step(10); return { s: +(n / 60).toFixed(2), bails: g.score.getRunSummary().bails - b0 }; };
+  const lean = () => { reset(); const b0 = g.score.getRunSummary().bails; H.place(rail.start.x + v.x, rail.start.y + 0.5, rail.start.z + v.z, Math.atan2(v.x, v.z), 5); g.playerState.isGrounded = false; g.playerState.isAirborne = true; H.step(1); H.down('KeyE'); H.step(2); H.up('KeyE'); H.down('KeyA'); let n = 0; while (g.playerState.isGrinding && n < 600) { H.step(1); n++; } H.releaseAll(); H.step(10); return { s: +(n / 60).toFixed(2), bails: g.score.getRunSummary().bails - b0 }; };
   // Land with the grab still held.
   const heldGrab = () => { reset(); const b0 = g.score.getRunSummary().bails; H.place(2, 2.6, 2, 0, 6); g.playerState.isGrounded = false; g.playerState.isAirborne = true; H.step(2); H.down('KeyR'); H.step(70); H.releaseAll(); H.step(40); return { bails: g.score.getRunSummary().bails - b0, open: g.score.isOpen, down: g.bailRecovery > 0 }; };
   set({}); out.lean = lean(); out.grab = heldGrab(); out.meter0 = g.specialMeter;

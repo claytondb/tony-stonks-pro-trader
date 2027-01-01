@@ -125,7 +125,7 @@ export function buildStairwellInterior(): OfficeInterior {
         ...pathArc(xb - rc, zc - side * rc, rc, aMid, side > 0 ? 0 : 2 * Math.PI, 10),
         ...pathStraight(xb, zc - side * rc, xb, zc - side * (rc + S.LEG), -1, 0, 5, true),
       ];
-      kit.bank(path, { height: S.BANK_H, depth: S.BANK_D, taperStart: 2.2, taperEnd: 2.2, deck: deckTo(zWall), y }, bankMat, yellow,
+      kit.bank(path, { height: S.BANK_H, depth: S.BANK_D, taperStart: 2.2, taperEnd: 2.2, deck: deckTo(zWall), y, stop: 2.2 }, bankMat, yellow,
         [[xa + rc, y + S.BANK_H + 0.07, zc - side * 0.05], [xb - rc, y + S.BANK_H + 0.07, zc - side * 0.05]]);
     }
     // Floor number on the end wall, an exit sign and a light per landing.

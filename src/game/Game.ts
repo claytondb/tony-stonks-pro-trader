@@ -71,6 +71,9 @@ import { ChaseHUD } from '../ui/ChaseHUD';
 import { DialogueBox } from '../ui/DialogueBox';
 import { CUBICLE_CHAOS_LAYOUT } from '../world/CubicleChaosLayout';
 import { inSkateLane, officeMinimapFootprints } from '../world/SkateLayoutUtil';
+import { dressLine, lineFootprints } from '../world/flow/Dress';
+import { LINE_OF, planOf } from '../world/flow/Line';
+import { Trail, trailOf } from '../world/flow/Trail';
 import { RenderInterpolator } from '../rendering/RenderInterpolator';
 import { batchRig, type RigBatch } from '../rendering/RigBatch';
 import { PickupKit } from '../world/Pickups';
@@ -457,7 +460,8 @@ export class Game {
   private readonly VERT_TURN_RATE = 6.0;   // rad/s: the auto 180 takes ~0.5 s of a ~1 s vert air
   private vertCoping = new THREE.Vector3();
   private vertNormal = new THREE.Vector3();
-  private readonly VERT_ANGLE = 50;
+  // 42, not 50: the last frame on a quarter pipe falls anywhere from 43 degrees up, and at 50 one run in fourteen got no vert air.
+  private readonly VERT_ANGLE = 42;
   /** Lateral air-drift for transfers: acceleration m/s^2 and cap m/s along the coping. */
   private readonly TRANSFER_ACCEL = 16;
   private readonly TRANSFER_MAX = 6.0;
@@ -1218,6 +1222,30 @@ export class Game {
     });
     if (side !== null) { const w = this.physics.getVelocity(this.chairBody); this.physics.setVelocity(this.chairBody, new THREE.Vector3(side, w.y, w.z)); }
     for (const c of cars.cars) this.police?.bump(c.x, c.z, c.hw, c.hl, c.v);
+  }
+
+  /** In the air off one of the line's ramps: thrown, and hung there, the whole way. */
+  private offLip = false;
+  /**
+   * A ramp on the line throws him, whether or not he remembered to jump: over the lip, about the way it points, at anything like speed.
+   * An ollie held for it goes a little higher. Left to the slope and the floor's pull on the wheels, one ride in six just rolled over.
+   */
+  private throwOffLip(popped: boolean): boolean {
+    const lips = this.officeInterior?.lips; if (!lips?.length || (!this.playerState.isGrounded && this.simTime - this.lastGroundedTime > 0.12) || this.bailRecovery > 0) return false; const p = this.physics.getPosition(this.chairBody), v = this.physics.getVelocity(this.chairBody), sp = Math.hypot(v.x, v.z); if (sp < 5.5) return false;
+    for (const l of lips) {
+      const dx = p.x - l.x, dz = p.z - l.z, sx = Math.sin(l.yaw), sz = Math.cos(l.yaw), along = dx * sx + dz * sz; if (along < (popped ? -1.9 : -0.55) || along > 0.7 || Math.abs(dx * sz - dz * sx) > l.w / 2 + 0.3 || p.y - 0.7 > l.y + 0.7 || p.y - 0.7 < l.y - 0.85) continue;
+      const off = wrapPi(Math.atan2(v.x, v.z) - l.yaw); if (Math.abs(off) > 0.75) continue;
+      // Turned a third of the way towards the landing: aim is forgiven, steering is not taken away.
+      const go = l.yaw + off * 0.65, s = Math.max(sp, 10.5); this.physics.setVelocity(this.chairBody, new THREE.Vector3(Math.sin(go) * s, l.up * (popped ? 1.12 : 1) * Math.sqrt(this.jumpMultiplier), Math.cos(go) * s)); this.physics.setRotationY(this.chairBody, go); this.carriedSpeed = Math.max(this.carriedSpeed, s); this.offLip = true; return true;
+    }
+    return false;
+  }
+
+  /** Coins along the level's line, for anybody to follow. */
+  private coins: Trail | null = null;
+  private layTrail(id: string): void {
+    this.coins?.dispose(); this.coins = null; const plan = planOf(id); if (!plan?.loop.length) return; const e = this.goals?.exitZone;
+    this.coins = new Trail(trailOf(plan, (x, z) => !e || Math.hypot(x - e.center[0], z - e.center[2]) > e.radius + 1)); this.scene.add(this.coins.mesh);
   }
 
   /** Stand the gate in the way out, and start working out how to get there from everywhere. */
@@ -2215,7 +2243,7 @@ export class Game {
     
     // Set player spawn. The floor to stand on is the one just built.
     this.physics.refreshQueries();
-    const spawn = level.spawnPoint;
+    const on = planOf(level.id)?.spawn, spawn: typeof level.spawnPoint = on ? { position: [on[0], on[1] + 0.6, on[2]], rotation: (on[3] * 180) / Math.PI } : level.spawnPoint;
     const spawnPos = this.resolveSpawnHeight(
       new THREE.Vector3(spawn.position[0], spawn.position[1], spawn.position[2]),
     );
@@ -2240,13 +2268,14 @@ export class Game {
     this.spawnLitter(level, spawnPos);
     this.spawnPolice(spawnPos);
     this.raiseGate();
+    this.layTrail(level.id);
     this.spawnCollectibles();
 
     // Reset HUD
     this.hud?.reset(); this.hud?.setJobs(this.getaway?.jobs ?? null);
     this.hud?.setMinimapLayout(this.isOfficeLevel()
-      ? officeMinimapFootprints()
-      : this.built?.minimap() ?? []);
+      ? [...officeMinimapFootprints(), ...lineFootprints('office')]
+      : [...(this.built?.minimap() ?? []), ...lineFootprints(LINE_OF[this.currentLevelId] ?? '')]);
     this.hud?.setScore(this.score.balance);
     this.hud?.setGoals(this.goals ? this.goals.progress : []);
     this.goalHudTimer = 0;
@@ -2562,6 +2591,7 @@ export class Game {
 
   /** Add a built interior (office, garage) to the scene, physics and grind system. */
   private installInterior(interior: OfficeInterior): void {
+    dressLine(LINE_OF[this.currentLevelId] ?? '', interior);
     this.scene.add(interior.root);
     this.officeInterior = interior;
 
@@ -2973,6 +3003,7 @@ export class Game {
     }
     this.paperStorm?.update(dt, this.chair.position, currentVel);
     this.updateCollectibles();
+    if (this.coins && this.playerState) { const { took, combo } = this.coins.update(dt, this.chair.position); if (took) { this.score.addCoins(took * 20); proceduralSounds.playCoin(combo); } }
 
     if (this.police) {
       // Noise: how loud the player is. A grinding office chair is a siren.
@@ -3994,7 +4025,8 @@ export class Game {
       // into a +5.2 m/s pop off the middle of the wall — a trampoline in every re-entry.
       this.transitionLaunch = vel.y <= 0.5 ? 0 : Math.max(0, Math.min(1,
         (this.lastSurfaceAngle - this.TRANSITION_ANGLE) / 30));
-      if (this.transitionLaunch > 0) {
+      if (this.offLip) this.transitionLaunch = 1;
+      else if (this.transitionLaunch > 0) {
         const speed3 = Math.hypot(vel.x, vel.y, vel.z);
         const launchRad = Math.min(this.lastSurfaceAngle, this.TRANSITION_MAX_LAUNCH) * DEG2RAD;
         // A CAP AS WELL AS A FLOOR. The ground model has already written velocity along the
@@ -4098,7 +4130,7 @@ export class Game {
           }
         }
       }
-      this.transitionLaunch = 0;
+      this.transitionLaunch = 0; this.offLip = false;
       this.vertAir = false;
       this.breakingOut = false;
 
@@ -5075,7 +5107,9 @@ export class Game {
     const bufferedPop = this.playerState.isGrounded
       && (this.simTime - this.ollieBufferedAt) * 1000 < this.OLLIE_BUFFER_MS;
 
-    if ((popPressed && canJump) || bufferedPop) {
+    if (!repopLocked && this.throwOffLip(popPressed || bufferedPop || intent.ollieHeld)) {
+      proceduralSounds.playOllie(1); this.ollieBufferedAt = -Infinity; this.lastOlliePopAt = this.simTime; if (this.balance.isManualing) this.balance.end();
+    } else if ((popPressed && canJump) || bufferedPop) {
       proceduralSounds.playOllie(this.ollieCharge);
       this.ollieBufferedAt = -Infinity;
       if (!this.playerState.isGrounded) this.ollieCoyoteUsed = true;

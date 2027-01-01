@@ -1355,6 +1355,9 @@ export class ScoreSystem {
   // =========================================================================
 
   /** Award stonks outside the combo loop — collectibles, goal rewards, level payouts. */
+  /** Small change, picked up by the dozen: into the wallet, and not a word about it. */
+  addCoins(value: number): void { this._sessionEarned += value; this.applyBalance(value, 'award', 'Coins'); }
+
   addStonks(amount: number, label = 'Bonus'): void {
     const value = Math.floor(amount);
     if (!Number.isFinite(value) || value === 0) return;

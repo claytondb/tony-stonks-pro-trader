@@ -2,6 +2,15 @@
 
 All notable changes to Tony Stonks Pro Trader.
 
+## 2027-01-01: the line
+
+- Every level but the stairwell is laid out again round one closed line through the building. A program rides each level the way a person does and scores the flow; the line, the ramps, rails, ledges, letters and papers are placed by search to raise it. How: `tools/flow/README.md`.
+- Coins along the line show where it goes.
+- Ramps on the line always throw you, far enough to reach the next one.
+- The rooftops are one rolling roof. The alleys between the buildings, which killed every run, are gone.
+- Nobody gets stuck on the shelf behind a bank any more, and kickers can be ridden from the back.
+- A quarter pipe sends you up every time. One run in fourteen used to throw you back across the room.
+
 ## 2026-12-31: the getaway
 
 - He pushes by himself unless told not to, goes faster, falls far less, and the lens, streaks and wheel trails show the speed.

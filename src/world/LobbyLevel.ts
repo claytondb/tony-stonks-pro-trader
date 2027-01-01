@@ -99,7 +99,7 @@ export function buildLobby(): OfficeInterior {
     // Glass balustrade between the quarter pipes and the stair.
     for (const x of [4.5, 15.5]) { pane(1, 0.95, 0.03, s * x, UP + 0.5, ZU + 1.7); k.block(brass, s * x, ZU + 1.7, 1.04, 0.06, 0.08, { y: UP + 0.96, collide: false }); k.box(s * x, UP + 0.5, ZU + 1.7, 0.5, 0.5, 0.05); }
     // Banks to turn on, upstairs.
-    k.quarter(white, s * (X - 0.8 - 2.2), -23, s * Math.PI / 2, 12, 1.6, 2.2, 0.8, { y: UP, coping: brass });
+    k.quarter(white, s * (X - 0.8 - 2.2), (Z0 + ZU) / 2 + 0.2, s * Math.PI / 2, ZU - Z0 - 0.5, 1.6, 2.2, 0.8, { y: UP, coping: brass });
     // Seats round a low table.
     k.placeProp(makeCouch({ seed: 60 + s, length: 3.4, tint: 0x6e4a3a }), s * 10.4, UP, -26.6, 0); k.placeProp(makeLoungeTable({ width: 2.6, depth: 1.2, height: 0.34, seed: 8 + s }), s * 10.4, UP, -24.6, 0); k.placeProp(makeArmchair({ seed: 71 + s, tint: 0x3d5a52 }), s * 7.6, UP, -24.8, s > 0 ? Math.PI / 2 : -Math.PI / 2);
   }

@@ -28,6 +28,7 @@ import { makeKickerRamp, mergePropsByMaterial, rampMaterials, wedgeShell, transi
   type PropCollider, type GrindEdge } from './OfficeProps';
 import { CAR_PAINTS, parkFleet, VEHICLE_SIZE, type Parked } from './Fleet';
 import { buildWrapTransition, pathArc, pathStraight, type CopingPt } from './WrapTransition';
+import { lineClear } from './flow/Line';
 import type { OfficeInterior, OfficeCollider, OfficeRail } from './OfficeLevel';
 
 // ---- the plan ---------------------------------------------------------------------------
@@ -331,8 +332,8 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
   jersey(0, G.BAY_Z0 + 0.3, -G.CROSS_HALF - 0.3);
   jersey(0, G.CROSS_HALF + 0.3, G.BAY_Z1 - 0.3);
   // Aisle ledges: a line of barriers down each aisle after its kicker.
-  jersey(AISLE_W_X, 1.5, 11.5);
-  jersey(AISLE_E_X, -11.5, -1.5);
+  if (lineClear('garage', AISLE_W_X, 6.5, 0, 0.6, 10)) jersey(AISLE_W_X, 1.5, 11.5);
+  if (lineClear('garage', AISLE_E_X, -6.5, 0, 0.6, 10)) jersey(AISLE_E_X, -11.5, -1.5);
 
   // ---- construction kickers in the aisles ------------------------------------------------
   const placeProp = (prop: THREE.Object3D, x: number, y: number, z: number, yaw: number, grind = true) => {
@@ -354,6 +355,7 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
       });
     }
   };
+  if (lineClear('garage', AISLE_W_X, -13.5, 0, 2.8, 1.7)) {
   placeProp(makeKickerRamp({ width: 2.8, depth: 1.7, height: 0.75, seed: 7301 }), AISLE_W_X, 0, -13.5, 0);
   placeProp(makeKickerRamp({ width: 2.8, depth: 1.7, height: 0.75, seed: 7302 }), AISLE_E_X, 0, 13.5, Math.PI);
   // Saw-horses either side of each kicker: a construction zone, not a skatepark.
@@ -364,6 +366,7 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.06), steelMat);
       leg.position.set(kx + s * 2.0, 0.4, kz + dz); add(leg);
     }
+  }
   }
 
   // ---- speed bumps across the aisles (visual only: 8 cm) ---------------------------------
@@ -421,6 +424,7 @@ export function buildGarageInterior(seed = 20261021): OfficeInterior {
     const pipe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wrap.coping), 120, 0.05, 8, false), yellowSteel);
     pipe.castShadow = true; add(pipe);
     colliders.push({ position: new THREE.Vector3(0, 0, 0), halfExtents: new THREE.Vector3(W / 2, G.QP_H / 2, 2), rotationY: 0, trimesh: wrap.trimesh });
+    for (let i = 0; i + 1 < path.length; i++) { const p = path[i], q = path[i + 1], nx = (p.nx + q.nx) / 2, nz = (p.nz + q.nz) / 2, n = Math.hypot(nx, nz) || 1; colliders.push({ position: new THREE.Vector3((p.x + q.x) / 2 - (nx / n) * 0.55, 2.6, (p.z + q.z) / 2 - (nz / n) * 0.55), halfExtents: new THREE.Vector3(0.12, 2.6, Math.hypot(q.x - p.x, q.z - p.z) / 2 + 0.3), rotationY: Math.atan2(q.x - p.x, q.z - p.z) }); }      // nobody rides the shelf: see LevelKit.backstop
     for (let i = 0; i + 1 < grind.length; i += 2) rails.push({ start: new THREE.Vector3(...grind[i]), end: new THREE.Vector3(...grind[i + 1]) });
   };
   {

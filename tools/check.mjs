@@ -11,6 +11,7 @@ const STEPS = [
   ['between the levels', 'node', ['tools/career.mjs']],
   ['every gap can be cleared', 'node', ['tools/gaps.mjs']],
   ['every exit works, twice', 'node', ['tools/exits.mjs']],
+  ['the levels flow', 'node', ['tools/flow.mjs', '--riders', '8', '--min', '64'], null, /every level at/],
   ['the getaway', 'node', ['tools/getaway.mjs']],
   ['the floor planner', 'node', ['tools/park.mjs']],
   ["the story's places skate", 'node', ['tools/place-test.mjs', 'all']],

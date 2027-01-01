@@ -54,6 +54,7 @@ import { YARD } from '../world/TrainyardLevel';
 import { ROOFS } from '../world/RooftopLevel';
 import { PIER } from '../world/PierLevel';
 import { PLAZA } from '../world/PlazaLevel';
+import { planOf } from '../world/flow/Line';
 import { STAIR_LETTERS, STAIR_BUCKETS, STAIR_HIDDEN, STAIR_GAPS, STAIR_EXIT_ZONE } from '../world/StairwellLevel';
 import { GARAGE_LETTERS, GARAGE_GAPS, GARAGE_CONES, GARAGE_HIDDEN, GARAGE_EXIT_ZONE } from '../world/GarageLevel';
 
@@ -1750,9 +1751,20 @@ export function freeGoalSetFor(levelId: string): LevelGoalSet {
   if (!s.goals.some((g) => g.kind === 'time')) s.goals.push(timeGoal('survive', 120, 1500, 'Skate the full 2 minute session')); return s;
 }
 
+/** Everything there is to collect, knock over or clear, moved to where the level's line goes (src/world/flow). The hidden file stays hidden. */
+function alongTheLine(levelId: string, set: LevelGoalSet): LevelGoalSet {
+  const p = planOf(levelId); if (!p) return set;
+  for (const g of set.goals) {
+    g.letters?.forEach((l, i) => { if (p.letters[i]) l.position = p.letters[i]; }); g.smashTargets?.forEach((t, i) => { if (p.smash[i]) t.position = p.smash[i]; });
+    if (g.collectKind === 'cash') g.pickups?.forEach((c, i) => { if (p.papers[i]) c.position = p.papers[i]; });
+    if (g.kind === 'gapList' && g.gaps && (p.gaps || p.gone)) { g.gaps = [...g.gaps.filter((q) => !p.gone?.includes(q.id)), ...(p.gaps ?? [])]; g.target = g.gaps.length; g.description = `Clear all ${g.gaps.length} named gaps`; }
+  }
+  return set;
+}
+
 export function defaultGoalSetFor(levelId: string): LevelGoalSet {
   const authored = GOAL_SETS[levelId];
-  if (authored) return clone(authored);
+  if (authored) return alongTheLine(levelId, clone(authored));
 
   const high = 10000;
   const pro = 90000;

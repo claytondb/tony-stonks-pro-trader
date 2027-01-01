@@ -156,7 +156,7 @@ export class LevelKit {
    * A swept bank (see WrapTransition) at floor height `y`, with a coping pipe and optional
    * grind segments (pairs of points).
    */
-  bank(path: CopingPt[], o: { height: number; depth: number; taperStart?: number; taperEnd?: number; deck?: (p: CopingPt) => number; y?: number; uvScale?: number },
+  bank(path: CopingPt[], o: { height: number; depth: number; taperStart?: number; taperEnd?: number; deck?: (p: CopingPt) => number; y?: number; uvScale?: number; /** How far up the unseen wall behind the lip goes. */ stop?: number },
     mat: THREE.Material, copingMat: THREE.Material, grind: V3[] = []): void {
     const y = o.y ?? 0;
     const wrap = buildWrapTransition(path, { height: o.height, depth: o.depth, taperStart: o.taperStart, taperEnd: o.taperEnd, deck: o.deck, uvScale: o.uvScale ?? 4 });
@@ -168,8 +168,21 @@ export class LevelKit {
     const m = new THREE.Mesh(wrap.geometry, mat); m.receiveShadow = true; this.add(m);
     const pipe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wrap.coping), Math.max(16, path.length * 3), 0.05, 8, false), copingMat);
     pipe.castShadow = true; this.add(pipe);
-    this.trimesh(wrap.trimesh);
+    this.trimesh(wrap.trimesh); if (o.deck) this.backstop(path, o.deck, y, o.stop);      // no deck, no wall behind: a pool, and he comes in over the edge of it
     for (let i = 0; i + 1 < grind.length; i += 2) this.rail(grind[i], grind[i + 1]);
+  }
+
+  /**
+   * The shelf between a bank and the wall behind it is for looking at. Ridden on to, it was the worst thing in the game: half a metre wide,
+   * a wall one side and an edge the other, and riders spent whole minutes of a run up there. So the wall comes forward to the lip, unseen.
+   */
+  backstop(path: CopingPt[], deck: (p: CopingPt) => number, y = 0, high = 5.2): void {
+    for (let i = 0; i + 1 < path.length; i++) {
+      const a = path[i], b = path[i + 1]; if (Math.max(deck(a), deck(b)) > 1.6) continue; const nx = (a.nx + b.nx) / 2, nz = (a.nz + b.nz) / 2, n = Math.hypot(nx, nz) || 1, l = Math.hypot(b.x - a.x, b.z - a.z);
+      this.box((a.x + b.x) / 2 - (nx / n) * 0.55, y + high / 2, (a.z + b.z) / 2 - (nz / n) * 0.55, 0.12, high / 2, l / 2 + 0.3, Math.atan2(b.x - a.x, b.z - a.z));
+    }
+    // Shut at both ends too, or he rides in behind it from the side.
+    for (const p of [path[0], path[path.length - 1]]) { const d = Math.max(1, deck(p)); if (deck(p) <= 1.6 && Math.hypot(path[0].x - path[path.length - 1].x, path[0].z - path[path.length - 1].z) > 1) this.box(p.x - p.nx * (0.5 + d / 2), y + high / 2, p.z - p.nz * (0.5 + d / 2), 0.1, high / 2, d / 2 + 0.1, Math.atan2(p.nx, p.nz)); }
   }
 
   /** A sloped slab (ramp or flight) from (zA, yA) to (zB, yB) across x0..x1, collided. Pass a DoubleSide material. */

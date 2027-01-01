@@ -2184,6 +2184,13 @@ export class ProceduralSounds {
     o.start(t); o.stop(t + 0.09);
   }
 
+  /** A coin off the trail. Each one after the last goes up the scale. */
+  playCoin(n = 1): void {
+    if (!this.ctx || !this.sfxBus || !this.claim(0, 0.12)) return;
+    const t = this.ctx.currentTime, hz = 880 * Math.pow(2, [0, 2, 4, 7, 9][(n - 1) % 5] / 12 + Math.min(1, Math.floor((n - 1) / 5)) * 1);
+    for (const [k, v] of [[1, 0.05], [2.01, 0.022]]) { const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = hz * k; const g = this.ctx.createGain(); this.perc(g, t, v, 0.002, 0.14); o.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + 0.18); }
+  }
+
   /** A car horn, in passing: two notes that drop as it goes by. */
   playHorn(): void {
     if (!this.ctx || !this.sfxBus || !this.claim(2, 0.5)) return;

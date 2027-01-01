@@ -46,7 +46,7 @@ const out = await page.evaluate(async () => {
     for (const [name, seq, want] of [['up, down', ['u', 'd'], 'manual'], ['down, up', ['d', 'u'], 'nose_manual']]) { ground(); H.step(20); seq.forEach(tap); row(`manual ${name}`, want, last()); }
     for (const [pair, want] of Object.entries(M.FLATLAND)) { ground(); H.step(20); tap('u'); tap('d'); H.step(4); pair.split(',').forEach(tap); row(`in a manual: ${pair}`, want, last()); }
     // Grinds: on to the long rail with a direction held, then a change of grind.
-    const rail = g.grindSystem.getRails().filter((q) => q.height < 1 && q.height > 0.7 && Math.abs(q.start.x) < 20 && q.length > 10)[0], v = rail.direction.clone(); v.y = 0; v.normalize();
+    const rail = g.grindSystem.getRails().filter((q) => q.height < 1 && q.height > 0.5 && Math.abs(q.start.x) < 20).sort((a, b) => b.length - a.length)[0], v = rail.direction.clone(); v.y = 0; v.normalize();
     const onRail = (dirs, side = 0.05) => { H.clear(); H.step(56);        // a rail cannot be caught again for 0.8 s
       g.controls.resetTransientState();  g.bailRecovery = 0; H.place(rail.start.x + v.x * 2 - v.z * side, rail.start.y + 0.55, rail.start.z + v.z * 2 + v.x * side, Math.atan2(v.x, v.z), 9); g.playerState.isGrounded = false; g.playerState.isAirborne = true; H.step(1); seen.length = 0; for (const d of dirs) press(d); press('grind'); H.step(10); for (const d of dirs) lift(d); };
     for (const key of Object.keys(DIR)) { onRail(DIR[key]); row(`grind ${key}`, M.GRINDS[key], grindId()); lift('grind'); H.step(6); if (key === '0,0') row('stays on without holding', true, g.playerState.isGrinding); }
