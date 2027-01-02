@@ -37,10 +37,10 @@ export const LOBBY = {
   cash: [[0, 1.2, 3.4], [-18.2, 1.4, -7], [18.2, 1.4, -7]] as V3[],
   exit: { center: [0, 1, 35.5] as V3, radius: 3.6, height: 6 },
   gaps: [
-    { id: 'executive_drop', name: 'Executive Drop', bonus: 400, from: [0, UP + 0.7, -13.5] as V3, to: [0, 0.7, -1.5] as V3, radius: 4 },
+    { id: 'executive_drop', name: 'Dead Cat Drop', bonus: 400, from: [0, UP + 0.7, -13.5] as V3, to: [0, 0.7, -1.5] as V3, radius: 4 },
     { id: 'golden_parachute', name: 'Golden Parachute', bonus: 300, from: [-10, UP + 0.7, -15] as V3, to: [-10, 0.7, -7.5] as V3, radius: 4 },
-    { id: 'no_badge', name: 'No Badge', bonus: 250, from: [7, 0.7, 14.4] as V3, to: [7, 0.7, 19.8] as V3, radius: 3.2 },
-    { id: 'front_door', name: 'Out The Front Door', bonus: 750, from: [0, 1.6, 23] as V3, to: [0, 0.7, 32] as V3, radius: 4.2 },
+    { id: 'no_badge', name: 'No-Coiner', bonus: 250, from: [7, 0.7, 14.4] as V3, to: [7, 0.7, 19.8] as V3, radius: 3.2 },
+    { id: 'front_door', name: 'Cashing Out', bonus: 750, from: [0, 1.6, 23] as V3, to: [0, 0.7, 32] as V3, radius: 4.2 },
   ],
   beats: [[[-14, 0, -2], [-14, 0, 14]], [[14, 0, 14], [14, 0, -2]], [[-6, 0, 21], [6, 0, 21]], [[-15, UP, -20], [-15, UP, -28]], [[4.5, 0, 14], [15, 0, 21]]] as [V3, V3][],
 };

@@ -20,6 +20,10 @@ const CSS = `
 .trick-line.hit b { animation: lineHit .28s ease-out; } @keyframes lineHit { 0% { transform: scale(1.6); } 60% { transform: scale(.95); } 100% { transform: scale(1); } }
 `;
 
+/** What the floor calls a line of this size. Small ones get no remark. */
+const cheer = (n: number): string => n >= 50000 ? 'GENERATIONAL WEALTH' : n >= 20000 ? 'TO THE MOON' : n >= 7500 ? 'STONKS' : n >= 2000 ? 'TENDIES' : '';
+const remark = (total: number, word: string): string => total.toLocaleString('en-US') + (word ? `  ${word}` : '');
+
 export class LineReadout {
   private el = document.createElement('div');
   private top = document.createElement('b');
@@ -42,8 +46,8 @@ export class LineReadout {
     if (this.state !== 'live') this.set('live');
     this.write(`${Math.floor(s.points).toLocaleString('en-US')} x ${Number.isInteger(s.multiplier) ? s.multiplier : s.multiplier.toFixed(1)}`, s.tricks);
   }
-  banked(total: number, tricks: string[]): void { this.close('banked', total.toLocaleString('en-US'), tricks, 2400); }
-  lost(total: number, tricks: string[]): void { this.close('lost', total.toLocaleString('en-US'), tricks, 1700); }
+  banked(total: number, tricks: string[]): void { this.close('banked', remark(total, cheer(total)), tricks, 2400); }
+  lost(total: number, tricks: string[]): void { this.close('lost', remark(total, total >= 2000 ? 'REKT' : ''), tricks, 1700); }
   get showing(): boolean { return this.state !== 'off'; }
   reset(): void { this.holdUntil = 0; this.set('off'); }
 

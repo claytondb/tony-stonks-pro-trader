@@ -889,7 +889,7 @@ export class THPSControls {
         { action: 'Balance tricks (in a manual)', keyboard: `any two of ${kb('flip')} ${kb('grab')} ${kb('grind')}`, gamepad: `any two of ${gp('flip')} ${gp('grab')} ${gp('grind')}` },
       );
     }
-    rows.push({ action: 'Nollie', keyboard: `Hold ${kb('dirUp')} + ${kb('ollie')}`, gamepad: `Hold D-Pad ↑ + ${gp('ollie')}` });
+    rows.push({ action: 'Nollie', keyboard: `HODL ${kb('dirUp')} + ${kb('ollie')}`, gamepad: `HODL D-Pad ↑ + ${gp('ollie')}` });
     if (this.options.specialEnabled) {
       for (const s of SPECIALS) rows.push({ action: `${TrickRegistry.get(s.id)?.displayName ?? s.id} (meter full)`, keyboard: `${arrowKeys(s.keys, kb)} ${kb(s.button)}`, gamepad: `${s.keys} ${gp(s.button)}` });
     }

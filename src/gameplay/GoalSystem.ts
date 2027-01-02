@@ -288,9 +288,9 @@ export const SPECIAL_TRICK_IDS: readonly string[] = [
 ];
 
 export const TIER_LABEL: Record<ScoreTierName, string> = {
-  high: 'HIGH SCORE',
-  pro: 'PRO SCORE',
-  sick: 'SICK SCORE',
+  high: 'TENDIES',
+  pro: 'DIAMOND HANDS',
+  sick: 'TO THE MOON',
 };
 
 const TIER_ORDER: ScoreTierName[] = ['high', 'pro', 'sick'];
@@ -1153,7 +1153,7 @@ function scoreTierGoals(high: number, pro: number, sick: number, rewards: TierRe
       id: 'high_score',
       kind: 'scoreTier',
       tier: 'high',
-      description: `HIGH SCORE — bank ${high.toLocaleString('en-US')} stonks`,
+      description: `TENDIES — bank ${high.toLocaleString('en-US')} stonks`,
       target: high,
       reward: rewards.high,
     },
@@ -1161,7 +1161,7 @@ function scoreTierGoals(high: number, pro: number, sick: number, rewards: TierRe
       id: 'pro_score',
       kind: 'scoreTier',
       tier: 'pro',
-      description: `PRO SCORE — bank ${pro.toLocaleString('en-US')} stonks`,
+      description: `DIAMOND HANDS — bank ${pro.toLocaleString('en-US')} stonks`,
       target: pro,
       reward: rewards.pro,
     },
@@ -1169,7 +1169,7 @@ function scoreTierGoals(high: number, pro: number, sick: number, rewards: TierRe
       id: 'sick_score',
       kind: 'scoreTier',
       tier: 'sick',
-      description: `SICK SCORE — bank ${sick.toLocaleString('en-US')} stonks`,
+      description: `TO THE MOON — bank ${sick.toLocaleString('en-US')} stonks`,
       target: sick,
       reward: rewards.sick,
     },
@@ -1192,11 +1192,11 @@ function hiddenFileGoal(position: Vec3, reward: number, hint: string): GoalDef {
   return {
     id: 'confidential_file',
     kind: 'hiddenItem',
-    description: `Find the Confidential File (${hint})`,
+    description: `Find the Insider Info (${hint})`,
     target: 1,
     reward,
     secret: true,
-    pickups: [{ id: 'confidential_file', label: 'Confidential File', position, value: 2500 }],
+    pickups: [{ id: 'confidential_file', label: 'Insider Info', position, value: 2500 }],
   };
 }
 
@@ -1455,7 +1455,7 @@ register({
     trickAtGoal('grind_reception', 'Grind the reception desk', { id: 'reception_desk', label: 'the reception desk', center: [0, 1.4, 7], radius: 6.5, height: 5 }, GRIND_TRICK_IDS, 3, 2500),
     comboGoal(25000, 4000),
     gapListGoal(LOBBY.gaps, 3500),
-    cashGoal('lobby_cash', 'Grab the petty cash', 2000, LOBBY.cash.map((p, i) => ({ id: `cash_${i + 1}`, label: 'Petty Cash', position: p, value: i ? 1000 : 2000 }))),
+    cashGoal('lobby_cash', 'Grab the petty cash tendies', 2000, LOBBY.cash.map((p, i) => ({ id: `cash_${i + 1}`, label: 'Petty Cash Tendies', position: p, value: i ? 1000 : 2000 }))),
     escapeReachGoal('Crash out of the front doors', { id: 'front_doors', label: 'the front doors', center: LOBBY.exit.center, radius: LOBBY.exit.radius, height: LOBBY.exit.height }, 3000),
   ],
 });
@@ -1501,7 +1501,7 @@ register({
     trickAtGoal('grind_fence', 'Grind the picket fences', { id: 'picket_fence', label: 'the picket fences', center: [0, 2.8, 13], radius: 26, height: 5 }, GRIND_TRICK_IDS, 4, 2500),
     comboGoal(20000, 4000),
     gapListGoal(HOME.gaps, 3000),
-    escapeSurviveGoal(30, 3000, 'Keep the FBI off you for 30 seconds'),
+    escapeSurviveGoal(30, 3000, 'HODL off the FBI for 30 seconds'),
     escapeReachGoal('Escape through the hole in the back fence', { id: 'forest_edge', label: 'the hole in the fence', center: HOME.exit.center, radius: HOME.exit.radius, height: HOME.exit.height }, 2500),
     timeGoal('under', 120, 3500, 'Get out in under 2 minutes'),
   ],
@@ -1525,7 +1525,7 @@ register({
     trickAtGoal('grind_logs', 'Grind 5 fallen logs', { id: 'forest_logs', label: 'the fallen logs', center: [0, 4, 0], radius: 62, height: 14 }, GRIND_TRICK_IDS, 5, 3500),
     comboGoal(30000, 5000),
     gapListGoal(FOREST.gaps, 4000),
-    escapeSurviveGoal(60, 4000, 'Stay ahead of the agents for 60 seconds'),
+    escapeSurviveGoal(60, 4000, 'HODL off the agents for 60 seconds'),
     escapeReachGoal('Get through the railway gate', { id: 'rail_gate', label: 'the railway gate', center: FOREST.exit.center, radius: FOREST.exit.radius, height: FOREST.exit.height }, 4000),
   ],
 });
@@ -1548,7 +1548,7 @@ register({
     trickAtGoal('grind_tracks', 'Grind 10 railroad tracks', { id: 'yard_tracks', label: 'the tracks', center: [0, 1.4, 0], radius: 60, height: 8 }, GRIND_TRICK_IDS, 10, 4000),
     comboGoal(35000, 6000),
     gapListGoal(YARD.gaps, 4500),
-    cashGoal('yard_cash', 'Grab the shipping payouts', 2500, YARD.cash.map((p, i) => ({ id: `yard_cash_${i + 1}`, label: 'Shipping Payout', position: p, value: 1500 }))),
+    cashGoal('yard_cash', 'Grab the shipping tendies', 2500, YARD.cash.map((p, i) => ({ id: `yard_cash_${i + 1}`, label: 'Shipping Tendies', position: p, value: 1500 }))),
     escapeReachGoal('Catch the freight train', { id: 'freight_train', label: 'the last flat wagon of the westbound', center: YARD.exit.center, radius: YARD.exit.radius, height: YARD.exit.height }, 5000),
   ],
 });
@@ -1594,7 +1594,7 @@ register({
     trickAtGoal('grind_pier', 'Grind 6 stretches of the pier', { id: 'pier_edges', label: 'the pier', center: [0, 1, 6], radius: 84, height: 9 }, GRIND_TRICK_IDS, 6, 5000),
     comboGoal(60000, 8000),
     gapListGoal(PIER.gaps, 6000),
-    escapeSurviveGoal(45, 6000, 'Outrun the SEC for 45 seconds'),
+    escapeSurviveGoal(45, 6000, 'HODL off the SEC for 45 seconds'),
     escapeReachGoal('REACH THE HELICOPTER', { id: 'helicopter', label: 'the helicopter', center: PIER.exit.center, radius: PIER.exit.radius, height: PIER.exit.height }, 10000),
     timeGoal('under', 180, 8000, 'Escape in under 3 minutes'),
   ],
@@ -1642,7 +1642,7 @@ register({
     scoreTierGoal('pro', 50000, 6000),
     hiddenFileGoal(OFFICE_HIDDEN, 3000, 'ride the longest grind out to its very end'),
     scoreTierGoal('sick', 100000, 15000),
-    timeGoal('survive', 120, 1500, 'Skate the full 2 minute session'),
+    timeGoal('survive', 120, 1500, 'HODL for the full 2 minutes'),
   ],
 });
 
@@ -1713,7 +1713,7 @@ register({
     trickAtGoal('fountain_grind', 'Grind the rim of the fountain', { id: 'fountain', label: 'the fountain', center: [-5, 1.4, 1.4], radius: 9.4, height: 4 }, GRIND_TRICK_IDS, 3, 2500),
     comboGoal(15000, 3000),
     gapListGoal(PLAZA.gaps, 3500),
-    timeGoal('survive', 120, 2500, 'Skate the full 2 minute session'),
+    timeGoal('survive', 120, 2500, 'HODL for the full 2 minutes'),
   ],
 });
 
@@ -1741,14 +1741,14 @@ export function parkGoalSet(levelId: string, levelName: string, p: { letters: Ve
   if (p.letters.length === 6) goals.push(lettersGoal(letters(p.letters), 2500));
   if (p.smash.length) goals.push(smashGoal(p.smash.length === 1 ? `Knock over the ${p.smash[0].label.toLowerCase()}` : `Knock over all ${p.smash.length} things that fall over`, p.smash.length, 1500, p.smash.map((s, i) => ({ id: `park_${i + 1}`, ...s }))));
   if (p.rails > 2) goals.push(trickAtGoal('park_grinds', 'Land 5 grinds', { id: 'the_floor', label: 'the floor', center: [0, 2, 0], radius: 60, height: 30 }, GRIND_TRICK_IDS, 5, 1500));
-  goals.push(comboGoal(7500, 1500), timeGoal('survive', 120, 1500, 'Skate the full 2 minute session'));
+  goals.push(comboGoal(7500, 1500), timeGoal('survive', 120, 1500, 'HODL for the full 2 minutes'));
   return { levelId, levelName, highScore: 10000, proScore: 50000, sickScore: 100000, goals };
 }
 
 /** A story place with nobody after you: its scores, letters, gaps and jobs on the free-skate clock, and no way out. */
 export function freeGoalSetFor(levelId: string): LevelGoalSet {
   const s = defaultGoalSetFor(levelId); s.goals = s.goals.filter((g) => g.kind !== 'escape' && !(g.kind === 'time' && (g.timeMode ?? 'under') === 'under'));
-  if (!s.goals.some((g) => g.kind === 'time')) s.goals.push(timeGoal('survive', 120, 1500, 'Skate the full 2 minute session')); return s;
+  if (!s.goals.some((g) => g.kind === 'time')) s.goals.push(timeGoal('survive', 120, 1500, 'HODL for the full 2 minutes')); return s;
 }
 
 /** Everything there is to collect, knock over or clear, moved to where the level's line goes (src/world/flow). The hidden file stays hidden. */

@@ -36,14 +36,14 @@ const c = await page.evaluate(async () => {
   return { state: window.gameState.getState(), h1: document.querySelector('.ss h1')?.textContent, buttons: [...document.querySelectorAll('.ss-btn')].map((b) => b.textContent), ticked: p.filter((q) => q.complete).map((q) => q.description), next: window.storyProgress.isLevelUnlocked('story_7_trainyard') };
 });
 await shot('caught');
-row('standing still gets him caught, and caught is not finished', c.state === 'results' && c.h1 === 'CAUGHT' && !c.ticked.length && !c.next && c.buttons[0] === 'Try again' && !c.buttons.some((b) => /Next/.test(b)), c);
+row('standing still gets him caught, and caught is not finished', c.state === 'results' && c.h1 === 'REKT' && !c.ticked.length && !c.next && /try again/.test(c.buttons[0]) && !c.buttons.some((b) => /Next/.test(b)), c);
 
 // The story's scenes: once, over the level and nowhere else, holding the game, and keeping their keys to themselves.
 const box = () => page.evaluate(() => { const b = document.querySelector('.dialogue-box'); return { on: b.classList.contains('visible') && getComputedStyle(b).visibility === 'visible', who: b.children[0].textContent, text: b.children[1].textContent, paused: window.game.isPaused, state: window.gameState.getState() }; });
 const go = async (id) => { await page.evaluate((id) => { window.game.isRunning = false; window.gameState.startLevel(id); }, id); await page.waitForFunction((id) => window.game.currentLevelId === id && window.game.isRunning, id, { timeout: 240000 }); };
 await go('story_4_highway'); await page.waitForTimeout(3500); await shot('scene'); await page.evaluate(() => { window.game.isRunning = false; }); await page.waitForTimeout(200); const d0 = await box();
 await page.keyboard.press('Enter'); await page.waitForTimeout(120); const d1 = await box(); await page.keyboard.press('Escape'); await page.waitForTimeout(150); const d2 = await box();
-row('the intro is told over the level, waits, and Esc skips it without pausing', d0.on && d0.paused && d0.who === 'TONY' && d0.text === 'The highway! This chair was built for speed!' && d1.on && d1.text.length < 12 && !d2.on && !d2.paused && d2.state === 'playing', { d0, d1, d2 });
+row('the intro is told over the level, waits, and Esc skips it without pausing', d0.on && d0.paused && d0.who === 'TONY' && d0.text === 'The highway! No brakes on the hype train!' && d1.on && d1.text.length < 12 && !d2.on && !d2.paused && d2.state === 'playing', { d0, d1, d2 });
 await go('story_4_highway'); await page.waitForTimeout(500); row('and not again on a retry', !(await box()).on, await box());
 const said = await page.evaluate(async () => { const g = window.game; g.isRunning = false; g.triggerCheckpoint(0, { ...g.checkpoints[0], dialogue: ['TONY: Construction site ahead - shortcut!'] }); await new Promise((q) => setTimeout(q, 3200)); const b = document.querySelector('.dialogue-box'); const o = { aside: b.className, text: b.children[1].textContent, paused: g.isPaused }; await new Promise((q) => setTimeout(q, 3500)); return { ...o, gone: !b.classList.contains('visible') }; });
 row('a line said on the way does not stop him, and goes by itself', /aside/.test(said.aside) && said.text === 'Construction site ahead - shortcut!' && !said.paused && said.gone, said);
@@ -55,7 +55,7 @@ const n = await page.evaluate(async () => {
   const g = window.game; g.loadLevel('story_2_stairwell'); g.isRunning = false; window.gameState.currentLevelId = 'story_2_stairwell'; g.endLevel(true); await new Promise((q) => setTimeout(q, 100));
   const b = document.querySelector('.ss-btn[data-primary]'), text = b?.textContent; const h1 = document.querySelector('.ss h1')?.textContent; b.click(); await new Promise((q) => setTimeout(q, 200)); return { text, h1, now: window.gameState.currentLevelId, state: window.gameState.getState() };
 });
-row('Next goes on to the next level', n.h1 === 'LEVEL COMPLETE' && /^Next: /.test(n.text) && n.now === 'story_3_lobby' && n.state === 'playing', n);
+row('Next goes on to the next level', n.h1 === 'GAINS SECURED' && /^Next: /.test(n.text) && n.now === 'story_3_lobby' && n.state === 'playing', n);
 await page.waitForFunction(() => window.game.currentLevelId === 'story_3_lobby' && window.game.isRunning, null, { timeout: 200000 }); await page.evaluate(() => { window.game.isRunning = false; });
 l = await list(); await shot('levels-later');
 row('the places reached are open in Free Skate', l.find((r) => r.id === 'story_3_lobby~free')?.off === false && l.find((r) => r.id === 'story_6_forest~free')?.off === true, l);

@@ -40,9 +40,9 @@ export const PLAZA = {
   bins: [[-17, P, -12.4], [8.6, P, -12.8], [19.6, P, 16.2], [-27.4, P, 16.4], [-15, 0, 25.6], [20.4, 0, 25.4], [-20, T, -34.2], [20, T, -34.2]] as V3[],
   gaps: [
     { id: 'opening_bell', name: 'Opening Bell', bonus: 400, from: [0, T + 0.7, -20.6] as V3, to: [0, P + 0.7, -13.2] as V3, radius: 4.2 },
-    { id: 'nine_to_five', name: 'Nine To Five', bonus: 500, from: [-5, P + 0.7, 17.4] as V3, to: [-5, 0.7, 25.4] as V3, radius: 5 },
+    { id: 'nine_to_five', name: 'Extended Hours', bonus: 500, from: [-5, P + 0.7, 17.4] as V3, to: [-5, 0.7, 25.4] as V3, radius: 5 },
     { id: 'glass_ceiling', name: 'Bear Raid', bonus: 350, from: [13, P + 0.8, 8.4] as V3, to: [13, P + 0.7, 15.4] as V3, radius: 3.6 },
-    { id: 'hail_a_cab', name: 'Hail A Cab', bonus: 550, from: [6.8, 1.7, 30.6] as V3, to: [15.4, 0.7, 30.6] as V3, radius: 3.4 },
+    { id: 'hail_a_cab', name: 'Wen Cab', bonus: 550, from: [6.8, 1.7, 30.6] as V3, to: [15.4, 0.7, 30.6] as V3, radius: 3.4 },
     { id: 'short_sale', name: 'Short Sale', bonus: 300, from: [21.4, P + 0.7, 12] as V3, to: [27.6, 0.7, 12] as V3, radius: 3.8 },
   ],
   beats: [[[-16, T, -24], [16, T, -24]], [[-22, P, -8], [-22, P, 10]], [[8, P, -10], [8, P, 14]], [[-20, 0, 25], [8, 0, 25]], [[28, 0, 14], [28, 0, 30]]] as [V3, V3][],

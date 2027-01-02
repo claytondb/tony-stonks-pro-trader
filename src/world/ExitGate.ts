@@ -35,7 +35,7 @@ export class ExitGate {
     const g = this.g, W = 512, H = 320, hue = left ? '#ff4a2e' : '#2ee67c'; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(12,12,16,.88)'; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 34); g.fill(); g.lineWidth = 10; g.strokeStyle = hue; g.stroke(); g.fillStyle = hue; g.textAlign = 'center';
     if (left) {
       g.lineWidth = 20; g.beginPath(); g.arc(W / 2, 88, 36, Math.PI, 0); g.lineTo(W / 2 + 36, 116); g.moveTo(W / 2 - 36, 88); g.lineTo(W / 2 - 36, 116); g.stroke(); g.beginPath(); g.roundRect(W / 2 - 62, 106, 124, 88, 14); g.fill(); g.fillStyle = '#0c0c10'; g.beginPath(); g.arc(W / 2, 142, 12, 0, 7); g.fill(); g.fillRect(W / 2 - 5, 146, 10, 28);
-      g.fillStyle = '#fff'; g.font = "800 62px 'Kanit','Arial Black',sans-serif"; g.fillText(left === 1 ? '1 JOB LEFT' : `${left} JOBS LEFT`, W / 2, 268);
+      g.fillStyle = '#fff'; g.font = "800 50px 'Kanit','Arial Black',sans-serif"; g.fillText(left === 1 ? 'HODL: 1 JOB LEFT' : `HODL: ${left} JOBS LEFT`, W / 2, 268);
     } else { g.font = "900 170px 'Kanit','Arial Black',sans-serif"; g.fillText('EXIT', W / 2, 220); }
     this.tex.needsUpdate = true;
   }

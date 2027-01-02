@@ -19,13 +19,13 @@ export const PARTS: Part[] = [
 
 const MAX = 5, money = (n: number) => '$' + n.toLocaleString('en-US');
 const pips = (level: number) => `<span class="sh-pips" aria-hidden="true">${Array.from({ length: MAX }, (_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('')}</span>`;
-const price = (p: Part) => { const c = storyProgress.getUpgradeCost(p.key), have = storyProgress.getStonks(); return c === null ? 'Best there is' : c <= have ? money(c) : `${money(c)}, ${money(c - have)} short`; };
+const price = (p: Part) => { const c = storyProgress.getUpgradeCost(p.key), have = storyProgress.getStonks(); return c === null ? 'All-time high' : c <= have ? money(c) : `${money(c)}, ${money(c - have)} short`; };
 const label = (p: Part) => `${esc(p.name)}${pips(storyProgress.getUpgradeLevel(p.key))}<em>${price(p)}</em>`;
 const card = (p: Part, note = '') => {
-  const level = storyProgress.getUpgradeLevel(p.key), fx = UPGRADE_EFFECTS[p.key], cost = storyProgress.getUpgradeCost(p.key), say = (l: number) => (l === 0 ? 'Standard issue' : p.gain(fx[l], fx[0]));
+  const level = storyProgress.getUpgradeLevel(p.key), fx = UPGRADE_EFFECTS[p.key], cost = storyProgress.getUpgradeCost(p.key), say = (l: number) => (l === 0 ? 'Retail grade' : p.gain(fx[l], fx[0]));
   return `<div class="sh-card"><b>${esc(p.stat)}</b><p class="fe-about">${esc(p.about)}</p>
     <div class="fe-stats sh-two"><div class="fe-stat"><span>Now</span><b>${say(level)}</b></div><div class="fe-stat"><span>Next</span><b>${cost === null ? 'Nothing left to buy' : say(level + 1)}</b></div></div>
-    <p class="fe-about" role="status">${esc(note || (cost === null ? 'Fully fitted.' : cost <= storyProgress.getStonks() ? `Yours for ${money(cost)}.` : 'Every line you land and goal you finish pays stonks.'))}</p></div>`;
+    <p class="fe-about" role="status">${esc(note || (cost === null ? 'Fully fitted.' : cost <= storyProgress.getStonks() ? `Yours for ${money(cost)}.` : 'HODL. Every line you land and goal you finish pays stonks.'))}</p></div>`;
 };
 
 const STYLE = `<style>
@@ -35,7 +35,7 @@ const STYLE = `<style>
   .sh-row-bought::before { background:#FFC01E !important; }
 </style>`;
 
-const heading = () => `<small>${money(storyProgress.getStonks())} to spend</small>Upgrades`;
+const heading = () => `<small>${money(storyProgress.getStonks())} of tendies to spend</small>Upgrades`;
 
 export function shopMarkup(): string {
   const affordable = PARTS.findIndex((p) => { const c = storyProgress.getUpgradeCost(p.key); return c !== null && c <= storyProgress.getStonks(); }), first = Math.max(0, affordable);
@@ -52,7 +52,7 @@ export function bindShop(root: HTMLElement): void {
   rows.forEach((row) => row.addEventListener('click', () => {
     const p = of(row), cost = storyProgress.getUpgradeCost(p.key), bought = storyProgress.purchaseUpgrade(p.key);
     if (bought) { row.classList.add('sh-row-bought'); setTimeout(() => row.classList.remove('sh-row-bought'), 260); }
-    panel.innerHTML = card(p, bought ? 'Fitted. You will feel it on the next run.' : cost === null ? 'Fully fitted. There is nothing better to buy.' : `Not yet: ${money(cost - storyProgress.getStonks())} short. Go and skate for it.`);
+    panel.innerHTML = card(p, bought ? 'Position opened. You will feel it on the next run.' : cost === null ? 'Fully fitted. There is nothing better to buy.' : `Not yet: ${money(cost - storyProgress.getStonks())} short. Go and skate for your tendies.`);
     root.querySelector('#sh-head')!.innerHTML = heading(); rows.forEach((r) => { r.innerHTML = label(of(r)); });
   }));
 }

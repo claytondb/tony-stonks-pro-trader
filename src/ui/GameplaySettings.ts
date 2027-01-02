@@ -55,8 +55,8 @@ export const CONTROL_ROWS: Row[] = [
   { key: 'invertLook', label: 'Invert camera up and down', choices: ON_OFF },
 ];
 export const ASSIST_ROWS: Row[] = [
-  { key: 'perfectBalance', label: 'Perfect balance', note: 'Grinds, manuals and lip tricks never tip over.', choices: ON_OFF },
-  { key: 'noBails', label: 'No bails', note: 'You always land on your wheels. The police can still catch you.', choices: ON_OFF },
+  { key: 'perfectBalance', label: 'Perfect balance (diamond hands)', note: 'Grinds, manuals and lip tricks never tip over.', choices: ON_OFF },
+  { key: 'noBails', label: 'No bails', note: 'Never get rekt: you always land on your wheels. The police can still catch you.', choices: ON_OFF },
   { key: 'alwaysSpecial', label: 'Special always ready', choices: ON_OFF },
 ];
 

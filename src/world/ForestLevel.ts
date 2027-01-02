@@ -37,10 +37,10 @@ export const FOREST = {
   plants: [up(-17.6, 16.6, 0), up(-17.4, 23.4, 0), up(6.6, 30.6, 0), up(13.6, 30.4, 0), up(3.6, -21, 0), up(-22, -14.6, 0)] as V3[],
   exit: { center: [0, H(0, 53) + 1, 53] as V3, radius: 3.8, height: 6 },
   gaps: [
-    { id: 'creek_gap', name: 'Up The Creek', bonus: 400, from: up(2, creek(2) - 5.4, 0.7), to: up(2, creek(2) + 5.0, 0.7), radius: 4 },
-    { id: 'tabletop', name: 'Forest Floor', bonus: 300, from: up(1.5, -38.4, 1.6), to: up(1.5, -30.6, 0.8), radius: 3.6 },
-    { id: 'porch_gap', name: 'Ranger Danger', bonus: 350, from: up(-20.4, 17.4, 1.2), to: up(-20.4, 11, 0.7), radius: 3.4 },
-    { id: 'slab_gap', name: 'Between A Rock', bonus: 350, from: up(25, 22.4, 1.6), to: up(25, 31, 1.2), radius: 3.6 },
+    { id: 'creek_gap', name: 'Down Bad Creek', bonus: 400, from: up(2, creek(2) - 5.4, 0.7), to: up(2, creek(2) + 5.0, 0.7), radius: 4 },
+    { id: 'tabletop', name: 'Price Floor', bonus: 300, from: up(1.5, -38.4, 1.6), to: up(1.5, -30.6, 0.8), radius: 3.6 },
+    { id: 'porch_gap', name: 'Bear Trap', bonus: 350, from: up(-20.4, 17.4, 1.2), to: up(-20.4, 11, 0.7), radius: 3.4 },
+    { id: 'slab_gap', name: 'Falling Knife', bonus: 350, from: up(25, 22.4, 1.6), to: up(25, 31, 1.2), radius: 3.6 },
   ],
   beats: [[up(-14, -24, 0), up(-6, -14, 0)], [up(16, -26, 0), up(26, -12, 0)], [up(-4, 16, 0), up(8, 26, 0)], [up(-20, 32, 0), up(-6, 38, 0)]] as [V3, V3][],
 };

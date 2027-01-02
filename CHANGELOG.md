@@ -2,6 +2,11 @@
 
 All notable changes to Tony Stonks Pro Trader.
 
+## 2027-01-02: HODL
+
+- The words are meme stock now: tricks, gaps, callouts, score targets, menus, loading lines, endings and what everyone says. You HODL E to grind. No real companies, coins or people are named.
+- A landed line is called by its size: Tendies, Stonks, To The Moon, Generational Wealth. A lost one is Rekt.
+
 ## 2027-01-01: the line
 
 - Every level but the stairwell is laid out again round one closed line through the building. A program rides each level the way a person does and scores the flow; the line, the ramps, rails, ledges, letters and papers are placed by search to raise it. How: `tools/flow/README.md`.

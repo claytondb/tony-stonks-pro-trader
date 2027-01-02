@@ -32,10 +32,10 @@ export const HOME = {
   bins: [[-19.4, 0, -22.6], [-7.6, 0, -22.4], [10.4, 0, -22.8], [20, 0, -22.4], [-21, T, 3], [22, T, 9]] as V3[],
   exit: { center: [0, T + 1, 33.6] as V3, radius: 3.6, height: 6 },
   gaps: [
-    { id: 'roof_pool', name: 'Roof To Pool', bonus: 750, from: [10.6, ROOF + 0.7, -4.4] as V3, to: [4.6, 1.2, 4.6] as V3, radius: 4.6 },
+    { id: 'roof_pool', name: 'Liquidity Pool', bonus: 750, from: [10.6, ROOF + 0.7, -4.4] as V3, to: [4.6, 1.2, 4.6] as V3, radius: 4.6 },
     { id: 'fence_hop', name: 'Bad Neighbour', bonus: 250, from: [-14, T + 0.7, 18] as V3, to: [-19.4, T + 0.7, 18] as V3, radius: 3.6 },
-    { id: 'pool_gap', name: 'Adult Swim', bonus: 400, from: [-4.8, T + 0.7, 14.2] as V3, to: [-9.8, T + 0.7, 9.2] as V3, radius: 3.3 },
-    { id: 'suv_gap', name: 'Over The Feds', bonus: 350, from: [1.9, 1.6, -27.6] as V3, to: [9.6, 0.7, -27.6] as V3, radius: 3.8 },
+    { id: 'pool_gap', name: 'Whale Pool', bonus: 400, from: [-4.8, T + 0.7, 14.2] as V3, to: [-9.8, T + 0.7, 9.2] as V3, radius: 3.3 },
+    { id: 'suv_gap', name: 'Over The Fed', bonus: 350, from: [1.9, 1.6, -27.6] as V3, to: [9.6, 0.7, -27.6] as V3, radius: 3.8 },
   ],
   beats: [[[-4, 0, -24], [16, 0, -24]], [[20, 0, -28], [6, 0, -30.6]], [[-22, 0, -25], [-26, 0, -30]], [[-13, T, -2], [-13, T, 14]], [[20, T, 2], [20, T, 24]]] as [V3, V3][],
 };

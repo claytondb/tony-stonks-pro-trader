@@ -58,7 +58,7 @@ export const OFFICE_LETTERS: V3[] = [
 const QPS = L.filter((it) => it.type === 'qp');
 const lip = (it: SkateItem): V3 => rv(fwd(it, it.hd - 0.3, 2.3));
 /** In the order of CUBICLE_CHAOS_LAYOUT, which is also what each screen is showing (OfficeLevel). */
-export const QP_GAP_NAMES = ['Bull Run Air', 'Earnings Call Air', 'All-Hands Air'];
+export const QP_GAP_NAMES = ['Bull Run Air', 'Earnings Beat Air', 'God Candle Air'];
 
 export const OFFICE_GAPS = [
   ...WELLNESS_GAPS,
@@ -67,11 +67,11 @@ export const OFFICE_GAPS = [
   // Measured landings (6-15 m/s run-up) are 7-10 m out from the lip and can drift well to either
   // side, so the landing zone is wide: get off that kicker and down in one piece and it counts.
   ...MEZZANINE_KICKERS.map((k, i) => ({
-    id: `mezz_drop_${i}`, name: i === 0 ? 'Boardroom Drop' : 'Corner Office Drop', bonus: 350,
+    id: `mezz_drop_${i}`, name: i === 0 ? 'Dead Cat Drop' : 'Flash Crash', bonus: 350,
     from: [k.x, 5.9, 8.2] as V3, to: [k.x, 0.7, 0] as V3, radius: 3, toRadius: 8,
   })),
   ...L.filter((it) => it.type === 'kicker').map((it, i) => ({
-    id: `kicker_air_${i}`, name: i === 0 ? 'Synergy Air' : `Synergy Air ${i + 1}`, bonus: 200,
+    id: `kicker_air_${i}`, name: i === 0 ? 'To The Moon Air' : `To The Moon Air ${i + 1}`, bonus: 200,
     from: rv(fwd(it, it.hd + 0.4, 1.9)), to: rv(fwd(it, it.hd + 6.2, 0.7)), radius: 2.5, toRadius: 3.8,
   })),
   ...QPS.map((it, i) => ({
@@ -80,7 +80,7 @@ export const OFFICE_GAPS = [
   })),
   // Up one screen, down the next: the transfer. Longest matching gap wins, so it outranks the airs.
   ...(QPS.length >= 2 ? [{
-    id: 'qp_transfer', name: 'Lateral Transfer', bonus: 450,
+    id: 'qp_transfer', name: 'Off-Chain Transfer', bonus: 450,
     from: lip(QPS[1]), to: lip(QPS[0]), radius: QPS[1].hw + 0.3, toRadius: QPS[0].hw + 0.3,
   }] : []),
 ];

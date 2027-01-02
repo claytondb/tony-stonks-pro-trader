@@ -149,7 +149,7 @@ export class ChaseHUD {
       <div class="chase-bar-container">
         <div class="chase-bar-fill safe" style="width: 50%"></div>
       </div>
-      <div class="chase-warning" style="display: none">THEY'RE CATCHING UP!</div>
+      <div class="chase-warning" style="display: none">HODL! THEY'RE CATCHING UP!</div>
       <div class="chase-boost">
         <span>⚡ BOOST</span>
         <div class="chase-boost-bar">

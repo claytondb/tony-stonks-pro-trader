@@ -57,7 +57,7 @@ export const STAIR_GAPS = [0, 2, 4].map((i, k) => ({
   id: `well_drop_${k}`, name: k === 0 ? 'Well Drop' : `Well Drop ${k + 1}`, bonus: 250 + 300 * k,
   from: [-2.6, flightY(i, 0) + 0.8, 0] as V3, to: [3.2, flightY(i + 1, 1.5) + 0.7, 1.5] as V3, radius: 4,
 })).concat([
-  { id: 'landing_gap', name: 'Landing Gap', bonus: 200, from: [flight(1).cx, landingY(2) + 1.2, -10.5] as V3, to: [0, landingY(2) + 0.7, -15.5] as V3, radius: 3.5 },
+  { id: 'landing_gap', name: 'Lower Lows', bonus: 200, from: [flight(1).cx, landingY(2) + 1.2, -10.5] as V3, to: [0, landingY(2) + 0.7, -15.5] as V3, radius: 3.5 },
 ]);
 
 export function buildStairwellInterior(): OfficeInterior {

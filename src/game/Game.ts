@@ -956,8 +956,8 @@ export class Game {
   private static readonly SPECIAL_COST = 1;
   /** Lip tricks by direction, like every other table: the eight stalls of THPS under our own names. */
   private static readonly LIP_NAMES: Record<string, string> = {
-    '0,0': 'Executive Stall', '-1,0': 'Left on Read', '1,0': 'Right of Refusal', '0,1': 'Glass Ceiling', '0,-1': 'Bottom Rung',
-    '-1,1': 'Corner Office View', '1,1': 'Stalled Talks', '-1,-1': 'Hiring Freeze', '1,-1': 'Out of Office',
+    '0,0': 'Resistance Level', '-1,0': 'Liquidity Trap', '1,0': 'Not Selling', '0,1': 'All-Time High', '0,-1': 'Support Level',
+    '-1,1': 'Golden Cross', '1,1': 'Death Cross', '-1,-1': 'Withdrawals Frozen', '1,-1': 'Out of Gas',
   };
 
   /** ScoreSystem's TrickKind for a registry entry. */
@@ -1179,13 +1179,13 @@ export class Game {
         this.cameraController.shake(1.2, 0.5);
         // Being caught costs stonks AND kills the combo. One code path, same as any bail.
         this.bail('police');
-        this.hud?.showCallout('BUSTED', 'Security can only grab you when you are slow', '#FF5A3C');
+        this.hud?.showCallout('REKT', 'Security can only grab you when you are slow', '#FF5A3C');
         if (this.lastCheckpointIndex >= 0 && this.checkpointPosition) this.restoreCheckpoint();
         break;
       case 'stunned':
         // Bowled over by a chair at speed. Paid like any other smash: it is one. Everything stops for it, and he lights up.
         this.gameTime.stopFor(0.13); this.flash.at(e.position); this.postFX?.pulse(0.7);
-        this.score.addTrick({ id: 'bowl_officer', name: 'Hostile Takeover', basePoints: 150, kind: 'flip' });
+        this.score.addTrick({ id: 'bowl_officer', name: 'Regulator Rekt', basePoints: 150, kind: 'flip' });
         proceduralSounds.playSmash('cardboard', 60);
         this.cameraController.shake(0.22, 0.16);
         this.paperStorm?.burst(e.position.clone().setY(e.position.y + 0.8), 12, 5);
@@ -1217,7 +1217,7 @@ export class Game {
     const cars = this.officeInterior?.traffic; if (!cars) { if (this.dodge.spin) this.dodge.clear(); return; }
     cars.set(this.simTime); const p = this.physics.getPosition(this.chairBody), v = this.physics.getVelocity(this.chairBody);
     const side = this.dodge.step(dt, p, v, cars.cars, () => {
-      proceduralSounds.playHorn(); this.cameraController.shake(0.2, 0.25); this.score.addTrick({ id: 'near_miss', name: 'Near Miss', basePoints: 100, kind: 'flip' }); if (this.playerState.isGrounded) this.pendingBankAt = this.simTime + 0.9;
+      proceduralSounds.playHorn(); this.cameraController.shake(0.2, 0.25); this.score.addTrick({ id: 'near_miss', name: 'Near Liquidation', basePoints: 100, kind: 'flip' }); if (this.playerState.isGrounded) this.pendingBankAt = this.simTime + 0.9;
       const k = 0.78; this.carriedSpeed *= k; this.physics.setVelocity(this.chairBody, new THREE.Vector3(v.x * k, v.y, v.z * k)); this.landingParticles.spawn(this.chair.position.clone(), 0.5);
     });
     if (side !== null) { const w = this.physics.getVelocity(this.chairBody); this.physics.setVelocity(this.chairBody, new THREE.Vector3(side, w.y, w.z)); }
@@ -1255,7 +1255,7 @@ export class Game {
     this.gate = new ExitGate(x, floor, z, e.radius); this.gate.say(this.getaway!.left); this.scene.add(this.gate.root); this.wayOut = new WayOut(this.physics, new THREE.Vector3(x, floor, z));
     this.getaway!.onJob = (job, left) => {
       this.gate?.say(left); this.hud?.setJobs(this.getaway!.jobs); proceduralSounds.playSpecialReady();
-      this.hud?.showCallout(left ? 'JOB DONE' : 'THE EXIT IS OPEN', left ? `${job.text}  ·  ${left} to go` : 'Follow the arrow!', '#3BE38B'); if (!left) this.currentZoneId = '';
+      this.hud?.showCallout(left ? 'TENDIES SECURED' : 'TIME TO CASH OUT', left ? `${job.text}  ·  ${left} to go` : 'The exit is open. Follow the arrow!', '#3BE38B'); if (!left) this.currentZoneId = '';
     };
   }
 
@@ -1267,7 +1267,7 @@ export class Game {
     if (w.open) return;
     const c = w.exit.center, dx = p.x - c[0], dz = p.z - c[2], d = Math.hypot(dx, dz); if (d > w.exit.radius + 0.45 || Math.abs(p.y - c[1]) > (w.exit.height ?? 8) / 2) return;
     if (this.simTime - this.bounced < 0.5) return; const v = this.physics.getVelocity(this.chairBody);
-    this.gate.thump(); if (this.simTime - this.bounced > 1.5) { proceduralSounds.playSmash('metal', 50); this.cameraController.shake(0.25, 0.2); this.hud?.showCallout('LOCKED', w.oneWay ? `${w.left} to do: back to the top` : `${w.left === 1 ? 'One job' : `${w.left} jobs`} left to do first`, '#FF5A3C'); }
+    this.gate.thump(); if (this.simTime - this.bounced > 1.5) { proceduralSounds.playSmash('metal', 50); this.cameraController.shake(0.25, 0.2); this.hud?.showCallout('HODL!', w.oneWay ? `${w.left} to do: back to the top` : `${w.left === 1 ? 'One job' : `${w.left} jobs`} left to do first`, '#FF5A3C'); }
     this.bounced = this.simTime; if (this.grindSystem.isGrinding()) this.endGrind();
     if (w.oneWay) { const s = this.currentStoryLevel!.spawnPoint; this.checkpointPosition = this.resolveSpawnHeight(new THREE.Vector3(...s.position)); this.checkpointRotation = (s.rotation * Math.PI) / 180; this.restoreCheckpoint(); this.checkpointPosition = null; return; }
     const sp = Math.max(6, Math.hypot(v.x, v.z) * 0.6), yaw = yawOf(this.chair.quaternion); let ux = d > 0.01 ? dx / d : -Math.sin(yaw), uz = d > 0.01 ? dz / d : -Math.cos(yaw);
@@ -1574,7 +1574,7 @@ export class Game {
 
     this.session = 'ending';
     this.sessionEndsAt = this.simTime + 1.5;
-    this.hud?.showCallout('TIME', '', '#FFC01E');
+    this.hud?.showCallout('CLOSING BELL', '', '#FFC01E');
     proceduralSounds.playTimeUp();
   }
 
@@ -3021,7 +3021,7 @@ export class Game {
       this.updateSession();
       this.updateZones();
       const unpaid = this.goals.takeUnpaidReward();
-      if (unpaid > 0) this.score.addStonks(unpaid, 'Goal reward');
+      if (unpaid > 0) this.score.addStonks(unpaid, 'Gains');
 
       this.goalHudTimer += dt;
       if (this.goalHudTimer > 0.25) {
@@ -3252,7 +3252,7 @@ export class Game {
       // Lean the chair's top away from the wall so the wheels are on it.
       const right = new THREE.Vector3(-Math.cos(yaw1), 0, Math.sin(yaw1));
       this.wallRollTarget = (right.dot(n) < 0 ? -1 : 1) * this.WALL_LEAN;
-      this.score.addTrick({ id: 'wallride', name: 'Wallride', basePoints: 250, kind: 'grind' });
+      this.score.addTrick({ id: 'wallride', name: 'Wall Street Ride', basePoints: 250, kind: 'grind' });
       this.goals?.notifyTrickAt('wallride', this.zoneIdAtPlayer());
       proceduralSounds.playGrindStart();
       proceduralSounds.startGrindLoop();
@@ -3276,7 +3276,7 @@ export class Game {
       const s = this.wallSpeed, n = this.wallN, t = this.wallT;
       end(t.x * s + n.x * 3.5, 8.5 * this.jumpMultiplier, t.z * s + n.z * 3.5);
       this.olliePopHandledAt = this.simTime;
-      this.score.addTrick({ id: 'wallie', name: 'Wallie', basePoints: 250, kind: 'flip' });
+      this.score.addTrick({ id: 'wallie', name: 'Support Bounce', basePoints: 250, kind: 'flip' });
       proceduralSounds.playOllie(1);
       return;
     }
@@ -3353,7 +3353,7 @@ export class Game {
       this.physics.setRotationY(this.chairBody, face);
       this.physics.setAngularVelocity(this.chairBody, new THREE.Vector3(0, 0, 0));
       this.turnRate = 0; this.turnCommand = 0;
-      this.score.startGrind(Game.LIP_NAMES[Game.dirKey(intent.trickDir)] ?? 'Executive Stall', 250, 600);
+      this.score.startGrind(Game.LIP_NAMES[Game.dirKey(intent.trickDir)] ?? 'Resistance Level', 250, 600);
       this.balance.startLip();
       this.goals?.notifyTrickAt('axle_stall', this.zoneIdAtPlayer());
       this.trickAnimator?.playTrick('50_50', 'grind', 0);
@@ -3414,7 +3414,7 @@ export class Game {
     this.turnRate = 0; this.turnCommand = 0;
     this.olliePopHandledAt = this.simTime;
     this.wallCooldown = 0.3;
-    this.score.addTrick({ id: 'wallplant', name: 'Wallplant', basePoints: 300, kind: 'flip' });
+    this.score.addTrick({ id: 'wallplant', name: 'Sell Wall', basePoints: 300, kind: 'flip' });
     proceduralSounds.playOllie(1);
     if (this.chair) this.landingParticles?.trickPop(this.chair.position, 0.5);
     return true;

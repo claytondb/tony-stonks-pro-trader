@@ -4,7 +4,7 @@
  *
  * Pure builders: each returns markup, GameStateManager owns the buttons (`data-action`).
  */
-import type { GoalProgress } from '../gameplay/GoalSystem';
+import { TIER_LABEL, type GoalProgress } from '../gameplay/GoalSystem';
 import type { RunSummary } from '../gameplay/ScoreSystem';
 
 /** Everything a finished (or paused) run can say about itself. */
@@ -68,7 +68,7 @@ const CSS = `
 </style>`;
 
 const tier = (g: GoalProgress) => `
-  <div class="ss-tier ${g.complete ? 'done' : ''}"><span>${g.complete ? '✔' : '◆'}</span><span style="color:inherit;font-weight:700">${(g.tier ?? '').toUpperCase()} SCORE</span>
+  <div class="ss-tier ${g.complete ? 'done' : ''}"><span>${g.complete ? '✔' : '◆'}</span><span style="color:inherit;font-weight:700">${TIER_LABEL[g.tier ?? 'high']}</span>
   <span>${g.target.toLocaleString('en-US')}</span><div class="ss-bar"><i style="width:${Math.round(g.fraction * 100)}%"></i></div></div>`;
 
 const goalRow = (g: GoalProgress, fresh: boolean) => `
@@ -89,33 +89,33 @@ const btn = (action: string, label: string, primary = false) =>
 
 export function pauseMarkup(d: RunDetails | null, /** Ridden straight off the floor planner. */ planner: boolean): string {
   return `${CSS}<div class="ss"><div class="ss-wrap" ${d ? '' : 'style="align-items:center"'}>
-    <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>PAUSED</h1></div>
+    <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>TRADING HALTED</h1></div>
     ${d ? `<div class="ss-cols"><div class="ss-panel"><div class="ss-label">This session</div><div class="ss-score">${money(d.summary.sessionScore)}</div>
       ${d.goals.filter((g) => g.kind === 'scoreTier').map(tier).join('')}</div>${checklist(d)}</div>` : ''}
-    <div class="ss-actions">${planner ? btn('planner', 'Back to the planner', true) : ''}${btn('resume', 'Resume', !planner)}${btn('retry', 'Retry')}${btn('controls', 'Controls')}${btn('options', 'Options')}${btn('quit', 'Quit')}</div>
+    <div class="ss-actions">${planner ? btn('planner', 'Back to the planner', true) : ''}${btn('resume', 'Keep HODLing', !planner)}${btn('retry', 'Buy the dip (retry)')}${btn('controls', 'Controls')}${btn('options', 'Options')}${btn('quit', 'Paper hands (quit)')}</div>
   </div></div>`;
 }
 
 /** Why the pay is not the score, when it is not. */
 const payslip = (s: RunSummary, score: number): string => {
-  const extra = s.sessionEarned - score, lost = s.sessionEarned - s.balance, parts = [extra > 0 ? `${money(extra)} for goals and pickups` : '', lost > 0 ? `less ${money(lost)} for bails` : ''].filter(Boolean);
+  const extra = s.sessionEarned - score, lost = s.sessionEarned - s.balance, parts = [extra > 0 ? `${money(extra)} in tendies from goals and pickups` : '', lost > 0 ? `less ${money(lost)} for bails` : ''].filter(Boolean);
   return parts.length ? `<small>score${extra > 0 ? ' plus' : ''} ${parts.join(', ')}</small>` : '';
 };
 
 export function resultsMarkup(d: RunDetails | null, r: {
   score: number; isNewHighScore: boolean; previousHighScore: number | null; goalsCompleted: number; totalGoals: number;
 }, go: { /** The story level after this one. */ next: string | null; /** There is something in the shop he can pay for. */ shop: boolean; planner?: boolean }): string {
-  const best = d?.assisted ? '<div class="ss-best">Assists were on, so this does not count as a high score</div>' : r.isNewHighScore ? `<div class="ss-best new">NEW HIGH SCORE${r.previousHighScore !== null ? ` (was ${money(r.previousHighScore)})` : ''}</div>`
+  const best = d?.assisted ? '<div class="ss-best">Assists were on, so this does not count as an all-time high</div>' : r.isNewHighScore ? `<div class="ss-best new">NEW ALL-TIME HIGH${r.previousHighScore !== null ? ` (was ${money(r.previousHighScore)})` : ''}</div>`
     : r.previousHighScore !== null ? `<div class="ss-best">Best ${money(r.previousHighScore)}</div>` : '';
   const s = d?.summary;
   return `${CSS}<div class="ss"><div class="ss-wrap">
-    <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>${d?.caught ? 'CAUGHT' : d && !d.timedOut ? 'LEVEL COMPLETE' : 'SESSION OVER'}</h1></div>
-    <div class="ss-cols"><div class="ss-panel"><div class="ss-label">Final score</div><div class="ss-score">${money(r.score)}</div>${best}
+    <div><div class="ss-kicker">${esc(d?.levelName ?? '')}</div><h1>${d?.caught ? 'REKT' : d && !d.timedOut ? 'GAINS SECURED' : 'MARKET CLOSED'}</h1></div>
+    <div class="ss-cols"><div class="ss-panel"><div class="ss-label">Closing price</div><div class="ss-score">${money(r.score)}</div>${best}
       ${d ? d.goals.filter((g) => g.kind === 'scoreTier').map(tier).join('') : ''}
-      ${s ? `<div class="ss-stats"><div><span>Best line</span><b>${money(s.bestCombo)}</b></div><div><span>Best multiplier</span><b>x${s.bestMultiplier.toFixed(1)}</b></div>
-        <div><span>Lines landed</span><b>${s.landedCombos}</b></div><div><span>Longest grind</span><b>${s.longestGrind.toFixed(1)} s</b></div>
-        <div><span>Bails</span><b>${s.bails}</b></div><div><span>Paid out</span><b>${money(s.balance)}</b>${payslip(s, r.score)}</div></div>` : ''}</div>
+      ${s ? `<div class="ss-stats"><div><span>Biggest gain</span><b>${money(s.bestCombo)}</b></div><div><span>Best multiplier</span><b>x${s.bestMultiplier.toFixed(1)}</b></div>
+        <div><span>Lines landed</span><b>${s.landedCombos}</b></div><div><span>Longest HODL (grind)</span><b>${s.longestGrind.toFixed(1)} s</b></div>
+        <div><span>Times rekt</span><b>${s.bails}</b></div><div><span>Paid out</span><b>${money(s.balance)}</b>${payslip(s, r.score)}</div></div>` : ''}</div>
       ${d ? checklist(d) : `<div class="ss-panel"><div class="ss-label">Goals</div><div class="ss-score">${r.goalsCompleted} / ${r.totalGoals}</div></div>`}</div>
-    <div class="ss-actions">${go.planner ? btn('planner', 'Back to the planner', true) + btn('retry', 'Ride it again') + btn('freeSkate', 'Keep skating') : d?.caught ? btn('retry', 'Try again', true) : d?.timedOut ? btn('retry', 'Skate again', true) + btn('freeSkate', 'Keep skating') : btn('next', go.next ? `Next: ${esc(go.next)}` : 'Story', true) + btn('retry', 'Skate again')}${go.shop ? btn('shop', 'Upgrades') : ''}${btn('menu', 'Menu')}</div>
+    <div class="ss-actions">${go.planner ? btn('planner', 'Back to the planner', true) + btn('retry', 'Ride it again') + btn('freeSkate', 'Keep skating') : d?.caught ? btn('retry', 'Buy the dip (try again)', true) : d?.timedOut ? btn('retry', 'Skate again', true) + btn('freeSkate', 'Keep skating') : btn('next', go.next ? `Next: ${esc(go.next)}` : 'Story', true) + btn('retry', 'Skate again')}${go.shop ? btn('shop', 'Upgrades') : ''}${btn('menu', 'Menu')}</div>
   </div></div>`;
 }

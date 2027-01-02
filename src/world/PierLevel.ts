@@ -33,8 +33,8 @@ export const PIER = {
   exit: { center: [-3.6, 1.6, 72.4] as V3, radius: 3.4, height: 6 },
   gaps: [
     { id: 'first_block', name: 'Cease And Desist', bonus: 400, from: [0, 1.6, -42.4] as V3, to: [0, 0.7, -33] as V3, radius: 4 },
-    { id: 'bridge_gap', name: 'Mind The Drink', bonus: 750, from: [0, 2.3, 18.4] as V3, to: [0, 2.0, 27.4] as V3, radius: 4.2 },
-    { id: 'wave_gap', name: 'High Tide', bonus: 400, from: [-10.4, 2.0, -10] as V3, to: [-10.4, 2.0, -2] as V3, radius: 3.6 },
+    { id: 'bridge_gap', name: 'Still Underwater', bonus: 750, from: [0, 2.3, 18.4] as V3, to: [0, 2.0, 27.4] as V3, radius: 4.2 },
+    { id: 'wave_gap', name: 'All Boats Rise', bonus: 400, from: [-10.4, 2.0, -10] as V3, to: [-10.4, 2.0, -2] as V3, radius: 3.6 },
     { id: 'last_block', name: 'Statute Of Limitations', bonus: 600, from: [-6.6, 2.0, 43] as V3, to: [-6.6, 0.7, 51] as V3, radius: 4 },
   ],
   beats: [[[-9, 0, -52], [9, 0, -52]], [[10, 0, -24], [10, 0, -38]], [[-4, 0, 8], [5, 0, 8]], [[6, 0, 36], [-6, 0, 36]], [[9, 0, 54], [-9, 0, 54]]] as [V3, V3][],

@@ -114,10 +114,10 @@ const FREE_ABOUT: Record<string, string> = {
   story_2_stairwell: 'Eight flights down, a bank on every landing, and rails the whole way.',
   story_3_lobby: 'Marble banks, a grand staircase and a desk to grind all the way round.',
   story_4_highway: 'A traffic jam at night. Every bonnet is a ramp and the low-loader is down.',
-  story_5_home: 'A drained pool, a ramp to the garage roof and four gardens of fences.',
-  story_6_forest: 'Fallen logs, dirt jumps and a creek bed that rides like a half pipe.',
+  story_5_home: 'A drained liquidity pool, a ramp to the garage roof and four gardens of fences.',
+  story_6_forest: 'A literal bear market: fallen logs, dirt jumps and a creek bed that rides like a half pipe.',
   story_7_trainyard: 'Seven roads of freight, a loading dock, and heaps of ballast in between.',
-  story_8_rooftops: 'Six roofs at five heights. Mind the gaps, or better, do not.',
+  story_8_rooftops: 'One rolling roof at all-time highs. Nowhere to go but up, or off.',
   story_9_finale: 'The funfair at sunset, a raised bridge, and the sea on three sides.',
 };
 
@@ -468,13 +468,13 @@ export class GameStateManager {
   private renderMenu(): void {
     const root = this.contentContainer!;
     root.innerHTML = menuMarkup([
-      { label: 'Story', action: 'story', note: 'Escape the SEC on an office chair, one floor at a time.' },
-      { label: 'Free skate', action: 'levels', note: 'Two minutes, a list of goals, and a high score to beat.' },
-      { label: 'Upgrades', action: 'shop', note: `${storyProgress.getStonks() ? '$' + storyProgress.getStonks().toLocaleString('en-US') + ' to spend' : 'Spend what you earn'} on better parts for the chair.` },
+      { label: 'Story', action: 'story', note: 'He bought the dip. The SEC bought a warrant. Escape on an office chair.' },
+      { label: 'Free skate', action: 'levels', note: 'Two minutes, a list of goals, and an all-time high to break.' },
+      { label: 'Upgrades', action: 'shop', note: `${storyProgress.getStonks() ? '$' + storyProgress.getStonks().toLocaleString('en-US') + ' to spend' : 'Spend your tendies'} on better parts for the chair.` },
       { label: 'Floor planner', action: 'planner', note: 'Build a floor of your own, piece by piece, and ride it straight away.' },
       { label: 'Options', action: 'options', note: 'Controls, camera, assists, sound and graphics.' },
-      { label: 'Credits', action: 'credits', note: 'Who to blame.' },
-      ...(desktop ? [{ label: 'Quit', action: 'quit', note: 'Back to the desktop. The work one.' }] : []),   // only the Windows app has somewhere to quit to
+      { label: 'Credits', action: 'credits', note: 'The bagholders.' },
+      ...(desktop ? [{ label: 'Quit', action: 'quit', note: 'Paper hands. Back to the desktop, the work one.' }] : []),   // only the Windows app has somewhere to quit to
     ]);
     const note = root.querySelector('.fe-note')!;
     bindRows(root, (row) => { note.textContent = row.dataset.note ?? ''; });

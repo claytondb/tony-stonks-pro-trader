@@ -64,7 +64,7 @@ const LEVEL_1_OFFICE: StoryLevelData = {
       position: [8, 4.9, 20.5],
       rotation: 0,
       name: 'Reached the stairwell',
-      dialogue: ['TONY: There\'s the stairs! Time to ride!']
+      dialogue: ['TONY: There\'s the stairs! Line goes down, stonks go up!']
     }
   ],
 
@@ -96,8 +96,8 @@ const LEVEL_1_OFFICE: StoryLevelData = {
   ],
   
   outroDialogue: [
-    'TONY: Made it to the stairs! But I can hear them behind me...',
-    'SEC AGENT: He\'s heading down! All units to the stairwell!'
+    'TONY: Made it to the stairs! Still HODLing. But I can hear them behind me...',
+    'SEC AGENT: He\'s heading down! It\'s a sell-off! All units to the stairwell!'
   ]
 };
 
@@ -155,8 +155,8 @@ const LEVEL_2_STAIRWELL: StoryLevelData = {
   timeLimit: 90,
   
   introDialogue: [
-    'TONY: 50 floors down... piece of cake!',
-    'TONY: These chair wheels were made for grinding!'
+    'TONY: Down 50 floors... I\'ve had worse Mondays. This is just a healthy correction!',
+    'TONY: Somebody has to buy this dip!'
   ]
 };
 
@@ -200,7 +200,7 @@ const LEVEL_3_LOBBY: StoryLevelData = {
       rotation: 0,
       name: 'Escaped the building!',
       dialogue: [
-        'TONY: FREEDOM! But I\'m not out of the woods yet...',
+        'TONY: FREEDOM! I haven\'t sold and I haven\'t been caught. Same thing!',
         'SEC AGENT: *into radio* Subject is heading to the highway!'
       ]
     }
@@ -217,9 +217,9 @@ const LEVEL_3_LOBBY: StoryLevelData = {
   timeLimit: 150,
   
   introDialogue: [
-    'TONY: The lobby! Almost there!',
+    'TONY: The lobby! Two more weeks and I\'d have OWNED this lobby!',
     'SECURITY: Stop that man! He\'s on a... chair?!',
-    'TONY: Try and catch me!'
+    'TONY: Apes strong together! Chair stronger alone!'
   ]
 };
 
@@ -262,13 +262,13 @@ const LEVEL_4_HIGHWAY: StoryLevelData = {
       position: [-7.4, 0.6, -8],
       rotation: 0,
       name: 'Halfway across!',
-      dialogue: ['TONY: Construction site ahead - shortcut!']
+      dialogue: ['TONY: Roadworks! That dip is ON SALE!']
     },
     {
       position: [-16, 0.6, 78],
       rotation: 0,
       name: 'Made it to the suburbs!',
-      dialogue: ['TONY: Home is just around the corner...']
+      dialogue: ['TONY: Home is just round the corner. Assuming I still own it...']
     }
   ],
 
@@ -283,9 +283,9 @@ const LEVEL_4_HIGHWAY: StoryLevelData = {
   timeLimit: 180,
   
   introDialogue: [
-    'TONY: The highway! This chair was built for speed!',
+    'TONY: The highway! No brakes on the hype train!',
     '📻 RADIO: Traffic backed up due to a... chair chase?!',
-    'TONY: Just need to get to my house and grab my go-bag!'
+    'TONY: Just need to get home and grab my bags. I\'m still holding all of them!'
   ]
 };
 
@@ -328,7 +328,7 @@ const LEVEL_5_HOME: StoryLevelData = {
       position: [0, 2.4, 33.6],
       rotation: 0,
       name: 'Into the forest!',
-      dialogue: ['TONY: The forest behind the house - they\'ll never catch me in there!']
+      dialogue: ['TONY: The forest behind the house - bear market, my favourite!']
     }
   ],
 
@@ -344,8 +344,8 @@ const LEVEL_5_HOME: StoryLevelData = {
   introDialogue: [
     'TONY: Home sweet-- wait, is that the FBI?!',
     'FBI AGENT: Tony Stonks! Come out with your hands up!',
-    'TONY: That\'s not happening! Time for plan B...',
-    'TONY: Through the backyard and into the forest!'
+    'TONY: These hands? These are DIAMOND HANDS! They don\'t go up!',
+    'TONY: Exit strategy: backyard, fence, forest. Wen moon? Now moon!'
   ]
 };
 
@@ -391,14 +391,14 @@ const LEVEL_6_FOREST: StoryLevelData = {
       position: [-8, 3.8, 9],
       rotation: 0,
       name: 'Halfway through!',
-      dialogue: ['TONY: I can hear them falling behind!']
+      dialogue: ['TONY: They\'re falling behind! Paper hands, the lot of them!']
     },
     {
       position: [0, 3.2, 53],
       rotation: 0,
       name: 'Lost them in the woods!',
       dialogue: [
-        'TONY: *panting* I think... I lost them!',
+        'TONY: *panting* I think... I lost them! First thing I\'ve lost on purpose!',
         'TONY: Wait, is that a train yard up ahead?'
       ]
     }
@@ -415,9 +415,9 @@ const LEVEL_6_FOREST: StoryLevelData = {
   timeLimit: 120,
   
   introDialogue: [
-    'TONY: Into the forest! These wheels can handle anything!',
-    'FBI AGENT: Don\'t let him escape! After him!',
-    'TONY: Tricks give me speed boosts - time to show off!'
+    'TONY: Into the forest! I was told to touch grass!',
+    'FBI AGENT: Don\'t let him escape! He is NOT a financial advisor!',
+    'TONY: Tricks give me speed boosts. Past performance DOES guarantee future results!'
   ]
 };
 
@@ -460,15 +460,15 @@ const LEVEL_7_TRAINYARD: StoryLevelData = {
       position: [0, 2.6, 7],
       rotation: 0,
       name: 'Past the yard office',
-      dialogue: ['TONY: There\'s a freight train starting to move!']
+      dialogue: ['TONY: The hype train is leaving the station!']
     },
     {
       position: [-32, 2.2, 15],
       rotation: 0,
       name: 'Caught the train!',
       dialogue: [
-        'TONY: Made it! This train will take me far away...',
-        'TONY: Wait, where is this thing going?'
+        'TONY: Made it! Got on early for once in my life!',
+        'TONY: Wait, is this thing going to the moon or to Cleveland?'
       ]
     }
   ],
@@ -484,9 +484,9 @@ const LEVEL_7_TRAINYARD: StoryLevelData = {
   timeLimit: 180,
   
   introDialogue: [
-    'TONY: An old train yard! Perfect place to lose them.',
+    'TONY: An old train yard! Perfect place to lose them. I\'ve lost everything else.',
     'TONY: Wait... is that freight train starting to move?',
-    'TONY: If I can catch it, I\'m home free!'
+    'TONY: If I can catch it, I\'m not exit liquidity. I\'m just exiting!'
   ]
 };
 
@@ -530,14 +530,14 @@ const LEVEL_8_ROOFTOPS: StoryLevelData = {
       position: [1, 3, 0],
       rotation: 0,
       name: 'Halfway across!',
-      dialogue: ['TONY: I can see the helipad! Just a few more jumps!']
+      dialogue: ['TONY: I can see the helipad! We are SO back!']
     },
     {
       position: [20, 3.6, 30],
       rotation: 0,
       name: 'Reached the helipad!',
       dialogue: [
-        'TONY: The helicopter is waiting! Time for the finale!',
+        'TONY: The helicopter! Lambos are for people with driving licences!',
         'PILOT: Can\'t hold here! Meet me at the end of the pier!'
       ]
     }
@@ -554,9 +554,9 @@ const LEVEL_8_ROOFTOPS: StoryLevelData = {
   timeLimit: 200,
   
   introDialogue: [
-    'TONY: The city skyline! The helicopter is on that far building!',
-    'TONY: Time for some rooftop acrobatics!',
-    'PILOT: *radio* Mr. Stonks, hurry! They\'re closing in!'
+    'TONY: New all-time high! And the helicopter is on that far building!',
+    'TONY: Only way is up! Technically also down. Mostly up!',
+    'PILOT: *radio* Mr. Stonks, hurry! Do not buy this dip! It is nine storeys!'
   ]
 };
 
@@ -603,9 +603,9 @@ const LEVEL_9_FINALE: StoryLevelData = {
       name: 'FREEDOM!',
       dialogue: [
         'TONY: I DID IT! STONKS TO THE MOON!',
-        'SEC AGENT: He got away... again.',
+        'SEC AGENT: He got away... again. Did anyone else buy his coin?',
         'PILOT: Where to, Mr. Stonks?',
-        'TONY: Somewhere with no extradition treaty... and beaches!',
+        'TONY: Somewhere with no extradition treaty... and tendies!',
         'EPILOGUE: Tony Stonks was never seen again...',
         '📈 ...but his legendary escape became a viral video,',
         '💰 ...and STONKS coin went up 10,000%.',
@@ -626,9 +626,9 @@ const LEVEL_9_FINALE: StoryLevelData = {
   
   introDialogue: [
     'PILOT: I couldn\'t stay on that roof! End of Pier 42, Mr. Stonks. They\'re right behind you!',
-    'SEC AGENT: This is your last chance, Stonks! Give up!',
-    'TONY: NEVER! DIAMOND HANDS FOREVER! 💎🙌',
-    'TONY: ONE LAST RIDE!'
+    'SEC AGENT: This is your last chance, Stonks! SELL!',
+    'TONY: NEVER! I LIKE THE CHAIR! DIAMOND HANDS FOREVER! 💎🙌',
+    'TONY: THIS IS NOT FINANCIAL ADVICE!'
   ]
 };
 

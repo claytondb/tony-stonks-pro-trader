@@ -191,7 +191,7 @@ export interface BalanceScoreEvent extends ScoreEventBase {
   /** Signed change. */
   delta: number;
   reason: BalanceChangeReason;
-  /** Short human label, e.g. 'Combo landed', 'Margin call', 'Goal reward'. */
+  /** Short human label, e.g. 'Tendies', 'Margin call', 'Goal reward'. */
   label: string;
   /** "+$1,200" / "-$450" */
   formattedDelta: string;
@@ -572,9 +572,9 @@ interface InternalEntry {
 }
 
 const TIER_LABEL: Record<ScoreTier, string> = {
-  high: 'HIGH SCORE',
-  pro: 'PRO SCORE',
-  sick: 'SICK SCORE',
+  high: 'TENDIES',
+  pro: 'DIAMOND HANDS',
+  sick: 'TO THE MOON',
 };
 
 const TIER_ORDER: ScoreTier[] = ['high', 'pro', 'sick'];
@@ -851,7 +851,7 @@ export class ScoreSystem {
       );
       this.entries.push({
         id: 'transfer',
-        name: 'Transfer',
+        name: 'Wire Transfer',
         kind: 'gap',
         points: bonus,
         repeatCount: transfers,
@@ -1097,7 +1097,7 @@ export class ScoreSystem {
     const points = this.tuning.revertPoints;
     this.entries.push({
       id: 'revert',
-      name: 'Revert',
+      name: 'Trend Reversal',
       kind: 'revert',
       points,
       repeatCount: this.idCounts.get('revert') ?? 0,
@@ -1110,7 +1110,7 @@ export class ScoreSystem {
 
     const ev: TrickScoreEvent = {
       type: 'trick',
-      trick: { id: 'revert', name: 'Revert', basePoints: points, kind: 'revert' },
+      trick: { id: 'revert', name: 'Trend Reversal', basePoints: points, kind: 'revert' },
       points,
       repeatCount: 0,
       multiplier: this.multiplier,
@@ -1213,7 +1213,7 @@ export class ScoreSystem {
       if (bonus > 0) {
         this.entries.push({
           id: 'big_air',
-          name: 'Big Air',
+          name: 'Going Vertical',
           kind: 'gap',
           points: bonus,
           repeatCount: 0,
@@ -1237,7 +1237,7 @@ export class ScoreSystem {
     if (points > this._bestCombo) this._bestCombo = points;
     if (multiplier > this._bestMultiplier) this._bestMultiplier = multiplier;
 
-    this.applyBalance(gained, 'land', 'Combo landed');
+    this.applyBalance(gained, 'land', 'Tendies');
     this.resetCombo();
 
     const ev: LandScoreEvent = {
@@ -1322,10 +1322,10 @@ export class ScoreSystem {
 
     const headline =
       forfeited >= this.tuning.marginCallThreshold
-        ? 'MARGIN CALL'
+        ? 'REKT'
         : forfeited >= this.tuning.dipThreshold
-          ? 'CORRECTION'
-          : 'DIP';
+          ? 'MARGIN CALL'
+          : 'BUY THE DIP';
 
     const ev: BailScoreEvent = {
       type: 'bail',

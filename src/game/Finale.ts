@@ -45,11 +45,11 @@ const FILMS: { name: string; title: string; shade: string; look: string }[] = [
   { name: 'comic', title: "italic 900 calc(var(--h)*11)/1 Kanit,Impact,sans-serif;color:#ffe03a;-webkit-text-stroke:.03em #111;text-shadow:.06em .06em 0 #e6203a", shade: 'radial-gradient(circle at center,transparent 1.2px,rgba(230,30,60,.16) 1.3px) 0 0/7px 7px', look: 'contrast(1.3) saturate(1.25)' },
   { name: 'night', title: "italic 800 calc(var(--h)*9.5)/1 Kanit,sans-serif;color:#9cff57;text-shadow:0 0 .18em #1d7", shade: 'linear-gradient(200deg,rgba(40,20,140,.45),rgba(0,200,150,.2))', look: 'contrast(1.2) hue-rotate(-12deg) saturate(1.3)' },
 ];
-const TITLES = ['TONY STONKS', 'AND THEN HE WAS GONE', 'TO THE MOON', 'OUT OF OFFICE', 'BUY HIGH. ROLL FAST.', 'DIAMOND HANDS', 'SEE YOU IN COURT', 'HOLD!', 'THAT’S MY CHAIR'];
+const TITLES = ['TONY STONKS', 'AND THEN HE WAS GONE', 'TO THE MOON', 'WEN PRISON?', 'BUY HIGH. ROLL FAST.', 'DIAMOND HANDS', 'SEE YOU IN COURT', 'HODL!', 'STONKS ONLY GO UP', 'NOT FINANCIAL ADVICE', 'POSITION CLOSED'];
 const LINES = [
   'Tony was never seen at his desk again.', 'The chair was later valued at more than the company.', 'Security still tells people he was driving a car.', 'The officers have since taken up desk jobs.',
-  'He put the evidence in the wrong shredder. It was a fax machine.', 'Human Resources is still waiting for his exit interview.', 'The stock went up four percent.', 'His mother maintains he was always good with wheels.',
-  'Three officers sprained the same ankle.', 'He bought the dip. The dip was a drainage ditch.', 'The casters were rated for carpet only.', 'He expensed the damage.', 'The SEC described the pursuit as “ongoing”.', 'No chairs were harmed. One was promoted.',
+  'He put the evidence in the wrong shredder. It was a fax machine.', 'Human Resources is still waiting for his exit interview.', 'The stock went up four percent. Analysts cannot explain it.', 'He never sold. There was nobody left to sell to.', 'His bags were later recovered from the harbour.', 'Asked for comment, he said “wen trial”.', 'He was up four thousand percent and told no one but everyone.', 'The prosecution rested. Tony did not. He had HODLed for nine hours.', 'His mother maintains he was always good with wheels.',
+  'Three officers sprained the same ankle.', 'He bought the dip. The dip was a drainage ditch.', 'The casters were rated for carpet only.', 'He expensed the damage and the tendies.', 'The SEC described the pursuit as “ongoing”.', 'No chairs were harmed. One was promoted.',
 ];
 
 /** The next of `n` from a pack that is reshuffled only when it runs out, and never starts with the last one dealt. */

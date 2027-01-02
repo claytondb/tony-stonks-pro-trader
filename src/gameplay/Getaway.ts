@@ -19,47 +19,47 @@ const JOBS: Record<string, JobSpec[]> = {
   story_2_stairwell: [
     { id: 'buckets', kind: 'smash', text: 'Kick over 3 fire buckets', need: 3 },
     { id: 'rails', kind: 'grind', text: 'Grind 5 handrails', need: 5 },
-    { id: 'line', kind: 'combo', text: 'Land a $1,500 combo', need: 1500 },
+    { id: 'line', kind: 'combo', text: 'Land a $1,500 stonks combo', need: 1500 },
   ],
   story_3_lobby: [
-    { id: 'cash', kind: 'collect', text: 'Empty the petty cash', need: 99 },
+    { id: 'cash', kind: 'collect', text: 'Grab the petty cash tendies', need: 99 },
     { id: 'plants', kind: 'smash', text: 'Smash 5 of the plants', need: 5 },
     { id: 'desk', kind: 'grind', text: 'Grind 5 rails or ledges', need: 5 },
   ],
   story_4_highway: [
-    { id: 'shares', kind: 'collect', text: 'Catch the share certificates in the traffic', need: 5, label: 'Share Certificate', put: [[5.5, 0, -58], [3.6, 0, -18], [5.5, 0, 6], [7.4, 0, 28], [5.5, 0, 54]] },
+    { id: 'shares', kind: 'collect', text: 'Catch the falling stonks in the traffic', need: 5, label: 'Stonk Certificate', put: [[5.5, 0, -58], [3.6, 0, -18], [5.5, 0, 6], [7.4, 0, 28], [5.5, 0, 54]] },
     { id: 'cones', kind: 'smash', text: 'Flatten 5 cones', need: 5 },
     { id: 'rails', kind: 'grind', text: 'Grind 5 barriers', need: 5 },
   ],
   story_5_home: [
     { id: 'bins', kind: 'smash', text: 'Send 4 bins flying', need: 4 },
     { id: 'fences', kind: 'grind', text: 'Grind 4 fences or ledges', need: 4 },
-    { id: 'line', kind: 'combo', text: 'Land a $2,500 combo', need: 2500 },
+    { id: 'line', kind: 'combo', text: 'Land a $2,500 stonks combo', need: 2500 },
   ],
   story_6_forest: [
     { id: 'plants', kind: 'smash', text: 'Flatten 3 of the ranger’s plants', need: 3 },
     { id: 'logs', kind: 'grind', text: 'Grind 5 logs', need: 5 },
-    { id: 'line', kind: 'combo', text: 'Land a $3,000 combo', need: 3000 },
+    { id: 'line', kind: 'combo', text: 'Land a $3,000 stonks combo', need: 3000 },
   ],
   story_7_trainyard: [
-    { id: 'cash', kind: 'collect', text: 'Grab the shipping payouts', need: 99 },
+    { id: 'cash', kind: 'collect', text: 'Grab the shipping tendies', need: 99 },
     { id: 'crates', kind: 'smash', text: 'Smash 5 crates of evidence', need: 5 },
     { id: 'tracks', kind: 'grind', text: 'Grind 5 tracks', need: 5 },
   ],
   story_8_rooftops: [
     { id: 'plants', kind: 'smash', text: 'Smash 3 roof garden plants', need: 3 },
     { id: 'ledges', kind: 'grind', text: 'Grind 6 ledges', need: 6 },
-    { id: 'line', kind: 'combo', text: 'Land a $3,500 combo', need: 3500 },
+    { id: 'line', kind: 'combo', text: 'Land a $3,500 stonks combo', need: 3500 },
   ],
   story_9_finale: [
     { id: 'cones', kind: 'smash', text: 'Flatten 5 SEC cones', need: 5 },
     { id: 'pier', kind: 'grind', text: 'Grind 6 stretches of the pier', need: 6 },
-    { id: 'line', kind: 'combo', text: 'Land a $4,000 combo', need: 4000 },
+    { id: 'line', kind: 'combo', text: 'Land a $4,000 stonks combo', need: 4000 },
   ],
   ch1_garage: [
     { id: 'cones', kind: 'smash', text: 'Flatten the 3 cones', need: 3 },
     { id: 'barriers', kind: 'grind', text: 'Grind 4 barriers', need: 4 },
-    { id: 'line', kind: 'combo', text: 'Land a $2,000 combo', need: 2000 },
+    { id: 'line', kind: 'combo', text: 'Land a $2,000 stonks combo', need: 2000 },
   ],
 };
 /** Straight down and no way back up: at a locked door here he is sent to the top again, with what he has done. */

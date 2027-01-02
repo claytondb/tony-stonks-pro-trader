@@ -38,9 +38,9 @@ export const YARD = {
   exit: { center: [-32, D + 1, 15] as V3, radius: 3.4, height: 6 },
   gaps: [
     { id: 'flatbed_gap', name: 'Rolling Stock', bonus: 350, from: [5, D + 0.7, -13.5] as V3, to: [5, D + 0.7, -8.5] as V3, radius: 3.0 },
-    { id: 'dock_gap', name: 'Mind The Dock', bonus: 400, from: [29.6, D + 0.7, 7] as V3, to: [22, D + 0.7, 7] as V3, radius: 3.8 },
-    { id: 'heap_gap', name: 'Slag Hop', bonus: 300, from: [0, Y + 2.0, -21] as V3, to: [0, Y + 0.7, -12.5] as V3, radius: 3.8 },
-    { id: 'end_of_line', name: 'End Of The Line', bonus: 450, from: [5, D + 0.7, 2] as V3, to: [5, Y + 0.7, 9] as V3, radius: 4 },
+    { id: 'dock_gap', name: 'Dumping Bags', bonus: 400, from: [29.6, D + 0.7, 7] as V3, to: [22, D + 0.7, 7] as V3, radius: 3.8 },
+    { id: 'heap_gap', name: 'Pump It', bonus: 300, from: [0, Y + 2.0, -21] as V3, to: [0, Y + 0.7, -12.5] as V3, radius: 3.8 },
+    { id: 'end_of_line', name: 'Line Goes Up', bonus: 450, from: [5, D + 0.7, 2] as V3, to: [5, Y + 0.7, 9] as V3, radius: 4 },
   ],
   beats: [[[9.6, Y, -24], [9.6, Y, 6]], [[-9.6, Y, 14], [-9.6, Y, -16]], [[-27.6, Y, -20], [-27.6, Y, 6]], [[18, Y, 24], [2, Y, 34]], [[33, D - 0.05, 4], [33, D - 0.05, -20]]] as [V3, V3][],
 };

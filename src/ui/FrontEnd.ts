@@ -58,7 +58,7 @@ export function titleMarkup(): string {
       <img id="logotype" src="./ui/logotype.png" alt="Tony Stonks Pro Trader" style="max-width:88vw;max-height:31vh;object-fit:contain">
       ${['r', 'b'].map((k) => `<img id="logotype-glitch-${k}" src="./ui/logotype.png" alt="" style="position:absolute;inset:0;max-width:88vw;max-height:31vh;object-fit:contain;opacity:0;pointer-events:none">`).join('')}
     </div>
-    <button class="fe-start" id="title-start" data-primary><span>Press Enter</span></button><div class="fe-legal">© 2026 Diamond Hands Studios</div></div></div>`;
+    <button class="fe-start" id="title-start" data-primary><span>Press Enter</span></button><div class="fe-legal">© 2026 Diamond Hands Studios. Not financial advice.</div></div></div>`;
 }
 
 export interface MenuItem { label: string; action: string; note: string }
@@ -73,38 +73,39 @@ export interface LevelCard { /** A heading that starts with this one. */ part?: 
 export const cardMarkup = (l: LevelCard) => {
   const of = (n: number, t: number) => (t ? `${n} <small>/ ${t}</small>` : `<small>${l.goalsTotal ? 'None here' : 'Not played'}</small>`);
   return `<div class="fe-shot" style="background-image:url('${esc(l.pic ?? `./ui/levels/${l.id.split('~')[0]}.jpg`)}')"><b>${esc(l.name)}</b></div>
-    <div class="fe-stats"><div class="fe-stat"><span>High score</span><b>${l.best === null ? '<small>None yet</small>' : '$' + l.best.toLocaleString('en-US')}</b></div>
+    <div class="fe-stats"><div class="fe-stat"><span>All-time high</span><b>${l.best === null ? '<small>No position</small>' : '$' + l.best.toLocaleString('en-US')}</b></div>
       <div class="fe-stat"><span>Goals</span><b>${of(l.goals, l.goalsTotal)}</b></div><div class="fe-stat"><span>Gaps</span><b>${of(l.gaps, l.gapsTotal)}</b></div></div>
     <p class="fe-about">${esc(l.about)}</p>`;
 };
 export function levelsMarkup(levels: LevelCard[]): string {
   return frame(`<div class="fe-main"><h1><small>Free skate</small>Pick a level</h1>
-      <div class="fe-list">${levels.map((l, i) => `${l.part ? `<div class="fe-chapter">${esc(l.part)}</div>` : ''}<button class="fe-row ${i < 3 ? '' : 'small'}" data-id="${esc(l.id)}" ${i === 0 ? 'data-primary' : ''} ${l.locked ? 'disabled' : ''}>${esc(l.name)}<em>${l.locked ? 'Reach it in the story first' : l.goalsTotal ? `${l.goals} of ${l.goalsTotal} goals` : 'Not played yet'}</em></button>`).join('')}</div></div>
+      <div class="fe-list">${levels.map((l, i) => `${l.part ? `<div class="fe-chapter">${esc(l.part)}</div>` : ''}<button class="fe-row ${i < 3 ? '' : 'small'}" data-id="${esc(l.id)}" ${i === 0 ? 'data-primary' : ''} ${l.locked ? 'disabled' : ''}>${esc(l.name)}<em>${l.locked ? 'Still early. Reach it in the story first' : l.goalsTotal ? `${l.goals} of ${l.goalsTotal} goals` : 'Not played yet'}</em></button>`).join('')}</div></div>
     <div class="fe-card" id="fe-card">${levels[0] ? cardMarkup(levels[0]) : ''}</div>`);
 }
 
 export interface StoryRow { id: string; order: number; name: string; about: string; open: boolean; done: boolean; best: number }
 export function storyMarkup(chapters: { name: string; rows: StoryRow[] }[], stonks: number): string {
   const first = chapters.flatMap((c) => c.rows).filter((r) => r.open).pop()?.id;
-  return frame(`<img class="fe-hero" src="./ui/tony2.png" alt=""><div class="fe-main"><h1><small>${stonks.toLocaleString('en-US')} stonks earned</small>Story</h1>
-    <div class="fe-list">${chapters.map((c) => `<div class="fe-chapter">${esc(c.name)}</div>${c.rows.map((r) => `<button class="fe-row small" data-id="${r.id}" ${r.open ? '' : 'disabled'} ${r.id === first ? 'data-primary' : ''}>${r.order}. ${esc(r.open ? r.name : 'Locked')}<em>${esc(!r.open ? 'Finish the level before it' : r.done ? `Done. Best $${r.best.toLocaleString('en-US')}` : r.about)}</em></button>`).join('')}`).join('')}</div></div>`);
+  return frame(`<img class="fe-hero" src="./ui/tony2.png" alt=""><div class="fe-main"><h1><small>${stonks.toLocaleString('en-US')} stonks banked</small>Story</h1>
+    <div class="fe-list">${chapters.map((c) => `<div class="fe-chapter">${esc(c.name)}</div>${c.rows.map((r) => `<button class="fe-row small" data-id="${r.id}" ${r.open ? '' : 'disabled'} ${r.id === first ? 'data-primary' : ''}>${r.order}. ${esc(r.open ? r.name : 'Locked')}<em>${esc(!r.open ? 'HODL. Finish the level before it' : r.done ? `Done. Best $${r.best.toLocaleString('en-US')}` : r.about)}</em></button>`).join('')}`).join('')}</div></div>`);
 }
 
 /** Over the game while a level is got ready. Its picture, its name, and a bar that moves for as long as it takes. */
+const TIPS = ['Buying the dip.', 'This is not financial advice.', 'Stonks only go up.', 'HODL.', 'We are still early.', 'Time in the market beats timing the ollie.', 'Past performance is not a grind.', 'Diamond hands. Plastic casters.', 'Checking the chart. Line goes up.', 'Do your own research. Then do a flip.', 'It is not a loss until you bail.', 'Two more weeks.'];
 export function loadingMarkup(id: string, name: string): string {
   return `${CSS}<style>
     .fe-load { background:#0c121c center/cover no-repeat; } .fe-load::before { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(8,13,22,.1) 45%, rgba(8,13,22,.82)); }
     .fe-load div { position:absolute; left:calc(var(--u)*5); bottom:calc(var(--u)*5); } .fe-load b { display:block; font:italic 900 calc(var(--u)*5)/1.05 'Kanit',sans-serif; text-transform:uppercase; text-shadow:0 2px 10px rgba(0,0,0,.7); }
-    .fe-load i { display:block; margin-top:calc(var(--u)*1.2); width:calc(var(--u)*34); height:calc(var(--u)*.7); background:rgba(255,255,255,.22); transform:skewX(-12deg); overflow:hidden; } .fe-load i::after { content:''; display:block; width:38%; height:100%; background:#FFC01E; animation:feLoad 1.1s ease-in-out infinite alternate; }
+    .fe-tip { display:block; margin-top:calc(var(--u)*.6); font-size:calc(var(--u)*1.8); text-shadow:0 1px 6px rgba(0,0,0,.8); } .fe-load i { display:block; margin-top:calc(var(--u)*1.2); width:calc(var(--u)*34); height:calc(var(--u)*.7); background:rgba(255,255,255,.22); transform:skewX(-12deg); overflow:hidden; } .fe-load i::after { content:''; display:block; width:38%; height:100%; background:#FFC01E; animation:feLoad 1.1s ease-in-out infinite alternate; }
     @keyframes feLoad { from { transform:translateX(-10%); } to { transform:translateX(175%); } } </style>
-    <div class="fe fe-load" role="status" aria-label="Loading ${esc(name)}" style="background-image:url('./ui/levels/${id === 'story_1_office' ? 'ch1_office' : id}.jpg')"><div><b>${esc(name)}</b><i></i></div></div>`;
+    <div class="fe fe-load" role="status" aria-label="Loading ${esc(name)}" style="background-image:url('./ui/levels/${id === 'story_1_office' ? 'ch1_office' : id}.jpg')"><div><b>${esc(name)}</b><span class="fe-tip">${TIPS[Math.floor(Math.random() * TIPS.length)]}</span><i></i></div></div>`;
 }
 
 export function creditsMarkup(): string {
   return frame(`<img class="fe-hero" src="./ui/tony2.png" alt=""><div class="fe-main"><h1><small>Tony Stonks Pro Trader</small>Credits</h1><div class="fe-credits">
     <p><b>Diamond Hands Studios</b><br>Design, art direction and too many hours on an office chair.</p>
     <p><b>Built with</b><br>three.js, Rapier, Howler.js, Vite and Electron.<br>Lettering in Kanit, by Cadson Demak, under the SIL Open Font License.</p>
-    <p>No chairs were returned to the supply cupboard.</p></div></div>`);
+    <p>No chairs were returned to the supply cupboard. We like the chair.</p></div></div>`);
 }
 
 /** One highlighted row, whether it got there by mouse, keys or pad; `seen` hears about each. */

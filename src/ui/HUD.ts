@@ -22,7 +22,7 @@
 
 import { keyLabel, THPSControls, type ControlAction } from '../input/THPSControls';
 import type { ComboState, ScoreEvent } from '../gameplay/ScoreSystem';
-import type { GoalProgress } from '../gameplay/GoalSystem';
+import { TIER_LABEL, type GoalProgress } from '../gameplay/GoalSystem';
 import { LineReadout } from './LineReadout';
 import { BalanceArcs } from './BalanceArc';
 
@@ -410,7 +410,7 @@ export class HUD {
         margin-bottom: calc(var(--u) * 0.5);
       }
       .hud-goals-tiers::before {
-        content: 'SCORE GOALS';
+        content: 'PRICE TARGETS';
         display: block;
         font-size: calc(var(--u) * 0.62);
         font-weight: 900;
@@ -1046,7 +1046,7 @@ export class HUD {
 
       const hidden = g.secret && !g.complete;
       const label = row.isTier
-        ? (g.tier ? g.tier.toUpperCase() + ' SCORE' : g.description)
+        ? (g.tier ? TIER_LABEL[g.tier] : g.description)
         : hidden
           ? '? ? ?'
           : g.description;
@@ -1167,14 +1167,14 @@ export class HUD {
   setJobs(jobs: { text: string; have: number; need: number; done: boolean }[] | null, metres = -1): void {
     const el = this.goalsElement.querySelector('.hud-jobs') as HTMLElement, open = !!jobs && jobs.every((j) => j.done);
     const html = !jobs ? '' : open ? `<b>THE EXIT IS OPEN</b><div><span>Follow the arrow</span><span>${metres > 0 ? `${Math.round(metres)} m` : ''}</span></div>`
-      : `<b>BEFORE YOU CAN LEAVE</b>${jobs.map((j) => `<div class="${j.done ? 'done' : ''}"><span>${j.done ? '✔' : '□'} ${j.text}</span><span>${j.done ? '' : j.need >= 1000 ? `$${j.have.toLocaleString()}` : `${j.have}/${j.need}`}</span></div>`).join('')}`;
+      : `<b>HODL UNTIL THESE ARE DONE</b>${jobs.map((j) => `<div class="${j.done ? 'done' : ''}"><span>${j.done ? '✔' : '□'} ${j.text}</span><span>${j.done ? '' : j.need >= 1000 ? `$${j.have.toLocaleString()}` : `${j.have}/${j.need}`}</span></div>`).join('')}`;
     if (html === this.jobsHtml) return; this.jobsHtml = html; el.innerHTML = html; el.classList.toggle('on', !!jobs); el.classList.toggle('open', open); this.goalsElement.classList.toggle('jobs', !!jobs);
   }
   private jobsHtml = '';
 
   /** Big centred banner when a goal completes. */
   showGoalComplete(goal: GoalProgress): void {
-    this.showGoalBanner('GOAL COMPLETE', `${goal.description}  +$${goal.reward.toLocaleString()}`, '#3BE38B');
+    this.showGoalBanner('GAINS SECURED', `${goal.description}  +$${goal.reward.toLocaleString()}`, '#3BE38B');
   }
 
   /**
@@ -1194,7 +1194,7 @@ export class HUD {
     this.clockElement.classList.toggle('low', !overtime && s <= 15);
     this.clockElement.classList.toggle('over', overtime);
     this.clockTime.textContent = text.split('|')[0];
-    this.clockTag.textContent = overtime ? 'FINISH YOUR LINE' : '';
+    this.clockTag.textContent = overtime ? 'HODL YOUR LINE' : '';
   }
 
   /** The same centre banner for one-off events: an arrest, time up. */
@@ -1554,8 +1554,8 @@ export class HUD {
     const w = key('push'), s = key('brake'), a = key('turnLeft'), d = key('turnRight'), jump = key('ollie').toUpperCase();
     this.controlsHint.innerHTML = `
       ${w} - Push &nbsp; ${s} - Brake &nbsp; ${a}/${d} - Turn<br>
-      ${jump} - Ollie (hold, then let go) &nbsp; ${k.grind} - Grind a rail, or Wallride (in the air beside a wall)<br>
-      ${k.flip} - Flip &nbsp; ${k.grab} - Grab (hold) &nbsp; + ${w}/${a}/${s}/${d} for different tricks<br>
+      ${jump} - Ollie (HODL, then let go) &nbsp; ${k.grind} - Grind a rail, or Wallride (in the air beside a wall)<br>
+      ${k.flip} - Flip &nbsp; ${k.grab} - Grab (HODL) &nbsp; + ${w}/${a}/${s}/${d} for different tricks<br>
       ${k.spin} - Spin &nbsp; ${k.revert} - Revert &nbsp; ${w} then ${s} - Manual &nbsp; (two trick buttons in a manual: balance tricks)<br>
       Balance: ${a}/${d} on a grind, ${w}/${s} in a manual<br>
       ${a}, ${d} then ${k.flip} - Special (meter full) &nbsp; ESC - Pause and the full list
@@ -1582,8 +1582,8 @@ export class HUD {
     const key = (k: string) => `<span style="display:inline-block;min-width:1.4em;padding:0 0.35em;margin:0 0.15em;`
       + `border-radius:0.25em;background:#FFD23F;color:#111;text-align:center">${k}</span>`;
     if (mode === 'ollie') this.grindPrompt.innerHTML = `Press ${key(glyph)} to hop on the rail`;
-    else if (mode === 'grind') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to GRIND`;
-    else if (mode === 'wall') this.grindPrompt.innerHTML = `Hold ${key(glyph)} to WALLRIDE`;
+    else if (mode === 'grind') this.grindPrompt.innerHTML = `HODL ${key(glyph)} to GRIND`;
+    else if (mode === 'wall') this.grindPrompt.innerHTML = `HODL ${key(glyph)} to WALLRIDE`;
     else if (mode === 'out') this.grindPrompt.innerHTML = `Press ${key(glyph)} to ride out over the edge`;
     else if (mode === 'revert') this.grindPrompt.innerHTML = `Press ${key(glyph)} to REVERT and keep the line`;
     this.grindPrompt.style.bottom = `calc(var(--u,10px)*${mode === 'out' || mode === 'revert' ? 9.5 : 2.2})`;      // these two come up while the line is being written below
