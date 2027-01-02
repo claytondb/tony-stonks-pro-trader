@@ -6,7 +6,7 @@
  */
 import { openGame } from './lib-page.mjs';
 const V = process.argv.includes('--verbose'), only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const LEVELS = only.length ? only : ['ch2_downtown', 'story_3_lobby', 'story_4_highway', 'story_5_home', 'story_6_forest', 'story_7_trainyard', 'story_8_rooftops', 'story_9_finale'];
+const LEVELS = only.length ? only : ['ch1_garage', 'ch2_downtown', 'story_3_lobby', 'story_4_highway', 'story_5_home', 'story_6_forest', 'story_7_trainyard', 'story_8_rooftops', 'story_9_finale'];
 const { page, errors, close } = await openGame(); let bad = 0;
 for (const id of LEVELS) {
   const rows = await page.evaluate((id) => {

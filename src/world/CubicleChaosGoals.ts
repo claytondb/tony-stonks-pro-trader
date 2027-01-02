@@ -6,6 +6,7 @@
  * gaps between kickers that no longer exist. Everything here is computed from the layout, so
  * a re-optimised layout keeps a checklist that still walks you through its lines.
  */
+import { lineClear } from './flow/Line';
 import { CUBICLE_CHAOS_LAYOUT, MEZZANINE_KICKERS, type SkateItem } from './CubicleChaosLayout';
 import { inSkateLane } from './SkateLayoutUtil';
 import { WELLNESS_GAPS } from './WellnessWing';
@@ -70,7 +71,7 @@ export const OFFICE_GAPS = [
     id: `mezz_drop_${i}`, name: i === 0 ? 'Dead Cat Drop' : 'Flash Crash', bonus: 350,
     from: [k.x, 5.9, 8.2] as V3, to: [k.x, 0.7, 0] as V3, radius: 3, toRadius: 8,
   })),
-  ...L.filter((it) => it.type === 'kicker').map((it, i) => ({
+  ...L.filter((it) => it.type === 'kicker' && lineClear('office', it.x, it.z, it.yaw, it.hw * 2, it.hd * 2)).map((it, i) => ({
     id: `kicker_air_${i}`, name: i === 0 ? 'To The Moon Air' : `To The Moon Air ${i + 1}`, bonus: 200,
     from: rv(fwd(it, it.hd + 0.4, 1.9)), to: rv(fwd(it, it.hd + 6.2, 0.7)), radius: 2.5, toRadius: 3.8,
   })),

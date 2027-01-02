@@ -30,9 +30,9 @@ export const HIGHWAY = {
   exit: { center: [-16, 1, 78] as V3, radius: 3.8, height: 6 },
   gaps: [
     { id: 'traffic_gap', name: 'High Gas Fees', bonus: 300, from: [-7.4, 1.4, -53] as V3, to: [-7.4, 0.7, -45] as V3, radius: 4 },
-    { id: 'median_gap', name: 'Resistance Line', bonus: 300, from: [-3, 0.7, 24] as V3, to: [3.4, 0.7, 24] as V3, radius: 4 },
+    { id: 'median_gap', name: 'Median Price', bonus: 300, from: [-3, 0.7, 24] as V3, to: [3.4, 0.7, 24] as V3, radius: 4 },
     { id: 'trench_gap', name: 'Buy The Dip', bonus: 450, from: [-7.4, 1.5, -4.2] as V3, to: [-7.4, 1.2, 4.8] as V3, radius: 3.6 },
-    { id: 'loader_gap', name: 'Heaviest Bags', bonus: 500, from: [-7.4, 1.8, 41] as V3, to: [-7.4, 0.7, 50] as V3, radius: 4.5 },
+    { id: 'loader_gap', name: 'Margin Loader', bonus: 500, from: [-7.4, 1.8, 41] as V3, to: [-7.4, 0.7, 50] as V3, radius: 4.5 },
   ],
   beats: [[[-17, 0, -40], [-17, 0, -20]], [[16, 0, -20], [16, 0, 4]], [[-17, 0, 26], [-17, 0, 50]], [[0, 0, 60], [10, 0, 60]], [[15, 0, 40], [15, 0, 56]]] as [V3, V3][],
 };
